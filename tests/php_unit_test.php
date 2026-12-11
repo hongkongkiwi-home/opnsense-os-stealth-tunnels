@@ -80,6 +80,70 @@ assertTrue(is_array($sbDecoded) && count($sbDecoded['outbounds'] ?? []) >= 4, 's
 $rk = ConfigExporter::generateRealityKeypair();
 assertTrue(strlen($rk['private_key']) > 30 && strlen($rk['public_key']) > 30 && strlen($rk['short_id']) === 16, 'reality keypair + short_id generated');
 
+// 6. Test Emergency Backup Cloudflare Servers & Multi-Client Subscriptions (Surge / QX / Loon)
+$backups = [
+    [
+        'enabled' => '1',
+        'name' => 'CF-Second',
+        'provider_type' => 'trojan_ws',
+        'address' => 'cf2.example.com',
+        'port' => '443',
+        'host' => 'cf2.example.com',
+        'path' => '/trojan',
+        'tls' => '1',
+        'uuid' => 'trojan-pass',
+        'fingerprint' => 'chrome',
+        'alpn' => 'http/1.1',
+        'priority' => '200',
+    ],
+    [
+        'enabled' => '1',
+        'name' => 'CF-First',
+        'provider_type' => 'cloudflare_ws',
+        'address' => 'cf1.example.com',
+        'port' => '443',
+        'host' => 'cf1.example.com',
+        'path' => '/ws',
+        'tls' => '1',
+        'uuid' => 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        'fingerprint' => 'chrome',
+        'alpn' => 'http/1.1',
+        'priority' => '100',
+    ],
+    [
+        'enabled' => '0',
+        'name' => 'CF-Disabled',
+        'provider_type' => 'cloudflare_ws',
+        'address' => 'cf0.example.com',
+        'port' => '443',
+        'uuid' => 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        'priority' => '10',
+    ],
+];
+$sortedBackups = ConfigExporter::sortBackupServers($backups);
+assertTrue(count($sortedBackups) === 2 && $sortedBackups[0]['name'] === 'CF-First' && $sortedBackups[1]['name'] === 'CF-Second', 'sortBackupServers filters disabled & sorts by priority');
+
+$bundleWithBackups = ConfigExporter::exportClientBundle($general, $c, $exitNodes['en-us'], $backups);
+assertTrue(count($bundleWithBackups['backup_uris']) === 2, 'exportClientBundle includes 2 backup URIs');
+
+$clashWithBackups = ConfigExporter::buildClashSubscription($general, [['client' => $c, 'exit_node' => $exitNodes['en-us']]], $backups);
+$posPrimary = strpos($clashWithBackups, 'alice-phone-VLESS');
+$posBackup = strpos($clashWithBackups, 'CF-First [Emergency Backup]');
+assertTrue($posPrimary !== false && $posBackup !== false && $posPrimary < $posBackup, 'Clash places primary nodes before emergency backup servers');
+assertTrue(str_contains($clashWithBackups, 'Emergency-Backup'), 'Clash includes Emergency-Backup group');
+
+$sbWithBackups = ConfigExporter::buildSingboxSubscription($general, [['client' => $c, 'exit_node' => $exitNodes['en-us']]], $backups);
+assertTrue(str_contains($sbWithBackups, '"Emergency-Backup"') && str_contains($sbWithBackups, 'CF-First [Emergency Backup]'), 'Sing-Box includes Emergency-Backup group and backup outbound');
+
+$surge = ConfigExporter::buildSurgeSubscription($general, [['client' => $c, 'exit_node' => $exitNodes['en-us']]], $backups);
+assertTrue(str_contains($surge, 'SelfService-VPN = select') && str_contains($surge, 'Auto-Fastest = url-test') && str_contains($surge, 'Emergency-Backup = fallback'), 'Surge has select/url-test/fallback groups');
+
+$qx = ConfigExporter::buildQuantumultXSubscription($general, [['client' => $c, 'exit_node' => $exitNodes['en-us']]], $backups);
+assertTrue(str_contains($qx, 'vless=') && str_contains($qx, 'trojan='), 'Quantumult X exports VLESS & Trojan lines');
+
+$loon = ConfigExporter::buildLoonSubscription($general, [['client' => $c, 'exit_node' => $exitNodes['en-us']]], $backups);
+assertTrue(str_contains($loon, 'VLESS,') && str_contains($loon, 'Trojan,'), 'Loon exports VLESS & Trojan lines');
+
 // 4. Test IPv4-only safe default vs Dual-Stack IPv6 + RFC 3986 bracketing
 assertTrue(str_contains((string)$bundle['awg_conf'], "AllowedIPs = 0.0.0.0/0\n") && !str_contains((string)$bundle['awg_conf'], '::/0'), 'ipv4-only default omits ::/0');
 $genV6 = array_merge($general, ['ipv6_enabled' => '1', 'public_host' => '2001:db8::1']);

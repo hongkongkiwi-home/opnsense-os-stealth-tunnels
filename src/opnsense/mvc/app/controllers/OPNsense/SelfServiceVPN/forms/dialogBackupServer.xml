@@ -1,0 +1,88 @@
+<form>
+    <field>
+        <id>backupserver.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>backupserver.name</id>
+        <label>Server Name</label>
+        <type>text</type>
+        <help>Friendly name shown in subscriptions and Self-Service Portal (e.g. "CF Emergency US"). Always placed in the Emergency Backup tier.</help>
+    </field>
+    <field>
+        <id>backupserver.provider_type</id>
+        <label>Protocol / Transport</label>
+        <type>dropdown</type>
+        <help>Cloudflare CDN Worker/Origin (VLESS+WS+TLS, VLESS+gRPC+TLS, Trojan+WS+TLS) or a Custom Emergency URI.</help>
+    </field>
+    <field>
+        <id>backupserver.address</id>
+        <label>Cloudflare Edge IP or Domain</label>
+        <type>text</type>
+        <help>Anycast edge IP (e.g. 104.16.x.x) or Cloudflare-proxied domain.</help>
+    </field>
+    <field>
+        <id>backupserver.port</id>
+        <label>Port</label>
+        <type>text</type>
+        <help>Cloudflare TLS ports: 443, 2053, 2083, 2087, 2096, 8443.</help>
+    </field>
+    <field>
+        <id>backupserver.host</id>
+        <label>SNI / Host Header</label>
+        <type>text</type>
+        <help>Your Cloudflare Worker or proxied hostname (e.g. emergency.example.com).</help>
+    </field>
+    <field>
+        <id>backupserver.path</id>
+        <label>WebSocket Path / gRPC Service Name</label>
+        <type>text</type>
+        <help>WS path (e.g. /?ed=2048 or /ws) or gRPC serviceName.</help>
+    </field>
+    <field>
+        <id>backupserver.uuid</id>
+        <label>UUID / Password</label>
+        <type>text</type>
+        <help>VLESS UUID or Trojan password configured on the Cloudflare backup server.</help>
+    </field>
+    <field>
+        <id>backupserver.tls</id>
+        <label>Enable TLS</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>backupserver.fingerprint</id>
+        <label>uTLS Fingerprint</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <id>backupserver.alpn</id>
+        <label>ALPN</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>backupserver.custom_uri</id>
+        <label>Custom URI (only for Custom Emergency URI)</label>
+        <type>text</type>
+        <help>Full vless://, trojan://, or hysteria2:// URI when Protocol is set to Custom Emergency URI.</help>
+    </field>
+    <field>
+        <id>backupserver.priority</id>
+        <label>Backup Priority (Higher = Lower Precedence)</label>
+        <type>text</type>
+        <help>Backup servers are ordered after primary router nodes in Auto-Failover chains.</help>
+    </field>
+    <field>
+        <id>backupserver.allow_self_service</id>
+        <label>Allow Users to Opt-In via Portal</label>
+        <type>checkbox</type>
+        <help>Only users explicitly granted Emergency Backup Servers on their account can see and enable this server.</help>
+    </field>
+    <field>
+        <id>backupserver.notes</id>
+        <label>Notes</label>
+        <type>text</type>
+    </field>
+</form>

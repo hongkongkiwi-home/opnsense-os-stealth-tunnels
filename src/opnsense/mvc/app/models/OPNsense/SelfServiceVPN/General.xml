@@ -298,5 +298,62 @@
             <MaximumValue>50</MaximumValue>
             <Required>Y</Required>
         </portal_default_max_clients>
+
+        <!-- Residential Router Mesh REST API (Disabled by Default) -->
+        <mesh_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </mesh_enabled>
+        <mesh_listen_host type="TextField">
+            <Default>127.0.0.1</Default>
+            <Required>Y</Required>
+        </mesh_listen_host>
+        <mesh_listen_port type="PortField">
+            <Default>8445</Default>
+            <Required>Y</Required>
+        </mesh_listen_port>
+        <mesh_public_url type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </mesh_public_url>
+        <mesh_node_name type="TextField">
+            <Default>OPNsense-Router</Default>
+            <Required>N</Required>
+        </mesh_node_name>
+        <mesh_country_code type="TextField">
+            <Default>US</Default>
+            <Required>N</Required>
+        </mesh_country_code>
+        <mesh_city type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </mesh_city>
+        <mesh_ip_family type="OptionField">
+            <Default>ipv4_only</Default>
+            <Required>Y</Required>
+            <OptionValues>
+                <ipv4_only>IPv4 Only</ipv4_only>
+                <ipv6_only>IPv6 Only</ipv6_only>
+                <dual_stack>Dual-Stack (IPv4 + IPv6)</dual_stack>
+            </OptionValues>
+        </mesh_ip_family>
+        <mesh_max_connections type="IntegerField">
+            <Default>0</Default>
+            <MinimumValue>0</MinimumValue>
+            <MaximumValue>1000000</MaximumValue>
+            <Required>Y</Required>
+        </mesh_max_connections>
+        <mesh_max_bandwidth_mbps type="IntegerField">
+            <Default>0</Default>
+            <MinimumValue>0</MinimumValue>
+            <MaximumValue>100000</MaximumValue>
+            <Required>Y</Required>
+        </mesh_max_bandwidth_mbps>
+        <mesh_sync_interval type="IntegerField">
+            <Default>60</Default>
+            <MinimumValue>15</MinimumValue>
+            <MaximumValue>3600</MaximumValue>
+            <Required>Y</Required>
+        </mesh_sync_interval>
     </items>
 </model>

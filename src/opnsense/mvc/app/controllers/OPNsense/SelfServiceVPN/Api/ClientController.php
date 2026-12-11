@@ -5,11 +5,13 @@ namespace OPNsense\SelfServiceVPN\Api;
 use OPNsense\Base\ApiMutableModelControllerBase;
 use OPNsense\Core\Backend;
 use OPNsense\Core\Config;
+use OPNsense\SelfServiceVPN\BackupServer;
 use OPNsense\SelfServiceVPN\Client;
 use OPNsense\SelfServiceVPN\ConfigExporter;
 use OPNsense\SelfServiceVPN\ExitNode;
 use OPNsense\SelfServiceVPN\ExitNodeResolver;
 use OPNsense\SelfServiceVPN\General;
+use OPNsense\SelfServiceVPN\User;
 
 class ClientController extends ApiMutableModelControllerBase
 {
@@ -170,13 +172,54 @@ class ClientController extends ApiMutableModelControllerBase
             (string)($general['exit_failover_policy'] ?? 'fallback_then_direct')
         );
 
-        $bundle = ConfigExporter::exportClientBundle($general, $client, $route['active_exit_node']);
-        $clashYaml = ConfigExporter::buildClashSubscription($general, [
-            ['client' => $client, 'exit_node' => $route['active_exit_node']]
-        ]);
-        $singboxJson = ConfigExporter::buildSingboxSubscription($general, [
-            ['client' => $client, 'exit_node' => $route['active_exit_node']]
-        ]);
+        // Resolve effective enabled backup servers (respecting client.enable_backup_servers & user.allow_backup_servers)
+        $effectiveBackups = [];
+        if ((string)($client['enable_backup_servers'] ?? '0') === '1') {
+            $ownerAllowed = true;
+            $userAllowedIds = [];
+            $ownerUuid = trim((string)($client['owner_user'] ?? ''));
+            if ($ownerUuid !== '') {
+                $userModel = new User();
+                $uNode = $userModel->users->user->$ownerUuid ?? null;
+                if ($uNode !== null) {
+                    $ownerAllowed = ((string)$uNode->allow_backup_servers === '1');
+                    $rawAllowed = trim((string)$uNode->allowed_backup_servers);
+                    if ($rawAllowed !== '') {
+                        $userAllowedIds = array_values(array_filter(array_map('trim', explode(',', $rawAllowed))));
+                    }
+                }
+            }
+            if ($ownerAllowed) {
+                $clientSelectedIds = array_values(array_filter(array_map('trim', explode(',', (string)($client['backup_servers'] ?? '')))));
+                $backupModel = new BackupServer();
+                foreach ($backupModel->backupservers->backupserver->iterateItems() as $bUuid => $bNode) {
+                    $bs = $bNode->getNodes();
+                    if ((string)($bs['enabled'] ?? '0') !== '1') {
+                        continue;
+                    }
+                    if (!empty($clientSelectedIds) && !in_array($bUuid, $clientSelectedIds, true)) {
+                        continue;
+                    }
+                    if (!empty($userAllowedIds) && !in_array($bUuid, $userAllowedIds, true)) {
+                        continue;
+                    }
+                    if ($ownerUuid !== '' && empty($clientSelectedIds) && empty($userAllowedIds) && (string)($bs['allow_self_service'] ?? '0') !== '1') {
+                        continue;
+                    }
+                    $effectiveBackups[] = $bs;
+                }
+            }
+        }
+
+        $items = [
+            ['client' => $client, 'exit_node' => $route['active_exit_node']],
+        ];
+        $bundle = ConfigExporter::exportClientBundle($general, $client, $route['active_exit_node'], $effectiveBackups);
+        $clashYaml = ConfigExporter::buildClashSubscription($general, $items, $effectiveBackups);
+        $singboxJson = ConfigExporter::buildSingboxSubscription($general, $items, $effectiveBackups);
+        $surgeConf = ConfigExporter::buildSurgeSubscription($general, $items, $effectiveBackups);
+        $qxConf = ConfigExporter::buildQuantumultXSubscription($general, $items, $effectiveBackups);
+        $loonConf = ConfigExporter::buildLoonSubscription($general, $items, $effectiveBackups);
         $subUrl = '';
         $pubUrl = rtrim(trim((string)($general['portal_public_url'] ?? '')), '/');
         if ($pubUrl !== '' && !empty($client['subscription_token'])) {
@@ -196,9 +239,13 @@ class ClientController extends ApiMutableModelControllerBase
             'hysteria2_uri' => $bundle['hysteria2_uri'],
             'awg_conf' => $bundle['awg_conf'],
             'amnezia_vpn_uri' => $bundle['amnezia_vpn_uri'],
+            'backup_uris' => $bundle['backup_uris'],
             'subscription_base64' => $bundle['subscription_base64'],
             'clash_yaml' => $clashYaml,
             'singbox_json' => $singboxJson,
+            'surge_conf' => $surgeConf,
+            'qx_conf' => $qxConf,
+            'loon_conf' => $loonConf,
             'sub_url' => $subUrl,
         ];
     }

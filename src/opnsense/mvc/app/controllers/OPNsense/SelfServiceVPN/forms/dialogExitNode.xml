@@ -116,6 +116,64 @@
         <advanced>true</advanced>
     </field>
     <field>
+        <type>header</type>
+        <label>Mesh Peer (VLESS+Reality) Settings</label>
+    </field>
+    <field>
+        <id>exitnode.mesh_peer_id</id>
+        <label>Mesh Peer ID</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.mesh_api_url</id>
+        <label>Remote Mesh API URL</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.mesh_api_secret</id>
+        <label>Mesh HMAC Secret</label>
+        <type>password</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.vless_uuid</id>
+        <label>Remote VLESS UUID</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.vless_reality_public_key</id>
+        <label>Remote Reality Public Key</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.vless_reality_sni</id>
+        <label>Remote Reality SNI</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.vless_reality_short_id</id>
+        <label>Remote Reality Short ID</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.vless_fingerprint</id>
+        <label>Remote uTLS Fingerprint</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.vless_fallback_port</id>
+        <label>Remote VLESS Fallback Port</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
         <id>exitnode.notes</id>
         <label>Notes</label>
         <type>text</type>

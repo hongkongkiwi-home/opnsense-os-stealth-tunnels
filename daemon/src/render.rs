@@ -45,6 +45,45 @@ pub fn render_xray_config(
     let mut vless_clients = Vec::new();
     let mut routing_rules = Vec::new();
 
+    // Inbound Authorized Residential Mesh Peers -> strict anti-loop rule pinning to "direct"
+    // Only rendered when mesh_enabled == true so turning Mesh OFF immediately closes exposure.
+    let mut mesh_emails: Vec<String> = Vec::new();
+    if g.mesh_enabled {
+        for peer in cfg.mesh_peers.values() {
+            if !peer.enabled || peer.vless_uuid.trim().is_empty() || peer.peer_id.trim().is_empty() {
+                continue;
+            }
+            let email = format!("mesh:{}", peer.peer_id.trim());
+            vless_clients.push(json!({
+                "id": peer.vless_uuid.trim(),
+                "flow": "xtls-rprx-vision",
+                "email": email
+            }));
+            mesh_emails.push(email);
+        }
+    }
+
+    let mut vless_tags = vec!["vless-reality"];
+    if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+        vless_tags.push("vless-reality-fb");
+    }
+    if g.ipv6_enabled {
+        vless_tags.push("vless-reality-v6");
+        if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+            vless_tags.push("vless-reality-fb-v6");
+        }
+    }
+
+    // Top-priority Anti-Loop Rule: inbound mesh peer traffic ALWAYS exits directly via WAN, never into another exit node
+    if !mesh_emails.is_empty() {
+        routing_rules.push(json!({
+            "type": "field",
+            "inboundTag": vless_tags,
+            "user": mesh_emails,
+            "outboundTag": "direct"
+        }));
+    }
+
     for client in cfg.clients.values() {
         if client_block_reason(client, usage, now_secs).is_some() {
             continue;
@@ -64,16 +103,6 @@ pub fn render_xray_config(
                 "email": email
             }));
             if route.outbound_tag != "direct" {
-                let mut vless_tags = vec!["vless-reality"];
-                if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
-                    vless_tags.push("vless-reality-fb");
-                }
-                if g.ipv6_enabled {
-                    vless_tags.push("vless-reality-v6");
-                    if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
-                        vless_tags.push("vless-reality-fb-v6");
-                    }
-                }
                 let active_family = route
                     .active_exit_uuid
                     .as_ref()
@@ -335,6 +364,45 @@ pub fn render_xray_config(
 
 fn render_xray_exit_outbound(node: &ExitNodeConfig) -> Value {
     let tag = outbound_tag(&node.tag);
+    if node.protocol == "vless_reality" {
+        let fp = if node.vless_fingerprint.trim().is_empty() {
+            "chrome"
+        } else {
+            node.vless_fingerprint.trim()
+        };
+        let sni = if node.vless_reality_sni.trim().is_empty() {
+            "www.cloudflare.com"
+        } else {
+            node.vless_reality_sni.trim()
+        };
+        return json!({
+            "tag": tag,
+            "protocol": "vless",
+            "settings": {
+                "vnext": [{
+                    "address": node.host,
+                    "port": node.port,
+                    "users": [{
+                        "id": node.vless_uuid,
+                        "encryption": "none",
+                        "flow": "xtls-rprx-vision"
+                    }]
+                }]
+            },
+            "streamSettings": {
+                "network": "tcp",
+                "security": "reality",
+                "realitySettings": {
+                    "show": false,
+                    "fingerprint": fp,
+                    "serverName": sni,
+                    "publicKey": node.vless_reality_public_key,
+                    "shortId": node.vless_reality_short_id,
+                    "spiderX": ""
+                }
+            }
+        });
+    }
     let mut server = json!({
         "address": node.host,
         "port": node.port
@@ -437,32 +505,37 @@ pub fn render_hysteria_yaml(
                 format!("auth.id == '{}'", safe_user),
             ));
         } else if route.outbound_tag != "direct" {
-            let safe_user = client.hysteria_username.replace('\'', "");
-            let active_family = route
+            let active_node = route
                 .active_exit_uuid
                 .as_ref()
-                .and_then(|u| cfg.exit_nodes.get(u))
-                .map(|n| n.ip_family.as_str())
-                .unwrap_or("dual_stack");
-            if active_family == "ipv4_only" {
-                acl_rules.push((
-                    route.outbound_tag,
-                    format!("auth.id == '{}' && dst.ipv4 != ''", safe_user),
-                ));
-                acl_rules.push((
-                    "reject".to_string(),
-                    format!("auth.id == '{}' && dst.ipv6 != ''", safe_user),
-                ));
-            } else if active_family == "ipv6_only" {
-                acl_rules.push((
-                    route.outbound_tag,
-                    format!("auth.id == '{}' && dst.ipv6 != ''", safe_user),
-                ));
-            } else {
-                acl_rules.push((
-                    route.outbound_tag,
-                    format!("auth.id == '{}'", safe_user),
-                ));
+                .and_then(|u| cfg.exit_nodes.get(u));
+            // Hysteria2 does not natively speak VLESS+Reality outbounds; keep Hysteria2 direct when
+            // the client's active exit node is a vless_reality mesh peer so config stays valid.
+            if active_node.map(|n| n.protocol.as_str()) != Some("vless_reality") {
+                let safe_user = client.hysteria_username.replace('\'', "");
+                let active_family = active_node
+                    .map(|n| n.ip_family.as_str())
+                    .unwrap_or("dual_stack");
+                if active_family == "ipv4_only" {
+                    acl_rules.push((
+                        route.outbound_tag,
+                        format!("auth.id == '{}' && dst.ipv4 != ''", safe_user),
+                    ));
+                    acl_rules.push((
+                        "reject".to_string(),
+                        format!("auth.id == '{}' && dst.ipv6 != ''", safe_user),
+                    ));
+                } else if active_family == "ipv6_only" {
+                    acl_rules.push((
+                        route.outbound_tag,
+                        format!("auth.id == '{}' && dst.ipv6 != ''", safe_user),
+                    ));
+                } else {
+                    acl_rules.push((
+                        route.outbound_tag,
+                        format!("auth.id == '{}'", safe_user),
+                    ));
+                }
             }
         }
     }
@@ -478,7 +551,7 @@ pub fn render_hysteria_yaml(
     out.push_str("    direct:\n");
     out.push_str(&format!("      mode: {}\n", hysteria_direct_mode(&g.ipv6_egress_mode)));
     for node in cfg.exit_nodes.values() {
-        if !node.enabled || node.host.is_empty() {
+        if !node.enabled || node.host.is_empty() || node.protocol == "vless_reality" {
             continue;
         }
         let tag = outbound_tag(&node.tag);

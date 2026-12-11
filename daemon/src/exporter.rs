@@ -1,4 +1,4 @@
-use crate::config::{ClientConfig, ExitNodeConfig, GeneralConfig};
+use crate::config::{BackupServerConfig, ClientConfig, ExitNodeConfig, GeneralConfig, PluginConfig};
 use crate::render::format_host_port;
 use base64::engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD as B64URL};
 use base64::Engine;
@@ -15,6 +15,7 @@ pub struct ExportBundle {
     pub hysteria2_uri: Option<String>,
     pub awg_conf: Option<String>,
     pub amnezia_vpn_uri: Option<String>,
+    pub backup_uris: Vec<String>,
     pub subscription_base64: String,
 }
 
@@ -224,10 +225,196 @@ pub fn build_amnezia_awg_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) 
     encode_amnezia_vpn_uri(&payload).ok()
 }
 
+/// Filter enabled backup servers and sort by priority ascending.
+pub fn sort_backup_servers<'a>(backups: &'a [&'a BackupServerConfig]) -> Vec<&'a BackupServerConfig> {
+    let mut enabled: Vec<&'a BackupServerConfig> =
+        backups.iter().copied().filter(|b| b.enabled).collect();
+    enabled.sort_by(|a, b| {
+        a.priority
+            .cmp(&b.priority)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    enabled
+}
+
+fn backup_server_label(bs: &BackupServerConfig) -> String {
+    let name = bs.name.trim();
+    let name = if name.is_empty() { "Backup" } else { name };
+    if name.to_ascii_lowercase().contains("[emergency backup]") {
+        name.to_string()
+    } else {
+        format!("{} [Emergency Backup]", name)
+    }
+}
+
+/// Resolve effective enabled backup servers for a client (respecting client.enable_backup_servers
+/// and owner user's allow_backup_servers / allowed_backup_servers).
+pub fn resolve_effective_backups<'a>(
+    cfg: &'a PluginConfig,
+    client: &ClientConfig,
+) -> Vec<&'a BackupServerConfig> {
+    if !client.enable_backup_servers {
+        return Vec::new();
+    }
+    let owner = if !client.owner_user.is_empty() {
+        cfg.users.get(&client.owner_user)
+    } else {
+        None
+    };
+    if let Some(u) = owner {
+        if !u.allow_backup_servers {
+            return Vec::new();
+        }
+    }
+    let mut list: Vec<&'a BackupServerConfig> = cfg
+        .backup_servers
+        .values()
+        .filter(|bs| {
+            if !bs.enabled {
+                return false;
+            }
+            if !client.backup_servers.is_empty() && !client.backup_servers.contains(&bs.uuid) {
+                return false;
+            }
+            if let Some(u) = owner {
+                if !u.allowed_backup_servers.is_empty()
+                    && !u.allowed_backup_servers.contains(&bs.uuid)
+                {
+                    return false;
+                }
+                if client.backup_servers.is_empty()
+                    && u.allowed_backup_servers.is_empty()
+                    && !bs.allow_self_service
+                {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+    list.sort_by(|a, b| {
+        a.priority
+            .cmp(&b.priority)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    list
+}
+
+/// Build share URI for an Emergency / Backup Cloudflare server.
+pub fn build_backup_server_uri(bs: &BackupServerConfig) -> Option<String> {
+    if !bs.enabled {
+        return None;
+    }
+    let btype = if bs.provider_type.trim().is_empty() {
+        "cloudflare_ws"
+    } else {
+        bs.provider_type.trim()
+    };
+    if btype == "custom_uri" {
+        let u = bs.custom_uri.trim();
+        return if u.is_empty() { None } else { Some(u.to_string()) };
+    }
+    let addr = bs.address.trim();
+    let secret = bs.uuid_secret.trim();
+    if addr.is_empty() || secret.is_empty() {
+        return None;
+    }
+    let port = if bs.port == 0 { 443 } else { bs.port };
+    let host = bs.host.trim();
+    let path = if bs.path.trim().is_empty() {
+        "/?ed=2048"
+    } else {
+        bs.path.trim()
+    };
+    let fp = if bs.fingerprint.trim().is_empty() {
+        "chrome"
+    } else {
+        bs.fingerprint.trim()
+    };
+    let alpn = bs.alpn.trim();
+    let label = backup_server_label(bs);
+    let security = if bs.tls { "tls" } else { "none" };
+
+    if btype == "cloudflare_grpc" {
+        let svc = path.trim_start_matches('/');
+        let svc = if svc.is_empty() { "grpc" } else { svc };
+        let mut q = format!(
+            "encryption=none&security={}&type=grpc&serviceName={}&mode=gun",
+            security,
+            pct_encode(svc)
+        );
+        if bs.tls {
+            if !host.is_empty() {
+                q.push_str(&format!("&sni={}", pct_encode(host)));
+            }
+            q.push_str(&format!("&fp={}", pct_encode(fp)));
+            if !alpn.is_empty() {
+                q.push_str(&format!("&alpn={}", pct_encode(alpn)));
+            }
+        }
+        return Some(format!(
+            "vless://{}@{}?{}#{}",
+            pct_encode(secret),
+            format_host_port(addr, port),
+            q,
+            pct_encode(&label)
+        ));
+    }
+
+    if btype == "trojan_ws" {
+        let mut q = format!("security={}&type=ws&path={}", security, pct_encode(path));
+        if !host.is_empty() {
+            q.push_str(&format!("&host={}", pct_encode(host)));
+        }
+        if bs.tls {
+            if !host.is_empty() {
+                q.push_str(&format!("&sni={}", pct_encode(host)));
+            }
+            q.push_str(&format!("&fp={}", pct_encode(fp)));
+            if !alpn.is_empty() {
+                q.push_str(&format!("&alpn={}", pct_encode(alpn)));
+            }
+        }
+        return Some(format!(
+            "trojan://{}@{}?{}#{}",
+            pct_encode(secret),
+            format_host_port(addr, port),
+            q,
+            pct_encode(&label)
+        ));
+    }
+
+    let mut q = format!(
+        "encryption=none&security={}&type=ws&path={}",
+        security,
+        pct_encode(path)
+    );
+    if !host.is_empty() {
+        q.push_str(&format!("&host={}", pct_encode(host)));
+    }
+    if bs.tls {
+        if !host.is_empty() {
+            q.push_str(&format!("&sni={}", pct_encode(host)));
+        }
+        q.push_str(&format!("&fp={}", pct_encode(fp)));
+        if !alpn.is_empty() {
+            q.push_str(&format!("&alpn={}", pct_encode(alpn)));
+        }
+    }
+    Some(format!(
+        "vless://{}@{}?{}#{}",
+        pct_encode(secret),
+        format_host_port(addr, port),
+        q,
+        pct_encode(&label)
+    ))
+}
+
 pub fn export_client_bundle(
     g: &GeneralConfig,
     c: &ClientConfig,
     exit_node: Option<&ExitNodeConfig>,
+    backup_servers: &[&BackupServerConfig],
 ) -> ExportBundle {
     let suffix = match exit_node {
         Some(en) if !en.country_code.is_empty() => format!("-[{}]", en.country_code.to_uppercase()),
@@ -238,11 +425,21 @@ pub fn export_client_bundle(
     let awg_conf = build_awg_conf(g, c);
     let amnezia_vpn_uri = build_amnezia_awg_uri(g, c, &suffix);
 
+    let mut backup_uris = Vec::new();
+    for bs in sort_backup_servers(backup_servers) {
+        if let Some(u) = build_backup_server_uri(bs) {
+            backup_uris.push(u);
+        }
+    }
+
     let mut sub_lines = Vec::new();
     if let Some(ref u) = vless_uri {
         sub_lines.push(u.as_str());
     }
     if let Some(ref u) = hysteria2_uri {
+        sub_lines.push(u.as_str());
+    }
+    for u in &backup_uris {
         sub_lines.push(u.as_str());
     }
     let subscription_base64 = B64.encode(sub_lines.join("\n"));
@@ -252,6 +449,7 @@ pub fn export_client_bundle(
         hysteria2_uri,
         awg_conf,
         amnezia_vpn_uri,
+        backup_uris,
         subscription_base64,
     }
 }
@@ -259,6 +457,7 @@ pub fn export_client_bundle(
 pub fn build_clash_yaml(
     g: &GeneralConfig,
     items: &[(&ClientConfig, Option<&ExitNodeConfig>)],
+    backup_servers: &[&BackupServerConfig],
 ) -> String {
     let sid = g
         .xray_reality_short_ids
@@ -337,6 +536,122 @@ pub fn build_clash_yaml(
         }
     }
 
+    // Emergency Backup Cloudflare servers (strictly after primary router nodes)
+    let mut backup_names = Vec::new();
+    for bs in sort_backup_servers(backup_servers) {
+        let btype = if bs.provider_type.trim().is_empty() {
+            "cloudflare_ws"
+        } else {
+            bs.provider_type.trim()
+        };
+        let baddr = bs.address.trim();
+        let buuid = bs.uuid_secret.trim();
+        if btype == "custom_uri" || baddr.is_empty() || buuid.is_empty() {
+            continue;
+        }
+        let bport = if bs.port == 0 { 443 } else { bs.port };
+        let bhost = bs.host.trim();
+        let bpath = if bs.path.trim().is_empty() {
+            "/?ed=2048"
+        } else {
+            bs.path.trim()
+        };
+        let bfp = if bs.fingerprint.trim().is_empty() {
+            "chrome"
+        } else {
+            bs.fingerprint.trim()
+        };
+        let balpn: Vec<&str> = bs
+            .alpn
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let bname = backup_server_label(bs);
+        backup_names.push(bname.clone());
+
+        if btype == "cloudflare_grpc" {
+            let svc = bpath.trim_start_matches('/');
+            let svc = if svc.is_empty() { "grpc" } else { svc };
+            let mut block = format!(
+                "  - name: {}\n    type: vless\n    server: {}\n    port: {}\n    uuid: {}\n    network: grpc\n    tls: {}\n    udp: true\n    client-fingerprint: {}",
+                serde_json::to_string(&bname).unwrap(),
+                baddr,
+                bport,
+                buuid,
+                if bs.tls { "true" } else { "false" },
+                bfp
+            );
+            if !bhost.is_empty() {
+                block.push_str(&format!("\n    servername: {}", bhost));
+            }
+            if bs.tls && !balpn.is_empty() {
+                block.push_str(&format!("\n    alpn: {}", serde_json::to_string(&balpn).unwrap()));
+            }
+            block.push_str(&format!(
+                "\n    grpc-opts:\n      grpc-service-name: {}",
+                serde_json::to_string(svc).unwrap()
+            ));
+            proxies.push(block);
+        } else if btype == "trojan_ws" {
+            let mut block = format!(
+                "  - name: {}\n    type: trojan\n    server: {}\n    port: {}\n    password: {}\n    network: ws\n    udp: true\n    client-fingerprint: {}",
+                serde_json::to_string(&bname).unwrap(),
+                baddr,
+                bport,
+                serde_json::to_string(buuid).unwrap(),
+                bfp
+            );
+            if !bhost.is_empty() {
+                block.push_str(&format!("\n    sni: {}", bhost));
+            }
+            if bs.tls && !balpn.is_empty() {
+                block.push_str(&format!("\n    alpn: {}", serde_json::to_string(&balpn).unwrap()));
+            }
+            block.push_str(&format!(
+                "\n    ws-opts:\n      path: {}",
+                serde_json::to_string(bpath).unwrap()
+            ));
+            if !bhost.is_empty() {
+                block.push_str(&format!(
+                    "\n      headers:\n        Host: {}",
+                    serde_json::to_string(bhost).unwrap()
+                ));
+            }
+            proxies.push(block);
+        } else {
+            let mut block = format!(
+                "  - name: {}\n    type: vless\n    server: {}\n    port: {}\n    uuid: {}\n    network: ws\n    tls: {}\n    udp: true\n    client-fingerprint: {}",
+                serde_json::to_string(&bname).unwrap(),
+                baddr,
+                bport,
+                buuid,
+                if bs.tls { "true" } else { "false" },
+                bfp
+            );
+            if !bhost.is_empty() {
+                block.push_str(&format!("\n    servername: {}", bhost));
+            }
+            if bs.tls && !balpn.is_empty() {
+                block.push_str(&format!("\n    alpn: {}", serde_json::to_string(&balpn).unwrap()));
+            }
+            block.push_str(&format!(
+                "\n    ws-opts:\n      path: {}",
+                serde_json::to_string(bpath).unwrap()
+            ));
+            if !bhost.is_empty() {
+                block.push_str(&format!(
+                    "\n      headers:\n        Host: {}",
+                    serde_json::to_string(bhost).unwrap()
+                ));
+            }
+            proxies.push(block);
+        }
+    }
+
+    let mut all_names = names.clone();
+    all_names.extend(backup_names.iter().cloned());
+
     let mut out = String::new();
     if g.sub_routing_profile == "cn_whitelist" {
         out.push_str(
@@ -349,20 +664,35 @@ pub fn build_clash_yaml(
         out.push('\n');
     }
     out.push_str("\nproxy-groups:\n  - name: \"SelfService-VPN\"\n    type: select\n    proxies:\n");
-    if !names.is_empty() {
-        out.push_str("      - \"Auto-Failover\"\n      - \"Auto-Fastest\"\n");
+    if !all_names.is_empty() {
+        out.push_str("      - \"Auto-Failover\"\n");
     }
-    for n in &names {
+    if !names.is_empty() {
+        out.push_str("      - \"Auto-Fastest\"\n");
+    }
+    if !backup_names.is_empty() {
+        out.push_str("      - \"Emergency-Backup\"\n");
+    }
+    for n in &all_names {
         out.push_str(&format!("      - {}\n", serde_json::to_string(n).unwrap()));
     }
     out.push_str("      - DIRECT\n");
-    if !names.is_empty() {
+    if !all_names.is_empty() {
         out.push_str("  - name: \"Auto-Failover\"\n    type: fallback\n    url: 'https://www.gstatic.com/generate_204'\n    interval: 120\n    proxies:\n");
+        for n in &all_names {
+            out.push_str(&format!("      - {}\n", serde_json::to_string(n).unwrap()));
+        }
+    }
+    if !names.is_empty() {
+        // Auto-Fastest strictly excludes Emergency Backup servers
+        out.push_str("  - name: \"Auto-Fastest\"\n    type: url-test\n    url: 'https://www.gstatic.com/generate_204'\n    interval: 180\n    tolerance: 50\n    proxies:\n");
         for n in &names {
             out.push_str(&format!("      - {}\n", serde_json::to_string(n).unwrap()));
         }
-        out.push_str("  - name: \"Auto-Fastest\"\n    type: url-test\n    url: 'https://www.gstatic.com/generate_204'\n    interval: 180\n    tolerance: 50\n    proxies:\n");
-        for n in &names {
+    }
+    if !backup_names.is_empty() {
+        out.push_str("  - name: \"Emergency-Backup\"\n    type: fallback\n    url: 'https://www.gstatic.com/generate_204'\n    interval: 180\n    proxies:\n");
+        for n in &backup_names {
             out.push_str(&format!("      - {}\n", serde_json::to_string(n).unwrap()));
         }
     }
@@ -377,10 +707,11 @@ pub fn build_clash_yaml(
     out
 }
 
-/// Build Sing-Box 1.10+ JSON outbound subscription profile for a list of clients.
+/// Build Sing-Box 1.10+ JSON outbound subscription profile for a list of clients + optional backup servers.
 pub fn build_singbox_subscription(
     g: &GeneralConfig,
     items: &[(&ClientConfig, Option<&ExitNodeConfig>)],
+    backup_servers: &[&BackupServerConfig],
 ) -> Value {
     let sid = g
         .xray_reality_short_ids
@@ -483,11 +814,108 @@ pub fn build_singbox_subscription(
         }
     }
 
+    // Emergency Backup Cloudflare servers
+    let mut backup_tags: Vec<String> = Vec::new();
+    for bs in sort_backup_servers(backup_servers) {
+        let btype = if bs.provider_type.trim().is_empty() {
+            "cloudflare_ws"
+        } else {
+            bs.provider_type.trim()
+        };
+        let baddr = bs.address.trim();
+        let buuid = bs.uuid_secret.trim();
+        if btype == "custom_uri" || baddr.is_empty() || buuid.is_empty() {
+            continue;
+        }
+        let bport = if bs.port == 0 { 443 } else { bs.port };
+        let bhost = bs.host.trim();
+        let bpath = if bs.path.trim().is_empty() {
+            "/?ed=2048"
+        } else {
+            bs.path.trim()
+        };
+        let bfp = if bs.fingerprint.trim().is_empty() {
+            "chrome"
+        } else {
+            bs.fingerprint.trim()
+        };
+        let balpn: Vec<&str> = bs
+            .alpn
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let btag = backup_server_label(bs);
+        backup_tags.push(btag.clone());
+
+        let mut tls_obj = json!({ "enabled": bs.tls });
+        if bs.tls {
+            if !bhost.is_empty() {
+                tls_obj["server_name"] = json!(bhost);
+            }
+            if !balpn.is_empty() {
+                tls_obj["alpn"] = json!(balpn);
+            }
+            tls_obj["utls"] = json!({ "enabled": true, "fingerprint": bfp });
+        }
+
+        if btype == "cloudflare_grpc" {
+            let svc = bpath.trim_start_matches('/');
+            let svc = if svc.is_empty() { "grpc" } else { svc };
+            outbounds.push(json!({
+                "type": "vless",
+                "tag": btag,
+                "server": baddr,
+                "server_port": bport,
+                "uuid": buuid,
+                "tls": tls_obj,
+                "transport": { "type": "grpc", "service_name": svc }
+            }));
+        } else if btype == "trojan_ws" {
+            let mut ws = json!({ "type": "ws", "path": bpath });
+            if !bhost.is_empty() {
+                ws["headers"] = json!({ "Host": bhost });
+            }
+            outbounds.push(json!({
+                "type": "trojan",
+                "tag": btag,
+                "server": baddr,
+                "server_port": bport,
+                "password": buuid,
+                "tls": tls_obj,
+                "transport": ws
+            }));
+        } else {
+            let mut ws = json!({ "type": "ws", "path": bpath });
+            if !bhost.is_empty() {
+                ws["headers"] = json!({ "Host": bhost });
+            }
+            outbounds.push(json!({
+                "type": "vless",
+                "tag": btag,
+                "server": baddr,
+                "server_port": bport,
+                "uuid": buuid,
+                "tls": tls_obj,
+                "transport": ws
+            }));
+        }
+    }
+
+    let mut all_tags = tags.clone();
+    all_tags.extend(backup_tags.iter().cloned());
+
     let mut selector_outbounds: Vec<String> = Vec::new();
-    if !tags.is_empty() {
+    if !all_tags.is_empty() {
         selector_outbounds.push("Auto-Failover".into());
     }
-    selector_outbounds.extend(tags.clone());
+    if !tags.is_empty() {
+        selector_outbounds.push("Auto-Fastest".into());
+    }
+    if !backup_tags.is_empty() {
+        selector_outbounds.push("Emergency-Backup".into());
+    }
+    selector_outbounds.extend(all_tags.clone());
     selector_outbounds.push("direct".into());
 
     let mut all_outbounds = vec![json!({
@@ -495,13 +923,33 @@ pub fn build_singbox_subscription(
         "tag": "SelfService-VPN",
         "outbounds": selector_outbounds
     })];
-    if !tags.is_empty() {
+    if !all_tags.is_empty() {
         all_outbounds.push(json!({
             "type": "urltest",
             "tag": "Auto-Failover",
-            "outbounds": tags,
+            "outbounds": all_tags,
             "url": "https://www.gstatic.com/generate_204",
             "interval": "2m",
+            "tolerance": 50
+        }));
+    }
+    if !tags.is_empty() {
+        all_outbounds.push(json!({
+            "type": "urltest",
+            "tag": "Auto-Fastest",
+            "outbounds": tags,
+            "url": "https://www.gstatic.com/generate_204",
+            "interval": "3m",
+            "tolerance": 50
+        }));
+    }
+    if !backup_tags.is_empty() {
+        all_outbounds.push(json!({
+            "type": "urltest",
+            "tag": "Emergency-Backup",
+            "outbounds": backup_tags,
+            "url": "https://www.gstatic.com/generate_204",
+            "interval": "3m",
             "tolerance": 50
         }));
     }
@@ -555,4 +1003,322 @@ pub fn build_singbox_subscription(
         ]);
     }
     doc
+}
+
+/// Build Surge (iOS/macOS) subscription profile.
+pub fn build_surge_subscription(
+    g: &GeneralConfig,
+    items: &[(&ClientConfig, Option<&ExitNodeConfig>)],
+    backup_servers: &[&BackupServerConfig],
+) -> String {
+    let mut proxy_lines = Vec::new();
+    let mut primary_names = Vec::new();
+    let mut backup_names = Vec::new();
+
+    for (c, en) in items {
+        let suffix = match en {
+            Some(node) if !node.country_code.is_empty() => {
+                format!(" [{}]", node.country_code.to_uppercase())
+            }
+            _ => String::new(),
+        };
+        if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
+            let pname = format!("{}-Hysteria2{}", c.name, suffix);
+            primary_names.push(pname.clone());
+            let auth = if !c.hysteria_username.is_empty() {
+                format!("{}:{}", c.hysteria_username, c.hysteria_password)
+            } else {
+                c.hysteria_password.clone()
+            };
+            let mut line = format!(
+                "{} = hysteria2, {}, {}, password={}, sni={}, download-bandwidth=100",
+                pname, g.public_host, g.hysteria_port, auth, g.public_host
+            );
+            if !g.hysteria_obfs_password.is_empty() {
+                line.push_str(&format!(
+                    ", obfs=salamander, obfs-password={}",
+                    g.hysteria_obfs_password
+                ));
+            }
+            proxy_lines.push(line);
+        }
+    }
+
+    for bs in sort_backup_servers(backup_servers) {
+        let btype = if bs.provider_type.trim().is_empty() {
+            "cloudflare_ws"
+        } else {
+            bs.provider_type.trim()
+        };
+        let baddr = bs.address.trim();
+        let buuid = bs.uuid_secret.trim();
+        if btype != "trojan_ws" || baddr.is_empty() || buuid.is_empty() {
+            continue;
+        }
+        let bport = if bs.port == 0 { 443 } else { bs.port };
+        let bhost = bs.host.trim();
+        let bpath = if bs.path.trim().is_empty() {
+            "/?ed=2048"
+        } else {
+            bs.path.trim()
+        };
+        let bname = backup_server_label(bs);
+        backup_names.push(bname.clone());
+        let mut parts = vec![
+            format!("{} = trojan, {}, {}, password={}", bname, baddr, bport, buuid),
+            "ws=true".to_string(),
+            format!("ws-path={}", bpath),
+        ];
+        if !bhost.is_empty() {
+            parts.push(format!("sni={}", bhost));
+            parts.push(format!("ws-headers=Host:{}", bhost));
+        }
+        proxy_lines.push(parts.join(", "));
+    }
+
+    let mut all_names = primary_names.clone();
+    all_names.extend(backup_names.iter().cloned());
+
+    let mut lines = vec!["[Proxy]".to_string()];
+    lines.extend(proxy_lines);
+    lines.push(String::new());
+    lines.push("[Proxy Group]".to_string());
+
+    let mut sel = Vec::new();
+    if !all_names.is_empty() {
+        sel.push("Auto-Failover".to_string());
+    }
+    if !primary_names.is_empty() {
+        sel.push("Auto-Fastest".to_string());
+    }
+    if !backup_names.is_empty() {
+        sel.push("Emergency-Backup".to_string());
+    }
+    sel.extend(all_names.clone());
+    sel.push("DIRECT".to_string());
+    lines.push(format!("SelfService-VPN = select, {}", sel.join(", ")));
+
+    if !all_names.is_empty() {
+        lines.push(format!(
+            "Auto-Failover = fallback, {}, url=http://www.gstatic.com/generate_204, interval=180",
+            all_names.join(", ")
+        ));
+    }
+    if !primary_names.is_empty() {
+        lines.push(format!(
+            "Auto-Fastest = url-test, {}, url=http://www.gstatic.com/generate_204, interval=180, tolerance=50",
+            primary_names.join(", ")
+        ));
+    }
+    if !backup_names.is_empty() {
+        lines.push(format!(
+            "Emergency-Backup = fallback, {}, url=http://www.gstatic.com/generate_204, interval=180",
+            backup_names.join(", ")
+        ));
+    }
+    lines.push(String::new());
+    lines.push("[Rule]".to_string());
+    if g.sub_block_quic {
+        lines.push("AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT".to_string());
+    }
+    if g.sub_routing_profile == "cn_whitelist" {
+        lines.push("GEOIP,LAN,DIRECT".to_string());
+        lines.push("GEOIP,CN,DIRECT".to_string());
+    }
+    lines.push("FINAL,SelfService-VPN".to_string());
+    lines.join("\n") + "\n"
+}
+
+/// Build Quantumult X (iOS/macOS) [server_local] subscription lines.
+pub fn build_qx_subscription(
+    g: &GeneralConfig,
+    items: &[(&ClientConfig, Option<&ExitNodeConfig>)],
+    backup_servers: &[&BackupServerConfig],
+) -> String {
+    let sid = g
+        .xray_reality_short_ids
+        .split(',')
+        .map(|s| s.trim())
+        .find(|s| !s.is_empty())
+        .unwrap_or("");
+    let mut lines = Vec::new();
+
+    for (c, en) in items {
+        let suffix = match en {
+            Some(node) if !node.country_code.is_empty() => {
+                format!(" [{}]", node.country_code.to_uppercase())
+            }
+            _ => String::new(),
+        };
+        if c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
+            let tag = format!("{}-VLESS{}", c.name, suffix);
+            lines.push(format!(
+                "vless={}:{}, method=none, password={}, obfs=over-tls, obfs-host={}, reality-base64-pubkey={}, reality-hex-shortid={}, vless-flow=xtls-rprx-vision, udp-relay=true, tag={}",
+                g.public_host, g.xray_port, c.vless_uuid, g.xray_reality_sni, g.xray_reality_public_key, sid, tag
+            ));
+        }
+        if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
+            let tag = format!("{}-Hysteria2{}", c.name, suffix);
+            let auth = if !c.hysteria_username.is_empty() {
+                format!("{}:{}", c.hysteria_username, c.hysteria_password)
+            } else {
+                c.hysteria_password.clone()
+            };
+            let mut line = format!(
+                "hysteria2={}:{}, password={}, obfs-host={}, udp-relay=true",
+                g.public_host, g.hysteria_port, auth, g.public_host
+            );
+            if !g.hysteria_obfs_password.is_empty() {
+                line.push_str(&format!(
+                    ", obfs=salamander, obfs-password={}",
+                    g.hysteria_obfs_password
+                ));
+            }
+            line.push_str(&format!(", tag={}", tag));
+            lines.push(line);
+        }
+    }
+
+    for bs in sort_backup_servers(backup_servers) {
+        let btype = if bs.provider_type.trim().is_empty() {
+            "cloudflare_ws"
+        } else {
+            bs.provider_type.trim()
+        };
+        let baddr = bs.address.trim();
+        let buuid = bs.uuid_secret.trim();
+        if btype == "custom_uri" || baddr.is_empty() || buuid.is_empty() {
+            continue;
+        }
+        let bport = if bs.port == 0 { 443 } else { bs.port };
+        let bhost = if bs.host.trim().is_empty() {
+            baddr
+        } else {
+            bs.host.trim()
+        };
+        let bpath = if bs.path.trim().is_empty() {
+            "/?ed=2048"
+        } else {
+            bs.path.trim()
+        };
+        let btag = backup_server_label(bs);
+        let obfs = if bs.tls { "wss" } else { "ws" };
+        if btype == "trojan_ws" {
+            lines.push(format!(
+                "trojan={}:{}, password={}, obfs={}, obfs-host={}, obfs-uri={}, tls-verification=true, udp-relay=true, tag={}",
+                baddr, bport, buuid, obfs, bhost, bpath, btag
+            ));
+        } else {
+            lines.push(format!(
+                "vless={}:{}, method=none, password={}, obfs={}, obfs-host={}, obfs-uri={}, tls-verification=true, udp-relay=true, tag={}",
+                baddr, bport, buuid, obfs, bhost, bpath, btag
+            ));
+        }
+    }
+
+    if lines.is_empty() {
+        String::new()
+    } else {
+        lines.join("\n") + "\n"
+    }
+}
+
+/// Build Loon (iOS/macOS) [Proxy] subscription lines.
+pub fn build_loon_subscription(
+    g: &GeneralConfig,
+    items: &[(&ClientConfig, Option<&ExitNodeConfig>)],
+    backup_servers: &[&BackupServerConfig],
+) -> String {
+    let sid = g
+        .xray_reality_short_ids
+        .split(',')
+        .map(|s| s.trim())
+        .find(|s| !s.is_empty())
+        .unwrap_or("");
+    let mut lines = Vec::new();
+
+    for (c, en) in items {
+        let suffix = match en {
+            Some(node) if !node.country_code.is_empty() => {
+                format!(" [{}]", node.country_code.to_uppercase())
+            }
+            _ => String::new(),
+        };
+        if c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
+            let tag = format!("{}-VLESS{}", c.name, suffix);
+            lines.push(format!(
+                "{} = VLESS, {}, {}, \"{}\", transport=tcp, over-tls=true, sni={}, public-key=\"{}\", short-id=\"{}\", flow=xtls-rprx-vision, udp=true",
+                tag, g.public_host, g.xray_port, c.vless_uuid, g.xray_reality_sni, g.xray_reality_public_key, sid
+            ));
+        }
+        if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
+            let tag = format!("{}-Hysteria2{}", c.name, suffix);
+            let auth = if !c.hysteria_username.is_empty() {
+                format!("{}:{}", c.hysteria_username, c.hysteria_password)
+            } else {
+                c.hysteria_password.clone()
+            };
+            let mut line = format!(
+                "{} = Hysteria2, {}, {}, \"{}\", sni={}, udp=true",
+                tag, g.public_host, g.hysteria_port, auth, g.public_host
+            );
+            if !g.hysteria_obfs_password.is_empty() {
+                line.push_str(&format!(
+                    ", salamander-password=\"{}\"",
+                    g.hysteria_obfs_password
+                ));
+            }
+            lines.push(line);
+        }
+    }
+
+    for bs in sort_backup_servers(backup_servers) {
+        let btype = if bs.provider_type.trim().is_empty() {
+            "cloudflare_ws"
+        } else {
+            bs.provider_type.trim()
+        };
+        let baddr = bs.address.trim();
+        let buuid = bs.uuid_secret.trim();
+        if btype == "custom_uri" || baddr.is_empty() || buuid.is_empty() {
+            continue;
+        }
+        let bport = if bs.port == 0 { 443 } else { bs.port };
+        let bhost = if bs.host.trim().is_empty() {
+            baddr
+        } else {
+            bs.host.trim()
+        };
+        let bpath = if bs.path.trim().is_empty() {
+            "/?ed=2048"
+        } else {
+            bs.path.trim()
+        };
+        let btag = backup_server_label(bs);
+        let tls_s = if bs.tls { "true" } else { "false" };
+        if btype == "cloudflare_grpc" {
+            let svc = bpath.trim_start_matches('/');
+            let svc = if svc.is_empty() { "grpc" } else { svc };
+            lines.push(format!(
+                "{} = VLESS, {}, {}, \"{}\", transport=grpc, grpc-service-name=\"{}\", over-tls={}, sni={}, udp=true",
+                btag, baddr, bport, buuid, svc, tls_s, bhost
+            ));
+        } else if btype == "trojan_ws" {
+            lines.push(format!(
+                "{} = Trojan, {}, {}, \"{}\", transport=ws, path=\"{}\", host=\"{}\", over-tls={}, sni={}, udp=true",
+                btag, baddr, bport, buuid, bpath, bhost, tls_s, bhost
+            ));
+        } else {
+            lines.push(format!(
+                "{} = VLESS, {}, {}, \"{}\", transport=ws, path=\"{}\", host=\"{}\", over-tls={}, sni={}, udp=true",
+                btag, baddr, bport, buuid, bpath, bhost, tls_s, bhost
+            ));
+        }
+    }
+
+    if lines.is_empty() {
+        String::new()
+    } else {
+        lines.join("\n") + "\n"
+    }
 }

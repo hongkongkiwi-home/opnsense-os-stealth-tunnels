@@ -3,6 +3,7 @@ mod config;
 mod exitnode;
 mod exporter;
 mod import_live;
+mod mesh;
 mod portal;
 mod render;
 mod stats;
@@ -229,6 +230,26 @@ fn cmd_serve(config_xml: &str, health_file: &str, usage_file: &str) -> Result<()
         }
     });
 
+    // Start Residential Router Mesh REST server + periodic heartbeat sync ONLY when mesh_enabled == true
+    if cfg.general.mesh_enabled {
+        let xml_m = config_xml.to_string();
+        let hf_m = health_file.to_string();
+        let uf_m = usage_file.to_string();
+        thread::spawn(move || {
+            if let Err(e) = mesh::run_mesh_server(xml_m, hf_m, uf_m) {
+                eprintln!("mesh server error: {}", e);
+            }
+        });
+        let xml_ms = config_xml.to_string();
+        let hf_ms = health_file.to_string();
+        let uf_ms = usage_file.to_string();
+        let sync_interval = cfg.general.mesh_sync_interval.max(15);
+        thread::spawn(move || loop {
+            thread::sleep(Duration::from_secs(sync_interval));
+            let _ = mesh::cmd_mesh_sync(&xml_ms, &hf_ms, &uf_ms, true);
+        });
+    }
+
     if cfg.general.portal_enabled {
         run_portal_server(
             config_xml.to_string(),
@@ -251,6 +272,7 @@ fn main() {
     let mut health_file = DEFAULT_HEALTH_FILE.to_string();
     let mut usage_file = DEFAULT_USAGE_FILE.to_string();
     let mut target_uuid = String::new();
+    let mut mesh_token = String::new();
     let mut dry_run = false;
 
     let mut i = 2;
@@ -270,6 +292,10 @@ fn main() {
             }
             "--uuid" if i + 1 < args.len() => {
                 target_uuid = args[i + 1].clone();
+                i += 2;
+            }
+            "--token" if i + 1 < args.len() => {
+                mesh_token = args[i + 1].clone();
                 i += 2;
             }
             "--dry-run" => {
@@ -309,9 +335,19 @@ fn main() {
             println!("{}", serde_json::to_string_pretty(&run_audit(&cfg)).unwrap_or_default());
             Ok(())
         }
+        "mesh-invite" => mesh::cmd_mesh_invite(&config_xml),
+        "mesh-pair" => {
+            let tok = if !mesh_token.is_empty() {
+                mesh_token.as_str()
+            } else {
+                target_uuid.as_str()
+            };
+            mesh::cmd_mesh_pair(&config_xml, &health_file, &usage_file, tok)
+        }
+        "mesh-sync" => mesh::cmd_mesh_sync(&config_xml, &health_file, &usage_file, false),
         "serve" => cmd_serve(&config_xml, &health_file, &usage_file),
         _ => {
-            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--dry-run]");
+            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--dry-run]");
             exit(2);
         }
     };
@@ -325,7 +361,9 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::parse_opnsense_xml;
+    use crate::config::{
+        parse_opnsense_xml, BackupServerConfig, ExitNodeConfig, MeshPeerConfig,
+    };
     use crate::exitnode::{apply_hysteresis, resolve_for_client, ExitNodeHealth};
     use crate::exporter::{build_singbox_subscription, decode_amnezia_vpn_uri, export_client_bundle};
     use crate::usage::{client_block_reason, expiry_to_epoch, ClientUsage, BYTES_PER_GB};
@@ -535,7 +573,7 @@ mod tests {
         let cfg = parse_opnsense_xml(SAMPLE_XML).expect("parse xml");
         let client = cfg.clients.get("c-alice").unwrap();
         let en = cfg.exit_nodes.get("en-us");
-        let bundle = export_client_bundle(&cfg.general, client, en);
+        let bundle = export_client_bundle(&cfg.general, client, en, &[]);
 
         let vless = bundle.vless_uri.expect("vless uri");
         assert!(vless.starts_with("vless://11111111-2222-4333-8444-555555555555@home.starship.nexus:443?"));
@@ -545,7 +583,7 @@ mod tests {
         let decoded = decode_amnezia_vpn_uri(&vpn_uri).expect("decode vpn://");
         assert_eq!(decoded["defaultContainer"], "amnezia-awg");
 
-        let sb = build_singbox_subscription(&cfg.general, &[(client, en)]);
+        let sb = build_singbox_subscription(&cfg.general, &[(client, en)], &[]);
         let sb_str = sb.to_string();
         assert!(sb_str.contains("\"type\":\"vless\""));
         assert!(sb_str.contains("\"type\":\"hysteria2\""));
@@ -573,7 +611,7 @@ mod tests {
         assert!(hy_v4.contains("mode: 4\n"));
 
         let c_v4 = cfg.clients.get("c-alice").unwrap();
-        let awg_client_v4 = export_client_bundle(&cfg.general, c_v4, None).awg_conf.unwrap();
+        let awg_client_v4 = export_client_bundle(&cfg.general, c_v4, None, &[]).awg_conf.unwrap();
         assert!(awg_client_v4.contains("AllowedIPs = 0.0.0.0/0\n"));
         assert!(!awg_client_v4.contains("::/0"));
 
@@ -606,7 +644,7 @@ mod tests {
         // Raw IPv6 public_host gets RFC 3986 brackets in exported URIs & AWG Endpoint
         cfg.general.public_host = "2001:db8::1".into();
         let c_ds = cfg.clients.get("c-alice").unwrap();
-        let bundle_ds = export_client_bundle(&cfg.general, c_ds, None);
+        let bundle_ds = export_client_bundle(&cfg.general, c_ds, None, &[]);
         assert!(bundle_ds.vless_uri.unwrap().contains("@[2001:db8::1]:443?"));
         assert!(bundle_ds.hysteria2_uri.unwrap().contains("@[2001:db8::1]:8443?"));
         let awg_cli_ds = bundle_ds.awg_conf.unwrap();
@@ -702,18 +740,18 @@ mod tests {
 
         // Exported Clash, Sing-Box, Hysteria2 URI, and AWG client DNS
         let en_us = cfg.exit_nodes.get("en-us");
-        let bundle = export_client_bundle(&cfg.general, client, en_us);
+        let bundle = export_client_bundle(&cfg.general, client, en_us, &[]);
         assert!(bundle.hysteria2_uri.unwrap().contains("mport=20000-50000"));
         assert!(bundle.awg_conf.unwrap().contains("DNS = 10.66.66.1\n"));
 
-        let clash = crate::exporter::build_clash_yaml(&cfg.general, &[(client, en_us)]);
+        let clash = crate::exporter::build_clash_yaml(&cfg.general, &[(client, en_us)], &[]);
         assert!(clash.contains("Auto-Failover"));
         assert!(clash.contains("GEOSITE,CN,DIRECT"));
         assert!(clash.contains("DST-PORT,443)),REJECT"));
         assert!(clash.contains("ports: \"20000-50000\""));
         assert!(clash.contains("port: 2053"));
 
-        let sb = build_singbox_subscription(&cfg.general, &[(client, en_us)]).to_string();
+        let sb = build_singbox_subscription(&cfg.general, &[(client, en_us)], &[]).to_string();
         assert!(sb.contains("\"Auto-Failover\""));
         assert!(sb.contains("\"geosite-cn\""));
         assert!(sb.contains("\"protocol\":\"quic\""));
@@ -722,5 +760,181 @@ mod tests {
         // Audit runs cleanly
         let audit_res = run_audit(&cfg);
         assert_eq!(audit_res["status"], "ok");
+    }
+
+    #[test]
+    fn test_mesh_hmac_and_gating_and_anti_loop() {
+        let mut cfg = parse_opnsense_xml(SAMPLE_XML).expect("parse xml");
+        assert!(!cfg.general.mesh_enabled, "mesh_enabled must default to false");
+
+        // Audit reports sec_mesh_bind pass when disabled, warn when enabled on 0.0.0.0
+        let a_off = run_audit(&cfg);
+        let c_off = a_off["checks"].as_array().unwrap().iter().find(|c| c["id"] == "sec_mesh_bind").unwrap();
+        assert_eq!(c_off["status"], "pass");
+
+        // Add an enabled mesh peer + a vless_reality exit node
+        cfg.mesh_peers.insert(
+            "mp-1".into(),
+            MeshPeerConfig {
+                uuid: "mp-1".into(),
+                enabled: true,
+                peer_id: "peer-uk01".into(),
+                peer_name: "UK Router".into(),
+                peer_api_url: "https://uk.example.com:8445".into(),
+                shared_secret: "super-secret-mesh-key-32bytes-ok".into(),
+                vless_uuid: "99999999-8888-4777-8666-555555555555".into(),
+                max_connections: 10,
+                max_bandwidth_mbps: 50,
+                notes: String::new(),
+            },
+        );
+        cfg.exit_nodes.insert(
+            "en-mesh".into(),
+            ExitNodeConfig {
+                uuid: "en-mesh".into(),
+                enabled: true,
+                name: "UK Mesh".into(),
+                tag: "mesh-peer-uk01".into(),
+                country_code: "GB".into(),
+                country_name: "United Kingdom".into(),
+                city: "London".into(),
+                provider_type: "mesh_peer".into(),
+                protocol: "vless_reality".into(),
+                host: "uk.example.com".into(),
+                port: 443,
+                username: String::new(),
+                password: String::new(),
+                udp_enabled: true,
+                ip_family: "ipv4_only".into(),
+                max_connections: 0,
+                max_bandwidth_mbps: 0,
+                overload_action: "failover_next".into(),
+                fallback_exit_node: String::new(),
+                priority: 10,
+                allow_self_service: true,
+                health_check_url: String::new(),
+                mesh_api_url: "https://uk.example.com:8445".into(),
+                mesh_api_secret: "secret".into(),
+                mesh_peer_id: "peer-uk01".into(),
+                vless_uuid: "99999999-8888-4777-8666-555555555555".into(),
+                vless_reality_sni: "www.cloudflare.com".into(),
+                vless_reality_public_key: "MESH_PUBKEY".into(),
+                vless_reality_short_id: "a1b2c3d4".into(),
+                vless_fingerprint: "chrome".into(),
+                vless_fallback_port: 2053,
+            },
+        );
+        cfg.clients.get_mut("c-alice").unwrap().exit_node = "en-mesh".into();
+
+        let health = BTreeMap::new();
+        let usage = BTreeMap::new();
+        let now = 1_700_000_000;
+
+        // When mesh_enabled == false, inbound mesh:<peer_id> must NOT be rendered
+        let xray_off = render_xray_config(&cfg, &health, &usage, now).to_string();
+        assert!(!xray_off.contains("mesh:peer-uk01"));
+        assert!(xray_off.contains("\"protocol\":\"vless\""));
+        assert!(xray_off.contains("MESH_PUBKEY"));
+
+        // When mesh_enabled == true, inbound mesh:<peer_id> + anti-loop direct rule ARE rendered
+        cfg.general.mesh_enabled = true;
+        cfg.general.mesh_listen_host = "0.0.0.0".into();
+        let a_on = run_audit(&cfg);
+        let c_on = a_on["checks"].as_array().unwrap().iter().find(|c| c["id"] == "sec_mesh_bind").unwrap();
+        assert_eq!(c_on["status"], "warn");
+
+        let xray_on = render_xray_config(&cfg, &health, &usage, now);
+        let xray_on_str = xray_on.to_string();
+        assert!(xray_on_str.contains("mesh:peer-uk01"));
+        let rules = xray_on["routing"]["rules"].as_array().unwrap();
+        let mesh_rule = rules.iter().find(|r| r["user"].to_string().contains("mesh:peer-uk01")).unwrap();
+        assert_eq!(mesh_rule["outboundTag"], "direct");
+
+        // Hysteria2 keeps vless_reality mesh exit-node clients routed direct
+        let hy = render_hysteria_yaml(&cfg, &health, &usage, now);
+        assert!(!hy.contains("exit-mesh"));
+        assert!(!hy.contains("auth.id == 'alice'"));
+
+        // HMAC-SHA256 signing + verification + tamper + replay drift rejection
+        let secret = "test-shared-secret";
+        let ts = 1_700_000_000u64;
+        let sig = crate::mesh::sign_mesh_request(secret, "POST", "/api/mesh/revoke", ts, b"{}");
+        assert!(crate::mesh::verify_mesh_signature(secret, "POST", "/api/mesh/revoke", ts, b"{}", &sig, ts + 10).is_ok());
+        assert!(crate::mesh::verify_mesh_signature(secret, "POST", "/api/mesh/revoke", ts, b"{\"x\":1}", &sig, ts + 10).is_err());
+        assert!(crate::mesh::verify_mesh_signature(secret, "GET", "/api/mesh/revoke", ts, b"{}", &sig, ts + 10).is_err());
+        assert!(crate::mesh::verify_mesh_signature(secret, "POST", "/api/mesh/revoke", ts, b"{}", &sig, ts + 120).is_err());
+    }
+
+    #[test]
+    fn test_backup_servers_and_multi_client_exporters() {
+        let cfg = parse_opnsense_xml(SAMPLE_XML).expect("parse xml");
+        let client = cfg.clients.get("c-alice").unwrap();
+        let en = cfg.exit_nodes.get("en-us");
+        let bs1 = BackupServerConfig {
+            uuid: "bs-1".into(),
+            enabled: true,
+            name: "CF-Backup-1".into(),
+            provider_type: "cloudflare_ws".into(),
+            address: "cf1.example.com".into(),
+            port: 443,
+            host: "cf1.example.com".into(),
+            path: "/ws".into(),
+            tls: true,
+            uuid_secret: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee".into(),
+            fingerprint: "chrome".into(),
+            alpn: "http/1.1".into(),
+            custom_uri: String::new(),
+            priority: 100,
+            allow_self_service: true,
+            notes: String::new(),
+        };
+        let bs2 = BackupServerConfig {
+            uuid: "bs-2".into(),
+            enabled: true,
+            name: "CF-Backup-2".into(),
+            provider_type: "trojan_ws".into(),
+            address: "cf2.example.com".into(),
+            port: 443,
+            host: "cf2.example.com".into(),
+            path: "/trojan".into(),
+            tls: true,
+            uuid_secret: "trojan-secret".into(),
+            fingerprint: "chrome".into(),
+            alpn: "http/1.1".into(),
+            custom_uri: String::new(),
+            priority: 200,
+            allow_self_service: true,
+            notes: String::new(),
+        };
+        let backups = vec![&bs2, &bs1]; // unsorted input
+
+        let bundle = export_client_bundle(&cfg.general, client, en, &backups);
+        assert_eq!(bundle.backup_uris.len(), 2);
+        assert!(bundle.backup_uris[0].contains("CF-Backup-1"));
+        assert!(bundle.backup_uris[1].contains("CF-Backup-2"));
+
+        let clash = crate::exporter::build_clash_yaml(&cfg.general, &[(client, en)], &backups);
+        let pos_primary = clash.find("alice-iphone-VLESS").unwrap();
+        let pos_backup = clash.find("CF-Backup-1 [Emergency Backup]").unwrap();
+        assert!(pos_primary < pos_backup, "primary must precede backup in Clash proxies/Auto-Failover");
+        assert!(clash.contains("Emergency-Backup"));
+
+        let sb = build_singbox_subscription(&cfg.general, &[(client, en)], &backups).to_string();
+        assert!(sb.contains("\"Emergency-Backup\""));
+        assert!(sb.contains("CF-Backup-1 [Emergency Backup]"));
+
+        let surge = crate::exporter::build_surge_subscription(&cfg.general, &[(client, en)], &backups);
+        assert!(surge.contains("SelfService-VPN = select"));
+        assert!(surge.contains("Auto-Fastest = url-test"));
+        assert!(surge.contains("Emergency-Backup = fallback"));
+        assert!(surge.contains("CF-Backup-1 [Emergency Backup] = trojan") || surge.contains("CF-Backup-2 [Emergency Backup] = trojan"));
+
+        let qx = crate::exporter::build_qx_subscription(&cfg.general, &[(client, en)], &backups);
+        assert!(qx.contains("vless="));
+        assert!(qx.contains("trojan="));
+
+        let loon = crate::exporter::build_loon_subscription(&cfg.general, &[(client, en)], &backups);
+        assert!(loon.contains("VLESS,"));
+        assert!(loon.contains("Trojan,"));
     }
 }

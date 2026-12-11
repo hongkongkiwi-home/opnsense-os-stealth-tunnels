@@ -213,6 +213,72 @@ $(document).ready(function () {
         toggle: '/api/selfservicevpn/user/toggle/'
     });
 
+    // Mesh Peers Grid (Inbound Authorized Routers)
+    $('#grid-meshpeers').UIBootgrid({
+        search: '/api/selfservicevpn/mesh/search',
+        get: '/api/selfservicevpn/mesh/get/',
+        set: '/api/selfservicevpn/mesh/set/',
+        add: '/api/selfservicevpn/mesh/add/',
+        del: '/api/selfservicevpn/mesh/del/',
+        toggle: '/api/selfservicevpn/mesh/toggle/'
+    });
+
+    // Emergency Backup Servers Grid (Cloudflare / Fallback Tier)
+    $('#grid-backups').UIBootgrid({
+        search: '/api/selfservicevpn/backupserver/search',
+        get: '/api/selfservicevpn/backupserver/get/',
+        set: '/api/selfservicevpn/backupserver/set/',
+        add: '/api/selfservicevpn/backupserver/add/',
+        del: '/api/selfservicevpn/backupserver/del/',
+        toggle: '/api/selfservicevpn/backupserver/toggle/'
+    });
+
+    $('#btn-mesh-invite').on('click', function () {
+        const btn = $(this).prop('disabled', true);
+        ajaxCall('/api/selfservicevpn/mesh/createInvite', {}, function (res) {
+            btn.prop('disabled', false);
+            if (res && res.status === 'ok' && res.token) {
+                $('#mesh-invite-box').show();
+                $('#mesh-invite-token').val(res.token);
+                renderQr('#qr-mesh-invite', res.token);
+            } else {
+                alert((res && res.message) ? res.message : 'Failed to generate mesh invite (check Portal Public URL and Mesh Settings)');
+            }
+        });
+    });
+
+    $('#btn-mesh-join').on('click', function () {
+        const token = ($('#mesh-join-token').val() || '').trim();
+        if (!token) { alert('Paste an ssvpn-mesh:// invite token first.'); return; }
+        const btn = $(this).prop('disabled', true);
+        ajaxCall('/api/selfservicevpn/mesh/join', { token: token }, function (res) {
+            btn.prop('disabled', false);
+            if (res && res.status === 'ok') {
+                $('#mesh-join-token').val('');
+                $('#grid-exitnodes').bootgrid('reload');
+                $('#grid-meshpeers').bootgrid('reload');
+                loadDashboardStats();
+                alert('Paired remote mesh router: ' + (res.name || res.peer_id || 'OK'));
+            } else {
+                alert((res && res.message) ? res.message : 'Failed to pair remote mesh router');
+            }
+        });
+    });
+
+    $('#btn-mesh-sync').on('click', function () {
+        const btn = $(this).prop('disabled', true);
+        ajaxCall('/api/selfservicevpn/mesh/sync', {}, function (res) {
+            btn.prop('disabled', false);
+            $('#grid-exitnodes').bootgrid('reload');
+            loadDashboardStats();
+            if (res && res.status === 'ok') {
+                alert('Mesh sync complete.');
+            } else {
+                alert((res && res.message) ? res.message : 'Mesh sync finished');
+            }
+        });
+    });
+
     // Export Modal (QR + URIs + .conf + Amnezia vpn:// + Clash YAML)
     function renderQr(containerId, text) {
         const el = $(containerId).empty();
@@ -237,6 +303,10 @@ $(document).ready(function () {
             $('#export-amnezia-uri').val(data.amnezia_vpn_uri || '');
             $('#export-clash-yaml').val(data.clash_yaml || '');
             $('#export-singbox-json').val(data.singbox_json || '');
+            $('#export-surge-conf').val(data.surge_conf || '');
+            $('#export-qx-conf').val(data.qx_conf || '');
+            $('#export-loon-conf').val(data.loon_conf || '');
+            $('#export-backup-uris').val((data.backup_uris || []).join('\n'));
             $('#export-sub-url').val(data.sub_url || 'Enable Portal & set Portal Public URL in General Settings to use /sub/ links');
             renderQr('#qr-vless', data.vless_uri);
             renderQr('#qr-hysteria', data.hysteria2_uri);
@@ -399,6 +469,8 @@ $(document).ready(function () {
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#tab-clients"><i class="fa fa-users"></i> {{ lang._('Clients') }}</a></li>
     <li><a data-toggle="tab" href="#tab-exitnodes"><i class="fa fa-globe"></i> {{ lang._('Exit Nodes (Residential)') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-mesh"><i class="fa fa-share-alt"></i> {{ lang._('Mesh Network') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-backups"><i class="fa fa-cloud"></i> {{ lang._('Emergency Backup Servers') }}</a></li>
     <li><a data-toggle="tab" href="#tab-users"><i class="fa fa-user-circle"></i> {{ lang._('Portal Users') }}</a></li>
     <li><a data-toggle="tab" href="#tab-general"><i class="fa fa-cogs"></i> {{ lang._('Server & Portal Settings') }}</a></li>
 </ul>
@@ -456,6 +528,102 @@ $(document).ready(function () {
                         <th data-column-id="max_connections" data-formatter="capacity" data-sortable="false">{{ lang._('Limits / Load') }}</th>
                         <th data-column-id="healthy" data-formatter="health" data-sortable="false">{{ lang._('Health') }}</th>
                         <th data-column-id="commands" data-width="9em" data-formatter="exitActions" data-sortable="false">{{ lang._('Actions') }}</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+                <tfoot>
+                    <tr>
+                        <td></td>
+                        <td>
+                            <button data-action="add" type="button" class="btn btn-xs btn-primary"><span class="fa fa-plus"></span></button>
+                            <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default"><span class="fa fa-trash-o"></span></button>
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <!-- Mesh Network Tab -->
+    <div id="tab-mesh" class="tab-pane fade">
+        <div class="col-md-12" style="padding: 12px 15px;">
+            <div class="alert alert-info" style="margin-bottom: 12px;">
+                <strong>{{ lang._('Residential Router Mesh:') }}</strong>
+                {{ lang._('Disabled by default to minimize exposure. Enable Mesh REST API under Server & Portal Settings when pairing or syncing with another OPNsense router.') }}
+            </div>
+            <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <button id="btn-mesh-invite" type="button" class="btn btn-sm btn-primary">
+                    <i class="fa fa-ticket"></i> {{ lang._('1-Click Generate Mesh Invite') }}
+                </button>
+                <button id="btn-mesh-sync" type="button" class="btn btn-sm btn-info">
+                    <i class="fa fa-refresh"></i> {{ lang._('Sync Mesh Peers Now') }}
+                </button>
+                <div class="input-group input-group-sm" style="max-width: 460px;">
+                    <input id="mesh-join-token" type="text" class="form-control ssvpn-code" placeholder="Paste ssvpn-mesh://... invite token">
+                    <span class="input-group-btn">
+                        <button id="btn-mesh-join" type="button" class="btn btn-success">
+                            <i class="fa fa-link"></i> {{ lang._('Join Remote Mesh Router') }}
+                        </button>
+                    </span>
+                </div>
+            </div>
+            <div id="mesh-invite-box" class="panel panel-default" style="display:none; margin-bottom: 12px;">
+                <div class="panel-heading"><strong>{{ lang._('One-Time Mesh Invite Token (valid 15m)') }}</strong></div>
+                <div class="panel-body">
+                    <div class="ssvpn-qr-box" id="qr-mesh-invite"></div>
+                    <div class="input-group input-group-sm">
+                        <input id="mesh-invite-token" type="text" class="form-control ssvpn-code" readonly>
+                        <span class="input-group-btn">
+                            <button type="button" class="btn btn-default ssvpn-copy-btn" data-target="#mesh-invite-token">Copy</button>
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <table id="grid-meshpeers" class="table table-condensed table-hover table-striped" data-editDialog="dialogMeshPeer">
+                <thead>
+                    <tr>
+                        <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                        <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                        <th data-column-id="peer_name" data-type="string">{{ lang._('Peer Name') }}</th>
+                        <th data-column-id="peer_id" data-type="string">{{ lang._('Peer ID') }}</th>
+                        <th data-column-id="peer_api_url" data-type="string">{{ lang._('Peer API URL') }}</th>
+                        <th data-column-id="max_connections" data-type="string" data-width="7em">{{ lang._('Max Conn') }}</th>
+                        <th data-column-id="max_bandwidth_mbps" data-type="string" data-width="7em">{{ lang._('Max Mbps') }}</th>
+                        <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Actions') }}</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+                <tfoot>
+                    <tr>
+                        <td></td>
+                        <td>
+                            <button data-action="add" type="button" class="btn btn-xs btn-primary"><span class="fa fa-plus"></span></button>
+                            <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default"><span class="fa fa-trash-o"></span></button>
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <!-- Emergency Backup Servers Tab -->
+    <div id="tab-backups" class="tab-pane fade">
+        <div class="col-md-12" style="padding: 12px 15px;">
+            <div class="alert alert-info" style="margin-bottom: 12px;">
+                <strong>{{ lang._('Emergency Backup Cloudflare Servers:') }}</strong>
+                {{ lang._('Opt-in fallback tier strictly ordered after primary router nodes in Auto-Failover and excluded from Auto-Fastest.') }}
+            </div>
+            <table id="grid-backups" class="table table-condensed table-hover table-striped" data-editDialog="dialogBackupServer">
+                <thead>
+                    <tr>
+                        <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                        <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                        <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
+                        <th data-column-id="provider_type" data-type="string">{{ lang._('Type') }}</th>
+                        <th data-column-id="address" data-type="string">{{ lang._('Address') }}</th>
+                        <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
+                        <th data-column-id="priority" data-type="string" data-width="6em">{{ lang._('Priority') }}</th>
+                        <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Actions') }}</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -559,7 +727,7 @@ $(document).ready(function () {
             </div>
             <div class="modal-body">
                 <div style="margin-bottom: 10px;">
-                    <label style="font-size:12px;">Smart Subscription URL (auto-detects Clash / Sing-Box / Shadowrocket / V2Ray)</label>
+                    <label style="font-size:12px;">Smart Subscription URL (auto-detects Shadowrocket / Clash / Mihomo / Sing-Box / Hiddify / Karing / Surge / Quantumult X / Loon / V2RayN)</label>
                     <div class="input-group input-group-sm">
                         <input id="export-sub-url" type="text" class="form-control ssvpn-code" readonly>
                         <span class="input-group-btn">
@@ -574,6 +742,10 @@ $(document).ready(function () {
                     <li><a data-toggle="tab" href="#exp-amnezia">AmneziaVPN (vpn://)</a></li>
                     <li><a data-toggle="tab" href="#exp-clash">Clash / Mihomo YAML</a></li>
                     <li><a data-toggle="tab" href="#exp-singbox">Sing-Box JSON</a></li>
+                    <li><a data-toggle="tab" href="#exp-surge">Surge</a></li>
+                    <li><a data-toggle="tab" href="#exp-qx">Quantumult X</a></li>
+                    <li><a data-toggle="tab" href="#exp-loon">Loon</a></li>
+                    <li><a data-toggle="tab" href="#exp-backups">Backup URIs</a></li>
                 </ul>
                 <div class="tab-content" style="padding-top: 12px;">
                     <div id="exp-vless" class="tab-pane fade in active">
@@ -604,6 +776,22 @@ $(document).ready(function () {
                         <textarea id="export-singbox-json" class="form-control ssvpn-code" rows="12" readonly></textarea>
                         <button type="button" class="btn btn-xs btn-default ssvpn-copy-btn" data-target="#export-singbox-json" style="margin-top:6px;">Copy Sing-Box JSON</button>
                     </div>
+                    <div id="exp-surge" class="tab-pane fade">
+                        <textarea id="export-surge-conf" class="form-control ssvpn-code" rows="12" readonly></textarea>
+                        <button type="button" class="btn btn-xs btn-default ssvpn-copy-btn" data-target="#export-surge-conf" style="margin-top:6px;">Copy Surge Config</button>
+                    </div>
+                    <div id="exp-qx" class="tab-pane fade">
+                        <textarea id="export-qx-conf" class="form-control ssvpn-code" rows="12" readonly></textarea>
+                        <button type="button" class="btn btn-xs btn-default ssvpn-copy-btn" data-target="#export-qx-conf" style="margin-top:6px;">Copy Quantumult X Config</button>
+                    </div>
+                    <div id="exp-loon" class="tab-pane fade">
+                        <textarea id="export-loon-conf" class="form-control ssvpn-code" rows="12" readonly></textarea>
+                        <button type="button" class="btn btn-xs btn-default ssvpn-copy-btn" data-target="#export-loon-conf" style="margin-top:6px;">Copy Loon Config</button>
+                    </div>
+                    <div id="exp-backups" class="tab-pane fade">
+                        <textarea id="export-backup-uris" class="form-control ssvpn-code" rows="8" readonly></textarea>
+                        <button type="button" class="btn btn-xs btn-default ssvpn-copy-btn" data-target="#export-backup-uris" style="margin-top:6px;">Copy Backup URIs</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -612,4 +800,6 @@ $(document).ready(function () {
 
 {{ partial("layout_partials/base_dialog", ['fields': formDialogClient, 'id': 'dialogClient', 'label': lang._('Edit VPN Client')]) }}
 {{ partial("layout_partials/base_dialog", ['fields': formDialogExitNode, 'id': 'dialogExitNode', 'label': lang._('Edit Upstream Exit Node')]) }}
+{{ partial("layout_partials/base_dialog", ['fields': formDialogMeshPeer, 'id': 'dialogMeshPeer', 'label': lang._('Edit Inbound Mesh Peer')]) }}
+{{ partial("layout_partials/base_dialog", ['fields': formDialogBackupServer, 'id': 'dialogBackupServer', 'label': lang._('Edit Emergency Backup Server')]) }}
 {{ partial("layout_partials/base_dialog", ['fields': formDialogUser, 'id': 'dialogUser', 'label': lang._('Edit Portal User')]) }}

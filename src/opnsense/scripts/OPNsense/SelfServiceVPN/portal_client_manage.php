@@ -68,6 +68,19 @@ if ($action === 'set_exit') {
     exit(0);
 }
 
+if ($action === 'set_backup') {
+    $enabledFlag = ($exitNodeUuid === '1' || strtolower($exitNodeUuid) === 'true') ? '1' : '0';
+    if ($enabledFlag === '1' && $userEntry !== null && (string)$userEntry['node']->allow_backup_servers !== '1') {
+        echo json_encode(['status' => 'error', 'message' => 'Emergency backup servers are not enabled for your account']);
+        exit(0);
+    }
+    $clientNode->enable_backup_servers = $enabledFlag;
+    $clientModel->serializeToConfig();
+    Config::getInstance()->save();
+    echo json_encode(['status' => 'ok', 'uuid' => $clientUuid, 'enable_backup_servers' => $enabledFlag]);
+    exit(0);
+}
+
 if ($action === 'delete') {
     $clientModel->clients->client->del($clientUuid);
     $clientModel->serializeToConfig();

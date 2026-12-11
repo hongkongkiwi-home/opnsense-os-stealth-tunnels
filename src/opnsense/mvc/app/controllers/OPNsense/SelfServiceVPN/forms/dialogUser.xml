@@ -48,6 +48,18 @@
         <help>Restrict this user to specific exit nodes, or leave blank to allow all self-service-enabled exit nodes.</help>
     </field>
     <field>
+        <id>user.allow_backup_servers</id>
+        <label>Allow Emergency Backup Servers (Cloudflare)</label>
+        <type>checkbox</type>
+        <help>When enabled, this user can opt-in to assigned Cloudflare emergency backup servers in their subscriptions and Self-Service Portal (strictly as backup/fallback tier).</help>
+    </field>
+    <field>
+        <id>user.allowed_backup_servers</id>
+        <label>Allowed Emergency Backup Servers (empty = all public)</label>
+        <type>select_multiple</type>
+        <help>Restrict this user to specific backup servers, or leave blank to allow all self-service-enabled backup servers when enabled above.</help>
+    </field>
+    <field>
         <id>user.subscription_token</id>
         <label>Subscription Token</label>
         <type>text</type>

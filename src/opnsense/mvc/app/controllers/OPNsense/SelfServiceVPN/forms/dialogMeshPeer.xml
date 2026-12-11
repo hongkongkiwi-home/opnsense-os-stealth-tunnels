@@ -1,0 +1,50 @@
+<form>
+    <field>
+        <id>peer.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>peer.peer_id</id>
+        <label>Peer ID</label>
+        <type>text</type>
+        <help>Unique peer identifier (auto-generated during pairing).</help>
+    </field>
+    <field>
+        <id>peer.peer_name</id>
+        <label>Remote Router Name</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>peer.peer_api_url</id>
+        <label>Remote Mesh API URL (Optional)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>peer.max_connections</id>
+        <label>Max Connections (0 = Unlimited)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>peer.max_bandwidth_mbps</id>
+        <label>Max Bandwidth (Mbps, 0 = Unlimited)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>peer.vless_uuid</id>
+        <label>Scoped VLESS UUID</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>peer.shared_secret</id>
+        <label>HMAC Shared Secret</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>peer.notes</id>
+        <label>Notes</label>
+        <type>text</type>
+    </field>
+</form>

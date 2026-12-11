@@ -11,6 +11,8 @@ pub struct PluginConfig {
     pub exit_nodes: BTreeMap<String, ExitNodeConfig>,
     pub users: BTreeMap<String, UserConfig>,
     pub clients: BTreeMap<String, ClientConfig>,
+    pub mesh_peers: BTreeMap<String, MeshPeerConfig>,
+    pub backup_servers: BTreeMap<String, BackupServerConfig>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,6 +83,18 @@ pub struct GeneralConfig {
     pub portal_allow_client_create: bool,
     pub portal_allow_exit_node_pick: bool,
     pub portal_default_max_clients: u32,
+    // Residential Router Mesh
+    pub mesh_enabled: bool,
+    pub mesh_listen_host: String,
+    pub mesh_listen_port: u16,
+    pub mesh_public_url: String,
+    pub mesh_node_name: String,
+    pub mesh_country_code: String,
+    pub mesh_city: String,
+    pub mesh_ip_family: String,
+    pub mesh_max_connections: u32,
+    pub mesh_max_bandwidth_mbps: u32,
+    pub mesh_sync_interval: u64,
 }
 
 impl Default for GeneralConfig {
@@ -147,6 +161,17 @@ impl Default for GeneralConfig {
             portal_allow_client_create: true,
             portal_allow_exit_node_pick: true,
             portal_default_max_clients: 5,
+            mesh_enabled: false,
+            mesh_listen_host: "127.0.0.1".into(),
+            mesh_listen_port: 8445,
+            mesh_public_url: String::new(),
+            mesh_node_name: String::new(),
+            mesh_country_code: "US".into(),
+            mesh_city: String::new(),
+            mesh_ip_family: "ipv4_only".into(),
+            mesh_max_connections: 0,
+            mesh_max_bandwidth_mbps: 0,
+            mesh_sync_interval: 60,
         }
     }
 }
@@ -175,6 +200,50 @@ pub struct ExitNodeConfig {
     pub priority: u32,
     pub allow_self_service: bool,
     pub health_check_url: String,
+    // Residential Router Mesh & VLESS+Reality outbound fields
+    pub mesh_peer_id: String,
+    pub mesh_api_url: String,
+    pub mesh_api_secret: String,
+    pub vless_uuid: String,
+    pub vless_reality_public_key: String,
+    pub vless_reality_sni: String,
+    pub vless_reality_short_id: String,
+    pub vless_fingerprint: String,
+    pub vless_fallback_port: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct MeshPeerConfig {
+    pub uuid: String,
+    pub enabled: bool,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub peer_api_url: String,
+    pub shared_secret: String,
+    pub vless_uuid: String,
+    pub max_connections: u32,
+    pub max_bandwidth_mbps: u32,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct BackupServerConfig {
+    pub uuid: String,
+    pub enabled: bool,
+    pub name: String,
+    pub provider_type: String,
+    pub address: String,
+    pub port: u16,
+    pub host: String,
+    pub path: String,
+    pub uuid_secret: String,
+    pub tls: bool,
+    pub fingerprint: String,
+    pub alpn: String,
+    pub custom_uri: String,
+    pub priority: u32,
+    pub allow_self_service: bool,
+    pub notes: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -189,6 +258,8 @@ pub struct UserConfig {
     pub quota_gb: u64,
     pub allow_exit_nodes: bool,
     pub allowed_exit_nodes: Vec<String>,
+    pub allow_backup_servers: bool,
+    pub allowed_backup_servers: Vec<String>,
     pub subscription_token: String,
 }
 
@@ -212,6 +283,8 @@ pub struct ClientConfig {
     pub exit_node: String,
     pub fallback_exit_node: String,
     pub exit_failover_override: String,
+    pub enable_backup_servers: bool,
+    pub backup_servers: Vec<String>,
     pub quota_gb: u64,
     pub expiry_date: String,
     pub subscription_token: String,
@@ -276,6 +349,8 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                 if path.ends_with("OPNsense/SelfServiceVPN/exitnodes/exitnodes/exitnode")
                     || path.ends_with("OPNsense/SelfServiceVPN/users/users/user")
                     || path.ends_with("OPNsense/SelfServiceVPN/clients/clients/client")
+                    || path.ends_with("OPNsense/SelfServiceVPN/meshpeers/meshpeers/peer")
+                    || path.ends_with("OPNsense/SelfServiceVPN/backupservers/backupservers/backupserver")
                 {
                     cur_uuid = uuid_attr;
                     cur_map.clear();
@@ -322,6 +397,15 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                                 cur_map.get("health_check_url"),
                                 "https://1.1.1.1/cdn-cgi/trace",
                             ),
+                            mesh_peer_id: as_str(cur_map.get("mesh_peer_id"), ""),
+                            mesh_api_url: as_str(cur_map.get("mesh_api_url"), ""),
+                            mesh_api_secret: as_str(cur_map.get("mesh_api_secret"), ""),
+                            vless_uuid: as_str(cur_map.get("vless_uuid"), ""),
+                            vless_reality_public_key: as_str(cur_map.get("vless_reality_public_key"), ""),
+                            vless_reality_sni: as_str(cur_map.get("vless_reality_sni"), "www.cloudflare.com"),
+                            vless_reality_short_id: as_str(cur_map.get("vless_reality_short_id"), ""),
+                            vless_fingerprint: as_str(cur_map.get("vless_fingerprint"), "chrome"),
+                            vless_fallback_port: as_u16(cur_map.get("vless_fallback_port"), 0),
                         };
                         cfg.exit_nodes.insert(uuid, node);
                     }
@@ -329,6 +413,11 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                 } else if path.ends_with("OPNsense/SelfServiceVPN/users/users/user") {
                     if let Some(uuid) = cur_uuid.take() {
                         let allowed = as_str(cur_map.get("allowed_exit_nodes"), "")
+                            .split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect();
+                        let allowed_backups = as_str(cur_map.get("allowed_backup_servers"), "")
                             .split(',')
                             .map(|s| s.trim().to_string())
                             .filter(|s| !s.is_empty())
@@ -344,6 +433,8 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             quota_gb: as_u64(cur_map.get("quota_gb"), 0),
                             allow_exit_nodes: as_bool(cur_map.get("allow_exit_nodes"), true),
                             allowed_exit_nodes: allowed,
+                            allow_backup_servers: as_bool(cur_map.get("allow_backup_servers"), false),
+                            allowed_backup_servers: allowed_backups,
                             subscription_token: as_str(cur_map.get("subscription_token"), ""),
                         };
                         cfg.users.insert(uuid, user);
@@ -351,6 +442,11 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                     cur_map.clear();
                 } else if path.ends_with("OPNsense/SelfServiceVPN/clients/clients/client") {
                     if let Some(uuid) = cur_uuid.take() {
+                        let client_backups = as_str(cur_map.get("backup_servers"), "")
+                            .split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect();
                         let client = ClientConfig {
                             uuid: uuid.clone(),
                             enabled: as_bool(cur_map.get("enabled"), true),
@@ -373,11 +469,53 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                                 cur_map.get("exit_failover_override"),
                                 "inherit",
                             ),
+                            enable_backup_servers: as_bool(cur_map.get("enable_backup_servers"), false),
+                            backup_servers: client_backups,
                             quota_gb: as_u64(cur_map.get("quota_gb"), 0),
                             expiry_date: as_str(cur_map.get("expiry_date"), ""),
                             subscription_token: as_str(cur_map.get("subscription_token"), ""),
                         };
                         cfg.clients.insert(uuid, client);
+                    }
+                    cur_map.clear();
+                } else if path.ends_with("OPNsense/SelfServiceVPN/meshpeers/meshpeers/peer") {
+                    if let Some(uuid) = cur_uuid.take() {
+                        let peer = MeshPeerConfig {
+                            uuid: uuid.clone(),
+                            enabled: as_bool(cur_map.get("enabled"), true),
+                            peer_id: as_str(cur_map.get("peer_id"), &uuid),
+                            peer_name: as_str(cur_map.get("peer_name"), &uuid),
+                            peer_api_url: as_str(cur_map.get("peer_api_url"), ""),
+                            shared_secret: as_str(cur_map.get("shared_secret"), ""),
+                            vless_uuid: as_str(cur_map.get("vless_uuid"), ""),
+                            max_connections: as_u32(cur_map.get("max_connections"), 0),
+                            max_bandwidth_mbps: as_u32(cur_map.get("max_bandwidth_mbps"), 0),
+                            notes: as_str(cur_map.get("notes"), ""),
+                        };
+                        cfg.mesh_peers.insert(uuid, peer);
+                    }
+                    cur_map.clear();
+                } else if path.ends_with("OPNsense/SelfServiceVPN/backupservers/backupservers/backupserver") {
+                    if let Some(uuid) = cur_uuid.take() {
+                        let bs = BackupServerConfig {
+                            uuid: uuid.clone(),
+                            enabled: as_bool(cur_map.get("enabled"), true),
+                            name: as_str(cur_map.get("name"), &uuid),
+                            provider_type: as_str(cur_map.get("provider_type"), "cloudflare_ws"),
+                            address: as_str(cur_map.get("address"), ""),
+                            port: as_u16(cur_map.get("port"), 443),
+                            host: as_str(cur_map.get("host"), ""),
+                            path: as_str(cur_map.get("path"), "/?ed=2048"),
+                            uuid_secret: as_str(cur_map.get("uuid"), ""),
+                            tls: as_bool(cur_map.get("tls"), true),
+                            fingerprint: as_str(cur_map.get("fingerprint"), "chrome"),
+                            alpn: as_str(cur_map.get("alpn"), "h2,http/1.1"),
+                            custom_uri: as_str(cur_map.get("custom_uri"), ""),
+                            priority: as_u32(cur_map.get("priority"), 900),
+                            allow_self_service: as_bool(cur_map.get("allow_self_service"), true),
+                            notes: as_str(cur_map.get("notes"), ""),
+                        };
+                        cfg.backup_servers.insert(uuid, bs);
                     }
                     cur_map.clear();
                 }
@@ -495,6 +633,20 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
             general_map.get("portal_default_max_clients"),
             d.portal_default_max_clients,
         ),
+        mesh_enabled: as_bool(general_map.get("mesh_enabled"), d.mesh_enabled),
+        mesh_listen_host: as_str(general_map.get("mesh_listen_host"), &d.mesh_listen_host),
+        mesh_listen_port: as_u16(general_map.get("mesh_listen_port"), d.mesh_listen_port),
+        mesh_public_url: as_str(general_map.get("mesh_public_url"), ""),
+        mesh_node_name: as_str(general_map.get("mesh_node_name"), ""),
+        mesh_country_code: as_str(general_map.get("mesh_country_code"), &d.mesh_country_code).to_uppercase(),
+        mesh_city: as_str(general_map.get("mesh_city"), ""),
+        mesh_ip_family: as_str(general_map.get("mesh_ip_family"), &d.mesh_ip_family),
+        mesh_max_connections: as_u32(general_map.get("mesh_max_connections"), d.mesh_max_connections),
+        mesh_max_bandwidth_mbps: as_u32(
+            general_map.get("mesh_max_bandwidth_mbps"),
+            d.mesh_max_bandwidth_mbps,
+        ),
+        mesh_sync_interval: as_u64(general_map.get("mesh_sync_interval"), d.mesh_sync_interval),
     };
 
     Ok(cfg)

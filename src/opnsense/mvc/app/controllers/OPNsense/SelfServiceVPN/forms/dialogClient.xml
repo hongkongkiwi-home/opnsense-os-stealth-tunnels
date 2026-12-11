@@ -57,6 +57,21 @@
     </field>
     <field>
         <type>header</type>
+        <label>Emergency Backup Servers (Cloudflare CDN)</label>
+    </field>
+    <field>
+        <id>client.enable_backup_servers</id>
+        <label>Include Emergency Backup Servers</label>
+        <type>checkbox</type>
+        <help>Appends assigned Cloudflare CDN emergency servers at the end of Auto-Failover and in a separate Emergency Backup group (never preferred over the primary router).</help>
+    </field>
+    <field>
+        <id>client.backup_servers</id>
+        <label>Specific Backup Servers (empty = user's allowed backups)</label>
+        <type>select_multiple</type>
+    </field>
+    <field>
+        <type>header</type>
         <label>Limits &amp; Auto-Generated Credentials</label>
     </field>
     <field>

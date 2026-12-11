@@ -56,6 +56,21 @@
                     <Multiple>Y</Multiple>
                     <Required>N</Required>
                 </allowed_exit_nodes>
+                <allow_backup_servers type="BooleanField">
+                    <Default>0</Default>
+                    <Required>Y</Required>
+                </allow_backup_servers>
+                <allowed_backup_servers type="ModelRelationField">
+                    <Model>
+                        <backupservers>
+                            <source>OPNsense.SelfServiceVPN.BackupServer</source>
+                            <items>backupservers.backupserver</items>
+                            <display>name</display>
+                        </backupservers>
+                    </Model>
+                    <Multiple>Y</Multiple>
+                    <Required>N</Required>
+                </allowed_backup_servers>
                 <notes type="TextField">
                     <Default></Default>
                     <Required>N</Required>

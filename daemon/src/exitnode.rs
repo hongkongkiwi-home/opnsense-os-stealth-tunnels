@@ -307,6 +307,42 @@ pub fn probe_exit_node(node: &ExitNodeConfig, timeout: Duration) -> ExitNodeHeal
         };
     }
     let start = Instant::now();
+    // For VLESS+Reality mesh peers, verify TCP reachability directly (heartbeat sync provides
+    // full authenticated status & congestion metrics).
+    if node.protocol == "vless_reality" {
+        let active_connections = count_active_connections(node);
+        return match connect_with_timeout(&node.host, node.port, timeout) {
+            Ok(_) => ExitNodeHealth {
+                healthy: true,
+                latency_ms: Some(start.elapsed().as_millis() as u64),
+                exit_ip: node.host.clone(),
+                exit_ip_v4: node.host.clone(),
+                exit_ip_v6: String::new(),
+                checked_at,
+                error: String::new(),
+                consecutive_fails: 0,
+                consecutive_passes: 1,
+                active_connections,
+                current_mbps: 0.0,
+                congested: false,
+            },
+            Err(e) => ExitNodeHealth {
+                healthy: false,
+                latency_ms: None,
+                exit_ip: String::new(),
+                exit_ip_v4: String::new(),
+                exit_ip_v6: String::new(),
+                checked_at,
+                error: e,
+                consecutive_fails: 1,
+                consecutive_passes: 0,
+                active_connections,
+                current_mbps: 0.0,
+                congested: false,
+            },
+        };
+    }
+
     let family = if node.ip_family.is_empty() {
         "ipv4_only"
     } else {

@@ -1,7 +1,8 @@
 use crate::config::{load_from_opnsense_xml, PluginConfig};
 use crate::exitnode::{load_health_state, resolve_for_client, ExitNodeHealth};
 use crate::exporter::{
-    build_clash_yaml, build_singbox_subscription, export_client_bundle,
+    build_clash_yaml, build_loon_subscription, build_qx_subscription, build_singbox_subscription,
+    build_surge_subscription, export_client_bundle, resolve_effective_backups,
 };
 use crate::usage::{
     client_block_reason, expiry_to_epoch, load_usage, now_epoch, ClientUsage, BYTES_PER_GB,
@@ -83,6 +84,7 @@ const PORTAL_HTML: &str = r#"<!doctype html>
   </div>
 </div><script>
 let EXIT_NODES = [];
+let ALLOW_BACKUPS = false;
 async function api(path, opts) {
   const r = await fetch(path, opts || {});
   return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
@@ -107,6 +109,7 @@ async function boot() {
     document.getElementById('app').classList.remove('hidden');
     document.getElementById('meName').textContent = res.data.username;
     EXIT_NODES = res.data.exit_nodes || [];
+    ALLOW_BACKUPS = !!res.data.allow_backup_servers;
     loadExitNodes(EXIT_NODES);
     renderClients(res.data.clients || []);
   }
@@ -144,6 +147,15 @@ function renderClients(clients) {
       });
       sel.onchange = () => switchExit(c.uuid, sel.value);
       right.appendChild(sel);
+    }
+    if (ALLOW_BACKUPS) {
+      const bLbl = el('label', { class: 'muted', style: 'display:inline-flex;align-items:center;gap:4px;cursor:pointer;' });
+      const bChk = el('input', { type: 'checkbox' });
+      bChk.checked = !!c.enable_backup_servers;
+      bChk.onchange = () => toggleBackup(c.uuid, bChk.checked);
+      bLbl.appendChild(bChk);
+      bLbl.appendChild(document.createTextNode('Emergency Backup'));
+      right.appendChild(bLbl);
     }
     const expBtn = el('button', null, 'Configs & Sub');
     expBtn.onclick = () => showExport(c.uuid, expBox);
@@ -189,9 +201,10 @@ async function showExport(uuid, box) {
   const res = await api('/api/clients/' + encodeURIComponent(uuid) + '/export');
   const d = res.data;
   box.innerHTML = '';
-  if (d.sub_url) addCopyBlock(box, 'Smart Subscription URL (Shadowrocket / Clash / Sing-Box / V2RayN)', d.sub_url);
+  if (d.sub_url) addCopyBlock(box, 'Smart Subscription URL (Shadowrocket / Clash / Mihomo / Sing-Box / Hiddify / Surge / Quantumult X / Loon / V2RayN)', d.sub_url);
   addCopyBlock(box, 'VLESS + Reality URI', d.vless_uri);
   addCopyBlock(box, 'Hysteria2 URI', d.hysteria2_uri);
+  if (d.backup_uris && d.backup_uris.length) addCopyBlock(box, 'Emergency Backup Cloudflare URIs', d.backup_uris.join('\n'));
   addCopyBlock(box, 'AmneziaVPN (vpn://)', d.amnezia_vpn_uri);
   addCopyBlock(box, 'AmneziaWG (.conf)', d.awg_conf);
   box.classList.remove('hidden');
@@ -222,6 +235,14 @@ async function switchExit(uuid, exitNode) {
   });
   if (res.data.status === 'ok') boot();
   else alert(res.data.message || 'Failed to update exit node');
+}
+async function toggleBackup(uuid, enabled) {
+  const res = await api('/api/clients/' + encodeURIComponent(uuid) + '/backup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: !!enabled })
+  });
+  if (res.data.status === 'ok') boot();
+  else alert(res.data.message || 'Failed to update backup setting');
 }
 async function deleteClient(uuid, name) {
   if (!confirm('Delete VPN client "' + name + '"?')) return;
@@ -376,7 +397,11 @@ fn handle_conn(
     let first = lines.next().unwrap_or("");
     let mut parts = first.split_whitespace();
     let method = parts.next().unwrap_or("GET");
-    let path = parts.next().unwrap_or("/").split('?').next().unwrap_or("/");
+    let raw_target = parts.next().unwrap_or("/");
+    let (path, query_str) = match raw_target.split_once('?') {
+        Some((p, q)) => (p, q),
+        None => (raw_target, ""),
+    };
 
     let mut cookie_tok: Option<String> = None;
     let mut user_agent = String::new();
@@ -428,17 +453,39 @@ fn handle_conn(
     });
     let now = now_epoch();
 
-    // Public subscription endpoints by token (smart User-Agent auto-detect + explicit suffixes)
+    // Public subscription endpoints by token (smart User-Agent auto-detect + explicit suffixes + ?format=)
     if method == "GET" && path.starts_with("/sub/") {
         let rest = &path[5..];
         let (tok, fmt_override) = if let Some(t) = rest.strip_suffix("/clash") {
             (t, Some("clash"))
         } else if let Some(t) = rest.strip_suffix("/singbox") {
             (t, Some("singbox"))
+        } else if let Some(t) = rest.strip_suffix("/surge") {
+            (t, Some("surge"))
+        } else if let Some(t) = rest.strip_suffix("/qx") {
+            (t, Some("qx"))
+        } else if let Some(t) = rest.strip_suffix("/loon") {
+            (t, Some("loon"))
         } else if let Some(t) = rest.strip_suffix("/base64") {
             (t, Some("base64"))
         } else {
-            (rest.trim_end_matches('/'), None)
+            let mut qfmt: Option<&str> = None;
+            for kv in query_str.split('&') {
+                if let Some((k, v)) = kv.split_once('=') {
+                    if k.eq_ignore_ascii_case("format") {
+                        qfmt = match v.to_ascii_lowercase().as_str() {
+                            "clash" | "mihomo" | "stash" => Some("clash"),
+                            "singbox" | "sing-box" | "sfa" | "sfi" => Some("singbox"),
+                            "surge" => Some("surge"),
+                            "qx" | "quantumultx" => Some("qx"),
+                            "loon" => Some("loon"),
+                            "base64" | "v2ray" | "shadowrocket" => Some("base64"),
+                            _ => None,
+                        };
+                    }
+                }
+            }
+            (rest.trim_end_matches('/'), qfmt)
         };
         return handle_subscription(
             &mut stream,
@@ -561,6 +608,7 @@ fn handle_conn(
                 "online": ustat.map(|u| u.online).unwrap_or(false),
                 "quota_gb": c.quota_gb,
                 "expiry_date": c.expiry_date,
+                "enable_backup_servers": c.enable_backup_servers,
                 "blocked_reason": blocked_reason
             }));
         }
@@ -585,6 +633,8 @@ fn handle_conn(
                 "healthy": healthy
             }));
         }
+        let allow_backup_servers = user_rec.map(|u| u.allow_backup_servers).unwrap_or(false)
+            && cfg.backup_servers.values().any(|b| b.enabled);
         return send_json(
             &mut stream,
             "200 OK",
@@ -592,7 +642,8 @@ fn handle_conn(
                 "authenticated": true,
                 "username": username,
                 "clients": clients_out,
-                "exit_nodes": exits_out
+                "exit_nodes": exits_out,
+                "allow_backup_servers": allow_backup_servers
             }),
             None,
         );
@@ -609,7 +660,8 @@ fn handle_conn(
             }
             let route = resolve_for_client(c, &cfg.exit_nodes, &health, &cfg.general.exit_failover_policy);
             let en = route.active_exit_uuid.as_ref().and_then(|id| cfg.exit_nodes.get(id));
-            let bundle = export_client_bundle(&cfg.general, c, en);
+            let backups = resolve_effective_backups(&cfg, c);
+            let bundle = export_client_bundle(&cfg.general, c, en, &backups);
             let mut val = serde_json::to_value(bundle).unwrap_or_default();
             if !c.subscription_token.is_empty() && !cfg.general.portal_public_url.is_empty() {
                 let base = cfg.general.portal_public_url.trim_end_matches('/');
@@ -687,6 +739,41 @@ fn handle_conn(
                 &mut stream,
                 "500 Internal Server Error",
                 &json!({"status":"error","message":"Failed to update exit node"}),
+                None,
+            ),
+        };
+    }
+
+    if method == "POST" && path.starts_with("/api/clients/") && path.ends_with("/backup") {
+        let Some(username) = authed_user else {
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"unauthorized"}), None);
+        };
+        let uuid = &path["/api/clients/".len()..path.len() - "/backup".len()];
+        let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        let enabled = v.get("enabled").and_then(|x| x.as_bool()).unwrap_or(false);
+        let flag = if enabled { "1" } else { "0" };
+        let out = Command::new("/usr/local/bin/php")
+            .args([
+                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "set_backup",
+                &username,
+                uuid,
+                flag,
+            ])
+            .output();
+        return match out {
+            Ok(o) if o.status.success() => {
+                let raw = String::from_utf8_lossy(&o.stdout);
+                audit_log(&format!(
+                    "portal client set_backup user={} client={} enabled={}",
+                    username, uuid, flag
+                ));
+                send_resp(&mut stream, "200 OK", "application/json", raw.as_bytes(), None)
+            }
+            _ => send_json(
+                &mut stream,
+                "500 Internal Server Error",
+                &json!({"status":"error","message":"Failed to update backup setting"}),
                 None,
             ),
         };
@@ -794,13 +881,40 @@ fn handle_subscription(
         return send_resp(stream, "404 Not Found", "text/plain", b"Subscription not found or expired", None);
     }
 
-    // Smart User-Agent auto-detection when no explicit format suffix is given
+    // Merge effective backup servers across matched clients (deduped by uuid, priority-sorted)
+    let mut backup_map: BTreeMap<&str, &crate::config::BackupServerConfig> = BTreeMap::new();
+    for (c, _) in &matched {
+        for bs in resolve_effective_backups(cfg, c) {
+            backup_map.insert(bs.uuid.as_str(), bs);
+        }
+    }
+    let effective_backups: Vec<&crate::config::BackupServerConfig> =
+        backup_map.values().copied().collect();
+
+    // Smart User-Agent auto-detection when no explicit format suffix or ?format= is given
     let ua = user_agent.to_ascii_lowercase();
     let format = fmt_override.unwrap_or_else(|| {
-        if ua.contains("clash") || ua.contains("mihomo") || ua.contains("stash") || ua.contains("verge") {
+        if ua.contains("clash")
+            || ua.contains("mihomo")
+            || ua.contains("stash")
+            || ua.contains("verge")
+            || ua.contains("flclash")
+        {
             "clash"
-        } else if ua.contains("sing-box") || ua.contains("singbox") || ua.contains("sfa/") || ua.contains("sfi/") {
+        } else if ua.contains("sing-box")
+            || ua.contains("singbox")
+            || ua.contains("sfa/")
+            || ua.contains("sfi/")
+            || ua.contains("hiddify")
+            || ua.contains("karing")
+        {
             "singbox"
+        } else if ua.contains("surge") {
+            "surge"
+        } else if ua.contains("quantumult") {
+            "qx"
+        } else if ua.contains("loon") {
+            "loon"
         } else {
             "base64"
         }
@@ -813,26 +927,44 @@ fn handle_subscription(
     let extra_headers = [
         ("Subscription-Userinfo", userinfo.as_str()),
         ("Profile-Update-Interval", "12"),
+        ("Profile-Title", "SelfService-VPN"),
     ];
 
     match format {
         "clash" => {
-            let yaml = build_clash_yaml(&cfg.general, &matched);
+            let yaml = build_clash_yaml(&cfg.general, &matched, &effective_backups);
             send_resp_headers(stream, "200 OK", "text/yaml; charset=utf-8", yaml.as_bytes(), &extra_headers)
         }
         "singbox" => {
-            let sb = build_singbox_subscription(&cfg.general, &matched);
+            let sb = build_singbox_subscription(&cfg.general, &matched, &effective_backups);
             let body = serde_json::to_string_pretty(&sb).unwrap_or_default();
             send_resp_headers(stream, "200 OK", "application/json; charset=utf-8", body.as_bytes(), &extra_headers)
+        }
+        "surge" => {
+            let surge = build_surge_subscription(&cfg.general, &matched, &effective_backups);
+            send_resp_headers(stream, "200 OK", "text/plain; charset=utf-8", surge.as_bytes(), &extra_headers)
+        }
+        "qx" => {
+            let qx = build_qx_subscription(&cfg.general, &matched, &effective_backups);
+            send_resp_headers(stream, "200 OK", "text/plain; charset=utf-8", qx.as_bytes(), &extra_headers)
+        }
+        "loon" => {
+            let loon = build_loon_subscription(&cfg.general, &matched, &effective_backups);
+            send_resp_headers(stream, "200 OK", "text/plain; charset=utf-8", loon.as_bytes(), &extra_headers)
         }
         _ => {
             let mut uris = Vec::new();
             for (c, en) in &matched {
-                let b = export_client_bundle(&cfg.general, c, *en);
+                let b = export_client_bundle(&cfg.general, c, *en, &[]);
                 if let Some(u) = b.vless_uri {
                     uris.push(u);
                 }
                 if let Some(u) = b.hysteria2_uri {
+                    uris.push(u);
+                }
+            }
+            for bs in crate::exporter::sort_backup_servers(&effective_backups) {
+                if let Some(u) = crate::exporter::build_backup_server_uri(bs) {
                     uris.push(u);
                 }
             }

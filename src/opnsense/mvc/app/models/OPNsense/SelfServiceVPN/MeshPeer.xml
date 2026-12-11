@@ -1,0 +1,51 @@
+<model>
+    <mount>//OPNsense/SelfServiceVPN/meshpeers</mount>
+    <description>Self-Service VPN Inbound Authorized Mesh Peers</description>
+    <version>1.0.0</version>
+    <items>
+        <meshpeers>
+            <peer type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <peer_id type="TextField">
+                    <Required>Y</Required>
+                    <mask>/^[a-zA-Z0-9._\-]{2,64}$/</mask>
+                </peer_id>
+                <peer_name type="TextField">
+                    <Required>Y</Required>
+                    <mask>/^[a-zA-Z0-9._\-\s]{1,64}$/</mask>
+                </peer_name>
+                <peer_api_url type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </peer_api_url>
+                <shared_secret type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </shared_secret>
+                <vless_uuid type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </vless_uuid>
+                <max_connections type="IntegerField">
+                    <Default>0</Default>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>1000000</MaximumValue>
+                    <Required>Y</Required>
+                </max_connections>
+                <max_bandwidth_mbps type="IntegerField">
+                    <Default>0</Default>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>100000</MaximumValue>
+                    <Required>Y</Required>
+                </max_bandwidth_mbps>
+                <notes type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </notes>
+            </peer>
+        </meshpeers>
+    </items>
+</model>

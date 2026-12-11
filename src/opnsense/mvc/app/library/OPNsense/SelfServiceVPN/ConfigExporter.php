@@ -175,6 +175,167 @@ class ConfigExporter
     }
 
     /**
+     * Filter enabled backup servers and sort by priority ascending.
+     *
+     * @param array<int, array<string, mixed>> $backupServers
+     * @return array<int, array<string, mixed>>
+     */
+    public static function sortBackupServers(array $backupServers): array
+    {
+        $enabled = array_values(array_filter($backupServers, static function (array $bs): bool {
+            return !isset($bs['enabled']) || (string)$bs['enabled'] === '1';
+        }));
+        usort($enabled, static function (array $a, array $b): int {
+            $pa = (int)($a['priority'] ?? 900);
+            $pb = (int)($b['priority'] ?? 900);
+            if ($pa !== $pb) {
+                return $pa <=> $pb;
+            }
+            return strcmp((string)($a['name'] ?? ''), (string)($b['name'] ?? ''));
+        });
+        return $enabled;
+    }
+
+    /**
+     * Format backup server display label with [Emergency Backup] suffix.
+     *
+     * @param array<string, mixed> $bs
+     */
+    private static function backupServerLabel(array $bs): string
+    {
+        $name = trim((string)($bs['name'] ?? 'Backup'));
+        if ($name === '') {
+            $name = 'Backup';
+        }
+        if (stripos($name, '[Emergency Backup]') === false) {
+            $name .= ' [Emergency Backup]';
+        }
+        return $name;
+    }
+
+    /**
+     * Build share URI for an Emergency / Backup Cloudflare server.
+     * Supports cloudflare_ws, cloudflare_grpc, trojan_ws, and custom_uri.
+     *
+     * @param array<string, mixed> $bs
+     * @return string
+     */
+    public static function buildBackupServerUri(array $bs): string
+    {
+        if (isset($bs['enabled']) && (string)$bs['enabled'] !== '1') {
+            return '';
+        }
+        $type = trim((string)($bs['provider_type'] ?? 'cloudflare_ws'));
+        if ($type === 'custom_uri') {
+            return trim((string)($bs['custom_uri'] ?? ''));
+        }
+
+        $address = trim((string)($bs['address'] ?? ''));
+        $port = (int)($bs['port'] ?? 443);
+        if ($port <= 0) {
+            $port = 443;
+        }
+        $host = trim((string)($bs['host'] ?? ''));
+        $path = trim((string)($bs['path'] ?? '/?ed=2048'));
+        if ($path === '') {
+            $path = '/';
+        }
+        $uuid = trim((string)($bs['uuid'] ?? ''));
+        if ($address === '' || $uuid === '') {
+            return '';
+        }
+        $tls = !isset($bs['tls']) || (string)$bs['tls'] === '1';
+        $fp = trim((string)($bs['fingerprint'] ?? 'chrome')) ?: 'chrome';
+        $alpn = trim((string)($bs['alpn'] ?? 'h2,http/1.1'));
+        $label = self::backupServerLabel($bs);
+        $security = $tls ? 'tls' : 'none';
+
+        if ($type === 'cloudflare_grpc') {
+            $serviceName = ltrim($path, '/');
+            if ($serviceName === '') {
+                $serviceName = 'grpc';
+            }
+            $params = [
+                'encryption' => 'none',
+                'security' => $security,
+                'type' => 'grpc',
+                'serviceName' => $serviceName,
+                'mode' => 'gun',
+            ];
+            if ($tls) {
+                if ($host !== '') {
+                    $params['sni'] = $host;
+                }
+                $params['fp'] = $fp;
+                if ($alpn !== '') {
+                    $params['alpn'] = $alpn;
+                }
+            }
+            return sprintf(
+                'vless://%s@%s?%s#%s',
+                rawurlencode($uuid),
+                self::formatHostPort($address, $port),
+                http_build_query($params, '', '&', PHP_QUERY_RFC3986),
+                rawurlencode($label)
+            );
+        }
+
+        if ($type === 'trojan_ws') {
+            $params = [
+                'security' => $security,
+                'type' => 'ws',
+                'path' => $path,
+            ];
+            if ($host !== '') {
+                $params['host'] = $host;
+            }
+            if ($tls) {
+                if ($host !== '') {
+                    $params['sni'] = $host;
+                }
+                $params['fp'] = $fp;
+                if ($alpn !== '') {
+                    $params['alpn'] = $alpn;
+                }
+            }
+            return sprintf(
+                'trojan://%s@%s?%s#%s',
+                rawurlencode($uuid),
+                self::formatHostPort($address, $port),
+                http_build_query($params, '', '&', PHP_QUERY_RFC3986),
+                rawurlencode($label)
+            );
+        }
+
+        // Default: cloudflare_ws (VLESS + WebSocket + TLS)
+        $params = [
+            'encryption' => 'none',
+            'security' => $security,
+            'type' => 'ws',
+            'path' => $path,
+        ];
+        if ($host !== '') {
+            $params['host'] = $host;
+        }
+        if ($tls) {
+            if ($host !== '') {
+                $params['sni'] = $host;
+            }
+            $params['fp'] = $fp;
+            if ($alpn !== '') {
+                $params['alpn'] = $alpn;
+            }
+        }
+        return sprintf(
+            'vless://%s@%s?%s#%s',
+            rawurlencode($uuid),
+            self::formatHostPort($address, $port),
+            http_build_query($params, '', '&', PHP_QUERY_RFC3986),
+            rawurlencode($label)
+        );
+    }
+
+    /**
      * Build AmneziaWG client .conf file text.
      *
      * @param array<string, mixed> $general
@@ -379,9 +540,10 @@ class ConfigExporter
      * @param array<string, mixed> $general
      * @param array<string, mixed> $client
      * @param array<string, mixed>|null $exitNode
+     * @param array<int, array<string, mixed>> $backupServers
      * @return array<string, mixed>
      */
-    public static function exportClientBundle(array $general, array $client, ?array $exitNode = null): array
+    public static function exportClientBundle(array $general, array $client, ?array $exitNode = null, array $backupServers = []): array
     {
         $suffix = '';
         if ($exitNode !== null) {
@@ -406,25 +568,35 @@ class ConfigExporter
             ? self::buildAmneziaAwgVpnUri($general, $client, $suffix)
             : '';
 
-        $uris = array_values(array_filter([$vlessUri, $hysteriaUri]));
+        $backupUris = [];
+        foreach (self::sortBackupServers($backupServers) as $bs) {
+            $uri = self::buildBackupServerUri($bs);
+            if ($uri !== '') {
+                $backupUris[] = $uri;
+            }
+        }
+
+        $uris = array_values(array_filter(array_merge([$vlessUri, $hysteriaUri], $backupUris)));
 
         return [
             'vless_uri' => $vlessUri,
             'hysteria2_uri' => $hysteriaUri,
             'awg_conf' => $awgConf,
             'amnezia_vpn_uri' => $amneziaVpnUri,
+            'backup_uris' => $backupUris,
             'subscription_base64' => base64_encode(implode("\n", $uris)),
         ];
     }
 
     /**
-     * Build Clash Meta / Mihomo YAML subscription for a list of clients.
+     * Build Clash Meta / Mihomo YAML subscription for a list of clients + optional backup servers.
      *
      * @param array<string, mixed> $general
-     * @param array<int, array{client: array<string, mixed>, exit_node: ?array<string, mixed>}> $items
+     * @param array<int, array{client: array<string, mixed>, exit_node?: array<string, mixed>|null}> $items
+     * @param array<int, array<string, mixed>> $backupServers
      * @return string
      */
-    public static function buildClashSubscription(array $general, array $items): string
+    public static function buildClashSubscription(array $general, array $items, array $backupServers = []): string
     {
         $host = trim((string)($general['public_host'] ?? ''));
         $shortIds = array_values(array_filter(array_map('trim', explode(',', (string)($general['xray_reality_short_ids'] ?? '')))));
@@ -510,6 +682,106 @@ class ConfigExporter
             }
         }
 
+        $backupNames = [];
+        foreach (self::sortBackupServers($backupServers) as $bs) {
+            $bType = trim((string)($bs['provider_type'] ?? 'cloudflare_ws'));
+            $bAddr = trim((string)($bs['address'] ?? ''));
+            $bPort = (int)($bs['port'] ?? 443);
+            if ($bPort <= 0) {
+                $bPort = 443;
+            }
+            $bHost = trim((string)($bs['host'] ?? ''));
+            $bPath = trim((string)($bs['path'] ?? '/?ed=2048')) ?: '/';
+            $bUuid = trim((string)($bs['uuid'] ?? ''));
+            $bTls = !isset($bs['tls']) || (string)$bs['tls'] === '1';
+            $bFp = trim((string)($bs['fingerprint'] ?? 'chrome')) ?: 'chrome';
+            $bAlpnRaw = trim((string)($bs['alpn'] ?? 'h2,http/1.1'));
+            $bAlpn = array_values(array_filter(array_map('trim', explode(',', $bAlpnRaw))));
+            $bName = self::backupServerLabel($bs);
+
+            if ($bType === 'custom_uri' || $bAddr === '' || $bUuid === '') {
+                continue;
+            }
+
+            if ($bType === 'cloudflare_grpc') {
+                $svc = ltrim($bPath, '/') ?: 'grpc';
+                $backupNames[] = $bName;
+                $block = [
+                    '  - name: ' . json_encode($bName),
+                    '    type: vless',
+                    '    server: ' . $bAddr,
+                    '    port: ' . $bPort,
+                    '    uuid: ' . $bUuid,
+                    '    network: grpc',
+                    '    tls: ' . ($bTls ? 'true' : 'false'),
+                    '    udp: true',
+                    '    client-fingerprint: ' . $bFp,
+                ];
+                if ($bHost !== '') {
+                    $block[] = '    servername: ' . $bHost;
+                }
+                if ($bTls && !empty($bAlpn)) {
+                    $block[] = '    alpn: ' . json_encode($bAlpn);
+                }
+                $block[] = '    grpc-opts:';
+                $block[] = '      grpc-service-name: ' . json_encode($svc);
+                $proxies[] = $block;
+            } elseif ($bType === 'trojan_ws') {
+                $backupNames[] = $bName;
+                $block = [
+                    '  - name: ' . json_encode($bName),
+                    '    type: trojan',
+                    '    server: ' . $bAddr,
+                    '    port: ' . $bPort,
+                    '    password: ' . json_encode($bUuid),
+                    '    network: ws',
+                    '    udp: true',
+                    '    client-fingerprint: ' . $bFp,
+                ];
+                if ($bHost !== '') {
+                    $block[] = '    sni: ' . $bHost;
+                }
+                if ($bTls && !empty($bAlpn)) {
+                    $block[] = '    alpn: ' . json_encode($bAlpn);
+                }
+                $block[] = '    ws-opts:';
+                $block[] = '      path: ' . json_encode($bPath);
+                if ($bHost !== '') {
+                    $block[] = '      headers:';
+                    $block[] = '        Host: ' . json_encode($bHost);
+                }
+                $proxies[] = $block;
+            } else {
+                $backupNames[] = $bName;
+                $block = [
+                    '  - name: ' . json_encode($bName),
+                    '    type: vless',
+                    '    server: ' . $bAddr,
+                    '    port: ' . $bPort,
+                    '    uuid: ' . $bUuid,
+                    '    network: ws',
+                    '    tls: ' . ($bTls ? 'true' : 'false'),
+                    '    udp: true',
+                    '    client-fingerprint: ' . $bFp,
+                ];
+                if ($bHost !== '') {
+                    $block[] = '    servername: ' . $bHost;
+                }
+                if ($bTls && !empty($bAlpn)) {
+                    $block[] = '    alpn: ' . json_encode($bAlpn);
+                }
+                $block[] = '    ws-opts:';
+                $block[] = '      path: ' . json_encode($bPath);
+                if ($bHost !== '') {
+                    $block[] = '      headers:';
+                    $block[] = '        Host: ' . json_encode($bHost);
+                }
+                $proxies[] = $block;
+            }
+        }
+
+        $allNames = array_merge($names, $backupNames);
+
         $yaml = [];
         if ($routingProfile === 'cn_whitelist') {
             $yaml[] = 'dns:';
@@ -539,15 +811,20 @@ class ConfigExporter
         $yaml[] = '  - name: "SelfService-VPN"';
         $yaml[] = '    type: select';
         $yaml[] = '    proxies:';
-        if (!empty($names)) {
+        if (!empty($allNames)) {
             $yaml[] = '      - "Auto-Failover"';
+        }
+        if (!empty($names)) {
             $yaml[] = '      - "Auto-Fastest"';
         }
-        foreach ($names as $n) {
+        if (!empty($backupNames)) {
+            $yaml[] = '      - "Emergency-Backup"';
+        }
+        foreach ($allNames as $n) {
             $yaml[] = '      - ' . json_encode($n);
         }
         $yaml[] = '      - DIRECT';
-        if (!empty($names)) {
+        if (!empty($allNames)) {
             $yaml[] = '  - name: "Auto-Failover"';
             $yaml[] = '    type: fallback';
             $yaml[] = '    url: "https://www.gstatic.com/generate_204"';
@@ -556,6 +833,11 @@ class ConfigExporter
             foreach ($names as $n) {
                 $yaml[] = '      - ' . json_encode($n);
             }
+            foreach ($backupNames as $n) {
+                $yaml[] = '      - ' . json_encode($n);
+            }
+        }
+        if (!empty($names)) {
             $yaml[] = '  - name: "Auto-Fastest"';
             $yaml[] = '    type: url-test';
             $yaml[] = '    url: "https://www.gstatic.com/generate_204"';
@@ -563,6 +845,16 @@ class ConfigExporter
             $yaml[] = '    tolerance: 50';
             $yaml[] = '    proxies:';
             foreach ($names as $n) {
+                $yaml[] = '      - ' . json_encode($n);
+            }
+        }
+        if (!empty($backupNames)) {
+            $yaml[] = '  - name: "Emergency-Backup"';
+            $yaml[] = '    type: fallback';
+            $yaml[] = '    url: "https://www.gstatic.com/generate_204"';
+            $yaml[] = '    interval: 180';
+            $yaml[] = '    proxies:';
+            foreach ($backupNames as $n) {
                 $yaml[] = '      - ' . json_encode($n);
             }
         }
@@ -582,13 +874,14 @@ class ConfigExporter
     }
 
     /**
-     * Build Sing-Box 1.10+ JSON outbound subscription profile for a list of clients.
+     * Build Sing-Box 1.10+ JSON outbound subscription profile for a list of clients + optional backup servers.
      *
      * @param array<string, mixed> $general
      * @param array<int, array{client: array<string, mixed>, exit_node?: array<string, mixed>|null}> $items
+     * @param array<int, array<string, mixed>> $backupServers
      * @return string
      */
-    public static function buildSingboxSubscription(array $general, array $items): string
+    public static function buildSingboxSubscription(array $general, array $items, array $backupServers = []): string
     {
         $host = trim((string)($general['public_host'] ?? ''));
         $shortIds = array_values(array_filter(array_map('trim', explode(',', (string)($general['xray_reality_short_ids'] ?? '')))));
@@ -674,17 +967,139 @@ class ConfigExporter
             }
         }
 
-        $selectorOutbounds = !empty($tags) ? array_merge(['Auto-Failover'], $tags, ['direct']) : ['direct'];
+        $backupTags = [];
+        foreach (self::sortBackupServers($backupServers) as $bs) {
+            $bType = trim((string)($bs['provider_type'] ?? 'cloudflare_ws'));
+            $bAddr = trim((string)($bs['address'] ?? ''));
+            $bPort = (int)($bs['port'] ?? 443);
+            if ($bPort <= 0) {
+                $bPort = 443;
+            }
+            $bHost = trim((string)($bs['host'] ?? ''));
+            $bPath = trim((string)($bs['path'] ?? '/?ed=2048')) ?: '/';
+            $bUuid = trim((string)($bs['uuid'] ?? ''));
+            $bTls = !isset($bs['tls']) || (string)$bs['tls'] === '1';
+            $bFp = trim((string)($bs['fingerprint'] ?? 'chrome')) ?: 'chrome';
+            $bAlpnRaw = trim((string)($bs['alpn'] ?? 'h2,http/1.1'));
+            $bAlpn = array_values(array_filter(array_map('trim', explode(',', $bAlpnRaw))));
+            $bTag = self::backupServerLabel($bs);
+
+            if ($bType === 'custom_uri' || $bAddr === '' || $bUuid === '') {
+                continue;
+            }
+
+            $tlsObj = [
+                'enabled' => $bTls,
+            ];
+            if ($bTls) {
+                if ($bHost !== '') {
+                    $tlsObj['server_name'] = $bHost;
+                }
+                if (!empty($bAlpn)) {
+                    $tlsObj['alpn'] = $bAlpn;
+                }
+                $tlsObj['utls'] = [
+                    'enabled' => true,
+                    'fingerprint' => $bFp,
+                ];
+            }
+
+            if ($bType === 'cloudflare_grpc') {
+                $backupTags[] = $bTag;
+                $outbounds[] = [
+                    'type' => 'vless',
+                    'tag' => $bTag,
+                    'server' => $bAddr,
+                    'server_port' => $bPort,
+                    'uuid' => $bUuid,
+                    'tls' => $tlsObj,
+                    'transport' => [
+                        'type' => 'grpc',
+                        'service_name' => ltrim($bPath, '/') ?: 'grpc',
+                    ],
+                ];
+            } elseif ($bType === 'trojan_ws') {
+                $backupTags[] = $bTag;
+                $wsTransport = [
+                    'type' => 'ws',
+                    'path' => $bPath,
+                ];
+                if ($bHost !== '') {
+                    $wsTransport['headers'] = ['Host' => $bHost];
+                }
+                $outbounds[] = [
+                    'type' => 'trojan',
+                    'tag' => $bTag,
+                    'server' => $bAddr,
+                    'server_port' => $bPort,
+                    'password' => $bUuid,
+                    'tls' => $tlsObj,
+                    'transport' => $wsTransport,
+                ];
+            } else {
+                $backupTags[] = $bTag;
+                $wsTransport = [
+                    'type' => 'ws',
+                    'path' => $bPath,
+                ];
+                if ($bHost !== '') {
+                    $wsTransport['headers'] = ['Host' => $bHost];
+                }
+                $outbounds[] = [
+                    'type' => 'vless',
+                    'tag' => $bTag,
+                    'server' => $bAddr,
+                    'server_port' => $bPort,
+                    'uuid' => $bUuid,
+                    'tls' => $tlsObj,
+                    'transport' => $wsTransport,
+                ];
+            }
+        }
+
+        $allTags = array_merge($tags, $backupTags);
+        $selectorOutbounds = [];
+        if (!empty($allTags)) {
+            $selectorOutbounds[] = 'Auto-Failover';
+        }
+        if (!empty($tags)) {
+            $selectorOutbounds[] = 'Auto-Fastest';
+        }
+        if (!empty($backupTags)) {
+            $selectorOutbounds[] = 'Emergency-Backup';
+        }
+        $selectorOutbounds = array_merge($selectorOutbounds, $allTags, ['direct']);
+
         $groupOutbounds = [
             ['type' => 'selector', 'tag' => 'SelfService-VPN', 'outbounds' => $selectorOutbounds],
         ];
-        if (!empty($tags)) {
+        if (!empty($allTags)) {
             $groupOutbounds[] = [
                 'type' => 'urltest',
                 'tag' => 'Auto-Failover',
-                'outbounds' => $tags,
+                'outbounds' => $allTags,
                 'url' => 'https://www.gstatic.com/generate_204',
                 'interval' => '2m',
+                'tolerance' => 50,
+            ];
+        }
+        if (!empty($tags)) {
+            $groupOutbounds[] = [
+                'type' => 'urltest',
+                'tag' => 'Auto-Fastest',
+                'outbounds' => $tags,
+                'url' => 'https://www.gstatic.com/generate_204',
+                'interval' => '3m',
+                'tolerance' => 50,
+            ];
+        }
+        if (!empty($backupTags)) {
+            $groupOutbounds[] = [
+                'type' => 'urltest',
+                'tag' => 'Emergency-Backup',
+                'outbounds' => $backupTags,
+                'url' => 'https://www.gstatic.com/generate_204',
+                'interval' => '3m',
                 'tolerance' => 50,
             ];
         }
@@ -743,6 +1158,321 @@ class ConfigExporter
         }
 
         return (string)json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * Build Surge (iOS/macOS) subscription profile.
+     *
+     * @param array<string, mixed> $general
+     * @param array<int, array{client: array<string, mixed>, exit_node?: array<string, mixed>|null}> $items
+     * @param array<int, array<string, mixed>> $backupServers
+     * @return string
+     */
+    public static function buildSurgeSubscription(array $general, array $items, array $backupServers = []): string
+    {
+        $host = trim((string)($general['public_host'] ?? ''));
+        $routingProfile = trim((string)($general['sub_routing_profile'] ?? 'cn_whitelist'));
+        $blockQuic = ((string)($general['sub_block_quic'] ?? '1') === '1');
+        $proxyLines = [];
+        $primaryNames = [];
+        $backupNames = [];
+
+        foreach ($items as $item) {
+            $c = $item['client'];
+            $en = $item['exit_node'] ?? null;
+            $suffix = $en !== null && !empty($en['country_code']) ? (' ' . strtoupper((string)$en['country_code'])) : '';
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+                $pName = $c['name'] . '-Hysteria2' . $suffix;
+                $primaryNames[] = $pName;
+                $auth = !empty($c['hysteria_username'])
+                    ? ($c['hysteria_username'] . ':' . $c['hysteria_password'])
+                    : $c['hysteria_password'];
+                $line = sprintf(
+                    '%s = hysteria2, %s, %d, password=%s, sni=%s, download-bandwidth=100',
+                    $pName,
+                    $host,
+                    (int)($general['hysteria_port'] ?? 8443),
+                    $auth,
+                    $host
+                );
+                if (!empty($general['hysteria_obfs_password'])) {
+                    $line .= ', obfs=salamander, obfs-password=' . (string)$general['hysteria_obfs_password'];
+                }
+                $proxyLines[] = $line;
+            }
+        }
+
+        foreach (self::sortBackupServers($backupServers) as $bs) {
+            $bType = trim((string)($bs['provider_type'] ?? 'cloudflare_ws'));
+            $bAddr = trim((string)($bs['address'] ?? ''));
+            $bPort = (int)($bs['port'] ?? 443) ?: 443;
+            $bHost = trim((string)($bs['host'] ?? ''));
+            $bPath = trim((string)($bs['path'] ?? '/?ed=2048')) ?: '/';
+            $bUuid = trim((string)($bs['uuid'] ?? ''));
+            $bName = self::backupServerLabel($bs);
+            if ($bAddr === '' || $bUuid === '') {
+                continue;
+            }
+            if ($bType === 'trojan_ws') {
+                $backupNames[] = $bName;
+                $parts = [
+                    sprintf('%s = trojan, %s, %d, password=%s', $bName, $bAddr, $bPort, $bUuid),
+                    'ws=true',
+                    'ws-path=' . $bPath,
+                ];
+                if ($bHost !== '') {
+                    $parts[] = 'sni=' . $bHost;
+                    $parts[] = 'ws-headers=Host:' . $bHost;
+                }
+                $proxyLines[] = implode(', ', $parts);
+            }
+        }
+
+        $allNames = array_merge($primaryNames, $backupNames);
+        $lines = [
+            '[Proxy]',
+        ];
+        foreach ($proxyLines as $pl) {
+            $lines[] = $pl;
+        }
+        $lines[] = '';
+        $lines[] = '[Proxy Group]';
+        $selectMembers = [];
+        if (!empty($allNames)) {
+            $selectMembers[] = 'Auto-Failover';
+        }
+        if (!empty($primaryNames)) {
+            $selectMembers[] = 'Auto-Fastest';
+        }
+        if (!empty($backupNames)) {
+            $selectMembers[] = 'Emergency-Backup';
+        }
+        $selectMembers = array_merge($selectMembers, $allNames, ['DIRECT']);
+        $lines[] = 'SelfService-VPN = select, ' . implode(', ', $selectMembers);
+        if (!empty($allNames)) {
+            $lines[] = 'Auto-Failover = fallback, ' . implode(', ', $allNames) . ', url=http://www.gstatic.com/generate_204, interval=180';
+        }
+        if (!empty($primaryNames)) {
+            $lines[] = 'Auto-Fastest = url-test, ' . implode(', ', $primaryNames) . ', url=http://www.gstatic.com/generate_204, interval=180, tolerance=50';
+        }
+        if (!empty($backupNames)) {
+            $lines[] = 'Emergency-Backup = fallback, ' . implode(', ', $backupNames) . ', url=http://www.gstatic.com/generate_204, interval=180';
+        }
+        $lines[] = '';
+        $lines[] = '[Rule]';
+        if ($blockQuic) {
+            $lines[] = 'AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT';
+        }
+        if ($routingProfile === 'cn_whitelist') {
+            $lines[] = 'GEOIP,LAN,DIRECT';
+            $lines[] = 'GEOIP,CN,DIRECT';
+        }
+        $lines[] = 'FINAL,SelfService-VPN';
+        return implode("\n", $lines) . "\n";
+    }
+
+    /**
+     * Build Quantumult X (iOS/macOS) [server_local] subscription lines.
+     *
+     * @param array<string, mixed> $general
+     * @param array<int, array{client: array<string, mixed>, exit_node?: array<string, mixed>|null}> $items
+     * @param array<int, array<string, mixed>> $backupServers
+     * @return string
+     */
+    public static function buildQuantumultXSubscription(array $general, array $items, array $backupServers = []): string
+    {
+        $host = trim((string)($general['public_host'] ?? ''));
+        $shortIds = array_values(array_filter(array_map('trim', explode(',', (string)($general['xray_reality_short_ids'] ?? '')))));
+        $sid = $shortIds[0] ?? '';
+        $xrayPort = (int)($general['xray_port'] ?? 443);
+        $sni = (string)($general['xray_reality_sni'] ?? 'www.cloudflare.com');
+        $pbk = (string)($general['xray_reality_public_key'] ?? '');
+        $lines = [];
+
+        foreach ($items as $item) {
+            $c = $item['client'];
+            $en = $item['exit_node'] ?? null;
+            $suffix = $en !== null && !empty($en['country_code']) ? (' ' . strtoupper((string)$en['country_code'])) : '';
+            if ((string)($c['enable_vless'] ?? '0') === '1' && !empty($c['vless_uuid'])) {
+                $tag = $c['name'] . '-VLESS' . $suffix;
+                $lines[] = sprintf(
+                    'vless=%s:%d, method=none, password=%s, obfs=over-tls, obfs-host=%s, reality-base64-pubkey=%s, reality-hex-shortid=%s, vless-flow=xtls-rprx-vision, udp-relay=true, tag=%s',
+                    $host,
+                    $xrayPort,
+                    (string)$c['vless_uuid'],
+                    $sni,
+                    $pbk,
+                    $sid,
+                    $tag
+                );
+            }
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+                $tag = $c['name'] . '-Hysteria2' . $suffix;
+                $auth = !empty($c['hysteria_username'])
+                    ? ($c['hysteria_username'] . ':' . $c['hysteria_password'])
+                    : $c['hysteria_password'];
+                $line = sprintf(
+                    'hysteria2=%s:%d, password=%s, obfs-host=%s, udp-relay=true',
+                    $host,
+                    (int)($general['hysteria_port'] ?? 8443),
+                    $auth,
+                    $host
+                );
+                if (!empty($general['hysteria_obfs_password'])) {
+                    $line .= ', obfs=salamander, obfs-password=' . (string)$general['hysteria_obfs_password'];
+                }
+                $line .= ', tag=' . $tag;
+                $lines[] = $line;
+            }
+        }
+
+        foreach (self::sortBackupServers($backupServers) as $bs) {
+            $bType = trim((string)($bs['provider_type'] ?? 'cloudflare_ws'));
+            $bAddr = trim((string)($bs['address'] ?? ''));
+            $bPort = (int)($bs['port'] ?? 443) ?: 443;
+            $bHost = trim((string)($bs['host'] ?? ''));
+            $bPath = trim((string)($bs['path'] ?? '/?ed=2048')) ?: '/';
+            $bUuid = trim((string)($bs['uuid'] ?? ''));
+            $bTls = !isset($bs['tls']) || (string)$bs['tls'] === '1';
+            $bTag = self::backupServerLabel($bs);
+            if ($bType === 'custom_uri' || $bAddr === '' || $bUuid === '') {
+                continue;
+            }
+            if ($bType === 'trojan_ws') {
+                $lines[] = sprintf(
+                    'trojan=%s:%d, password=%s, obfs=%s, obfs-host=%s, obfs-uri=%s, tls-verification=true, udp-relay=true, tag=%s',
+                    $bAddr,
+                    $bPort,
+                    $bUuid,
+                    $bTls ? 'wss' : 'ws',
+                    $bHost !== '' ? $bHost : $bAddr,
+                    $bPath,
+                    $bTag
+                );
+            } else {
+                $lines[] = sprintf(
+                    'vless=%s:%d, method=none, password=%s, obfs=%s, obfs-host=%s, obfs-uri=%s, tls-verification=true, udp-relay=true, tag=%s',
+                    $bAddr,
+                    $bPort,
+                    $bUuid,
+                    $bTls ? 'wss' : 'ws',
+                    $bHost !== '' ? $bHost : $bAddr,
+                    $bPath,
+                    $bTag
+                );
+            }
+        }
+
+        return implode("\n", $lines) . (empty($lines) ? '' : "\n");
+    }
+
+    /**
+     * Build Loon (iOS/macOS) [Proxy] subscription lines.
+     *
+     * @param array<string, mixed> $general
+     * @param array<int, array{client: array<string, mixed>, exit_node?: array<string, mixed>|null}> $items
+     * @param array<int, array<string, mixed>> $backupServers
+     * @return string
+     */
+    public static function buildLoonSubscription(array $general, array $items, array $backupServers = []): string
+    {
+        $host = trim((string)($general['public_host'] ?? ''));
+        $shortIds = array_values(array_filter(array_map('trim', explode(',', (string)($general['xray_reality_short_ids'] ?? '')))));
+        $sid = $shortIds[0] ?? '';
+        $xrayPort = (int)($general['xray_port'] ?? 443);
+        $sni = (string)($general['xray_reality_sni'] ?? 'www.cloudflare.com');
+        $pbk = (string)($general['xray_reality_public_key'] ?? '');
+        $lines = [];
+
+        foreach ($items as $item) {
+            $c = $item['client'];
+            $en = $item['exit_node'] ?? null;
+            $suffix = $en !== null && !empty($en['country_code']) ? (' ' . strtoupper((string)$en['country_code'])) : '';
+            if ((string)($c['enable_vless'] ?? '0') === '1' && !empty($c['vless_uuid'])) {
+                $tag = $c['name'] . '-VLESS' . $suffix;
+                $lines[] = sprintf(
+                    '%s = VLESS, %s, %d, "%s", transport=tcp, over-tls=true, sni=%s, public-key="%s", short-id="%s", flow=xtls-rprx-vision, udp=true',
+                    $tag,
+                    $host,
+                    $xrayPort,
+                    (string)$c['vless_uuid'],
+                    $sni,
+                    $pbk,
+                    $sid
+                );
+            }
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+                $tag = $c['name'] . '-Hysteria2' . $suffix;
+                $auth = !empty($c['hysteria_username'])
+                    ? ($c['hysteria_username'] . ':' . $c['hysteria_password'])
+                    : $c['hysteria_password'];
+                $line = sprintf(
+                    '%s = Hysteria2, %s, %d, "%s", sni=%s, udp=true',
+                    $tag,
+                    $host,
+                    (int)($general['hysteria_port'] ?? 8443),
+                    $auth,
+                    $host
+                );
+                if (!empty($general['hysteria_obfs_password'])) {
+                    $line .= ', salamander-password="' . (string)$general['hysteria_obfs_password'] . '"';
+                }
+                $lines[] = $line;
+            }
+        }
+
+        foreach (self::sortBackupServers($backupServers) as $bs) {
+            $bType = trim((string)($bs['provider_type'] ?? 'cloudflare_ws'));
+            $bAddr = trim((string)($bs['address'] ?? ''));
+            $bPort = (int)($bs['port'] ?? 443) ?: 443;
+            $bHost = trim((string)($bs['host'] ?? ''));
+            $bPath = trim((string)($bs['path'] ?? '/?ed=2048')) ?: '/';
+            $bUuid = trim((string)($bs['uuid'] ?? ''));
+            $bTls = !isset($bs['tls']) || (string)$bs['tls'] === '1';
+            $bTag = self::backupServerLabel($bs);
+            if ($bType === 'custom_uri' || $bAddr === '' || $bUuid === '') {
+                continue;
+            }
+            $sniVal = $bHost !== '' ? $bHost : $bAddr;
+            if ($bType === 'cloudflare_grpc') {
+                $lines[] = sprintf(
+                    '%s = VLESS, %s, %d, "%s", transport=grpc, grpc-service-name="%s", over-tls=%s, sni=%s, udp=true',
+                    $bTag,
+                    $bAddr,
+                    $bPort,
+                    $bUuid,
+                    ltrim($bPath, '/') ?: 'grpc',
+                    $bTls ? 'true' : 'false',
+                    $sniVal
+                );
+            } elseif ($bType === 'trojan_ws') {
+                $lines[] = sprintf(
+                    '%s = Trojan, %s, %d, "%s", transport=ws, path="%s", host="%s", over-tls=%s, sni=%s, udp=true',
+                    $bTag,
+                    $bAddr,
+                    $bPort,
+                    $bUuid,
+                    $bPath,
+                    $sniVal,
+                    $bTls ? 'true' : 'false',
+                    $sniVal
+                );
+            } else {
+                $lines[] = sprintf(
+                    '%s = VLESS, %s, %d, "%s", transport=ws, path="%s", host="%s", over-tls=%s, sni=%s, udp=true',
+                    $bTag,
+                    $bAddr,
+                    $bPort,
+                    $bUuid,
+                    $bPath,
+                    $sniVal,
+                    $bTls ? 'true' : 'false',
+                    $sniVal
+                );
+            }
+        }
+
+        return implode("\n", $lines) . (empty($lines) ? '' : "\n");
     }
 
     /**

@@ -35,6 +35,7 @@
                     <Required>Y</Required>
                     <OptionValues>
                         <residential>Residential Proxy</residential>
+                        <mesh_peer>Mesh Peer Router (OPNsense)</mesh_peer>
                         <isp>Static ISP</isp>
                         <datacenter>Datacenter</datacenter>
                         <mobile>Mobile</mobile>
@@ -46,6 +47,7 @@
                     <OptionValues>
                         <socks5>SOCKS5</socks5>
                         <http>HTTP / HTTPS CONNECT</http>
+                        <vless_reality>VLESS + Reality (Mesh Peer)</vless_reality>
                     </OptionValues>
                 </protocol>
                 <host type="TextField">
@@ -122,6 +124,43 @@
                     <Default>https://1.1.1.1/cdn-cgi/trace</Default>
                     <Required>N</Required>
                 </health_check_url>
+                <!-- Mesh Peer (VLESS+Reality) Fields -->
+                <mesh_peer_id type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </mesh_peer_id>
+                <mesh_api_url type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </mesh_api_url>
+                <mesh_api_secret type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </mesh_api_secret>
+                <vless_uuid type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </vless_uuid>
+                <vless_reality_public_key type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </vless_reality_public_key>
+                <vless_reality_sni type="TextField">
+                    <Default>www.cloudflare.com</Default>
+                    <Required>N</Required>
+                </vless_reality_sni>
+                <vless_reality_short_id type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </vless_reality_short_id>
+                <vless_fingerprint type="TextField">
+                    <Default>chrome</Default>
+                    <Required>N</Required>
+                </vless_fingerprint>
+                <vless_fallback_port type="PortField">
+                    <Default>0</Default>
+                    <Required>N</Required>
+                </vless_fallback_port>
                 <notes type="TextField">
                     <Default></Default>
                     <Required>N</Required>

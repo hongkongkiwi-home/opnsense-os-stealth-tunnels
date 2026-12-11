@@ -130,6 +130,27 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
         format!("{} enabled exit node(s), {} with connection/bandwidth limits configured", total_nodes, capped_nodes),
     );
 
+    // 9. Residential Mesh REST API Exposure (disabled by default for minimal attack surface)
+    if g.mesh_enabled && (g.mesh_listen_host == "0.0.0.0" || g.mesh_listen_host == "::") {
+        add(
+            "sec_mesh_bind",
+            "warn",
+            "Mesh REST API listening on public interface without TLS",
+            "Bind mesh_listen_host to 127.0.0.1 behind a TLS reverse proxy (Caddy/HAProxy) or disable mesh_enabled when not pairing/syncing.".into(),
+        );
+    } else {
+        add(
+            "sec_mesh_bind",
+            "pass",
+            "Residential Mesh REST API exposure safe",
+            if g.mesh_enabled {
+                format!("Mesh enabled on {}:{}", g.mesh_listen_host, g.mesh_listen_port)
+            } else {
+                "Disabled by default (minimal attack surface)".into()
+            },
+        );
+    }
+
     json!({
         "status": "ok",
         "summary": {

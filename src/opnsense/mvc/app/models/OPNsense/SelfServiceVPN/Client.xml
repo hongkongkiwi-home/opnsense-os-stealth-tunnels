@@ -111,6 +111,23 @@
                     </OptionValues>
                 </exit_failover_override>
 
+                <!-- Emergency / Backup Cloudflare Servers (Opt-in Backup Tier) -->
+                <enable_backup_servers type="BooleanField">
+                    <Default>0</Default>
+                    <Required>Y</Required>
+                </enable_backup_servers>
+                <backup_servers type="ModelRelationField">
+                    <Model>
+                        <backupservers>
+                            <source>OPNsense.SelfServiceVPN.BackupServer</source>
+                            <items>backupservers.backupserver</items>
+                            <display>name</display>
+                        </backupservers>
+                    </Model>
+                    <Multiple>Y</Multiple>
+                    <Required>N</Required>
+                </backup_servers>
+
                 <!-- Limits & Metadata -->
                 <quota_gb type="IntegerField">
                     <Default>0</Default>

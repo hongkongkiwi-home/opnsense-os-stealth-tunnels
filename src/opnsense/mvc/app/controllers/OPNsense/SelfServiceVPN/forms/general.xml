@@ -366,4 +366,69 @@
         <label>Default Max Clients per User</label>
         <type>text</type>
     </field>
+
+    <field>
+        <type>header</type>
+        <label>Residential Router Mesh REST API (Optional)</label>
+    </field>
+    <field>
+        <id>general.mesh_enabled</id>
+        <label>Enable Mesh Peer REST API</label>
+        <type>checkbox</type>
+        <help>Disabled by default. Allows authorized remote OPNsense Self-Service VPN routers to pair via 1-click invite token and use this router as a VLESS+Reality residential exit node (with strict anti-loop direct WAN egress).</help>
+    </field>
+    <field>
+        <id>general.mesh_listen_host</id>
+        <label>Mesh API Listen Host</label>
+        <type>text</type>
+        <help>Bind to 127.0.0.1 behind a TLS reverse proxy (Caddy/HAProxy) for encrypted transport.</help>
+    </field>
+    <field>
+        <id>general.mesh_listen_port</id>
+        <label>Mesh API Listen Port</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.mesh_public_url</id>
+        <label>Mesh Public Base URL</label>
+        <type>text</type>
+        <help>External HTTPS URL encoded into 1-click mesh invite tokens (e.g. https://mesh.home.example.com).</help>
+    </field>
+    <field>
+        <id>general.mesh_node_name</id>
+        <label>Local Mesh Node Name</label>
+        <type>text</type>
+        <help>Friendly name advertised to remote routers when pairing (e.g. "Home-US-Fiber").</help>
+    </field>
+    <field>
+        <id>general.mesh_country_code</id>
+        <label>Local Mesh Country Code (ISO-2)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.mesh_city</id>
+        <label>Local Mesh City</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.mesh_ip_family</id>
+        <label>Local Mesh WAN IP Family</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <id>general.mesh_max_connections</id>
+        <label>Mesh Max Connections (0 = Unlimited)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.mesh_max_bandwidth_mbps</id>
+        <label>Mesh Max Bandwidth (Mbps, 0 = Unlimited)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.mesh_sync_interval</id>
+        <label>Mesh Heartbeat Sync Interval (sec)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
 </form>
