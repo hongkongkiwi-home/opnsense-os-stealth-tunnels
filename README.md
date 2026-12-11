@@ -2,12 +2,14 @@
 
 Unified **3x-ui style OPNsense plugin** + **lightweight Rust daemon** (`selfservicevpn-daemon`) for managing:
 
-- **VLESS + Reality** (Xray-core)
-- **Hysteria2** (UDP + Salamander obfuscation + masquerade)
-- **AmneziaWG** (WireGuard obfuscation `Jc/Jmin/Jmax/S1/S2/H1-H4`)
-- **Upstream Residential / Country Exit Nodes** (SOCKS5 / HTTP proxies) with **per-client exit routing**, **hysteresis health checks**, **automatic failover chains**, and **strict kill-switch + UDP leak guard** (`fallback_then_direct` / `fallback_then_block` / `direct_only`)
+- **VLESS + Reality** (Xray-core) with **non-443 TCP fallback port** (e.g. `2053`) to survive GFW TCP/443 disruptions
+- **Hysteria2** (UDP + **Salamander** obfuscation + masquerade + **UDP port hopping `mport`** via PF redirect)
+- **AmneziaWG** (WireGuard obfuscation with **1-click anti-DPI randomizer** for `Jc/Jmin/Jmax/S1/S2/H1-H4`, zero-downtime `awg syncconf`)
+- **Upstream Residential / Country Exit Nodes** (SOCKS5 / HTTP proxies) with **per-client exit routing**, **IPv4-only / IPv6-only / Dual-Stack family-aware routing**, **optional connection & bandwidth caps with 90% graceful spillover + PF state caps**, **hysteresis health checks**, **automatic failover chains**, and **strict kill-switch + UDP leak guard + router DNS fix** (`fallback_then_direct` / `fallback_then_block` / `direct_only`)
+- **IPv4 + IPv6 Dual-Stack** (safe IPv4-only default when router lacks IPv6; 1-checkbox Dual-Stack upgrade with RFC 3986 IPv6 URI bracketing)
+- **GFW 2023–2026 Anti-Censorship Subscriptions & Audit**: Smart `/sub/:token` (Clash/Mihomo YAML, Sing-Box JSON, Base64 URIs) with `Auto-Failover` (`fallback`) + `Auto-Fastest` (`url-test`), **CN-Whitelist + split-horizon encrypted DoH**, **direct QUIC (UDP/443) blocking**, `Subscription-Userinfo` headers, and a **1-click GFW 2026 Audit** panel in Admin UI
+- **Self-Contained 1-Line Installer & Core Bootstrapper**: Installs the plugin + Rust daemon + Xray-core (`geoip.dat`/`geosite.dat`), Hysteria2, and AmneziaWG (`amnezia-tools`) non-destructively, or builds a native FreeBSD `.pkg` (`os-selfservicevpn-1.0.0.pkg`)
 - **Quota & Expiry Enforcement + Live Stats**: Per-client traffic accounting across Xray, Hysteria2, and AmneziaWG with automatic enforcement, online/idle status, progress bars, and 1-click counter reset
-- **Smart Subscriptions (`/sub/:token`)**: User-Agent auto-detection for Clash/Mihomo YAML, Sing-Box JSON, and Base64 URI lists, with `Subscription-Userinfo` headers (upload/download/total/expire)
 - **Toggleable End-User Self-Service Portal** (disabled by default — zero public HTTP listener when off; when enabled, authenticates against OPNsense Local/TOTP via `AuthenticationFactory`, lets users mint/delete clients, switch allowed country Exit Nodes, and export QR/URIs/`.conf`/`vpn://`/Clash YAML/Sing-Box JSON)
 
 ## Architecture
@@ -36,9 +38,22 @@ php tests/php_unit_test.php
 # Produces: dist/selfservicevpn-daemon-freebsd-amd64 (~730 KB stripped ELF)
 ```
 
-### 3. Deploy to OPNsense
+### 3. Install / Deploy to OPNsense
+
+**Option A — 1-Line Self-Contained Installer (run on OPNsense as root):**
+```sh
+fetch -o - https://raw.githubusercontent.com/hongkongkiwi/opnsense-selfservice-vpn/main/scripts/install.sh | sh
+```
+Installs the plugin, `selfservicevpn-daemon`, and non-destructively bootstraps `xray`, `hysteria`, and `amneziawg` if missing.
+
+**Option B — Deploy from macOS/Linux over SSH:**
 ```sh
 ./scripts/deploy.sh root@192.168.30.1
+```
+
+**Option C — Build Native FreeBSD `.pkg` (`os-selfservicevpn-1.0.0.pkg`):**
+```sh
+./scripts/build-pkg.sh
 ```
 
 Then open **OPNsense GUI → VPN → Self-Service VPN**:

@@ -69,6 +69,30 @@
         <type>checkbox</type>
     </field>
     <field>
+        <id>exitnode.ip_family</id>
+        <label>Exit Node IP Family</label>
+        <type>dropdown</type>
+        <help>Specify whether this upstream proxy supports IPv4 only, IPv6 only, or Dual-Stack egress. Family-aware routing avoids blackholing unsupported traffic.</help>
+    </field>
+    <field>
+        <id>exitnode.max_bandwidth_mbps</id>
+        <label>Max Bandwidth (Mbps, 0 = Unlimited)</label>
+        <type>text</type>
+        <help>Optional provider bandwidth cap (e.g. 100 or 1000 Mbps for Proxy-Cheap). Used for live utilization meters and graceful spillover.</help>
+    </field>
+    <field>
+        <id>exitnode.max_connections</id>
+        <label>Max Concurrent Connections (0 = Unlimited)</label>
+        <type>text</type>
+        <help>Optional provider concurrent connection limit (e.g. 100 or 300). Enforced via PF state limit and graceful failover spillover at 90%.</help>
+    </field>
+    <field>
+        <id>exitnode.overload_action</id>
+        <label>Overload Handling</label>
+        <type>dropdown</type>
+        <help>Graceful action when live connections or Mbps reach the configured exit-node cap.</help>
+    </field>
+    <field>
         <id>exitnode.fallback_exit_node</id>
         <label>Fallback Exit Node</label>
         <type>dropdown</type>

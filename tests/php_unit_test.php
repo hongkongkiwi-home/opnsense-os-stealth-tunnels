@@ -91,4 +91,37 @@ assertTrue(str_contains((string)$bV6['awg_conf'], 'Address = 10.66.66.2/32, fd66
 assertTrue(str_contains((string)$bV6['awg_conf'], 'AllowedIPs = 0.0.0.0/0, ::/0'), 'awg dual-stack allowedips');
 assertTrue(str_contains((string)$bV6['awg_conf'], 'Endpoint = [2001:db8::1]:443'), 'awg brackets raw ipv6 endpoint');
 
+// 5. Test GFW 2026 anti-censorship features (non-443 fallback, mport, CN-whitelist + Auto-Failover, AWG obfs randomizer, exit-node DNS)
+$genGfw = array_merge($general, [
+    'xray_fallback_port' => '2053',
+    'hysteria_port_hopping' => '20000-50000',
+    'sub_routing_profile' => 'cn_whitelist',
+    'sub_block_quic' => '1',
+    'awg_exit_bridge_enabled' => '1',
+]);
+$cExit = array_merge($c, ['exit_node' => 'en-us']);
+$bGfw = ConfigExporter::exportClientBundle($genGfw, $cExit, $exitNodes['en-us']);
+assertTrue(str_contains((string)$bGfw['hysteria2_uri'], 'mport=20000-50000'), 'hysteria2 uri includes mport');
+assertTrue(str_contains((string)$bGfw['awg_conf'], "DNS = 10.66.66.1\n"), 'awg exit-node client uses router gateway DNS');
+
+$clashGfw = ConfigExporter::buildClashSubscription($genGfw, [['client' => $cExit, 'exit_node' => $exitNodes['en-us']]]);
+assertTrue(str_contains($clashGfw, 'Auto-Failover') && str_contains($clashGfw, 'GEOSITE,CN,DIRECT') && str_contains($clashGfw, 'DST-PORT,443)),REJECT') && str_contains($clashGfw, 'port: 2053'), 'clash gfw 2026 rules + fallback port');
+
+$sbGfw = ConfigExporter::buildSingboxSubscription($genGfw, [['client' => $cExit, 'exit_node' => $exitNodes['en-us']]]);
+assertTrue(str_contains($sbGfw, 'Auto-Failover') && str_contains($sbGfw, 'geosite-cn') && str_contains($sbGfw, '"protocol": "quic"') && str_contains($sbGfw, '20000:50000'), 'sing-box gfw 2026 rules + mport');
+
+$obfs = ConfigExporter::generateAwgObfuscation();
+assertTrue(((int)$obfs['awg_s1'] + 56) !== (int)$obfs['awg_s2'], 'awg obfs S1+56 != S2');
+assertTrue(count(array_unique([$obfs['awg_h1'], $obfs['awg_h2'], $obfs['awg_h3'], $obfs['awg_h4']])) === 4, 'awg obfs H1..H4 distinct');
+
+// 6. Test congested exit-node graceful spillover in PHP ExitNodeResolver
+$healthCongested = [
+    'en-us' => ['healthy' => true, 'congested' => true],
+    'en-uk' => ['healthy' => true, 'congested' => false],
+];
+$exitNodesCap = $exitNodes;
+$exitNodesCap['en-us']['overload_action'] = 'failover_next';
+$rSpill = ExitNodeResolver::resolveForClient($client, $exitNodesCap, $healthCongested, 'fallback_then_direct');
+assertTrue($rSpill['outbound_tag'] === 'exit-uk-res' && $rSpill['failed_over'] === true, 'php resolver spills over from congested primary');
+
 echo "ALL PHP UNIT TESTS PASSED\n";

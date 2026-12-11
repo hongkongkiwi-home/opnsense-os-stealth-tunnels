@@ -159,6 +159,10 @@ class ConfigExporter
             $params['obfs'] = 'salamander';
             $params['obfs-password'] = $obfs;
         }
+        $mport = trim((string)($general['hysteria_port_hopping'] ?? ''));
+        if ($mport !== '') {
+            $params['mport'] = $mport;
+        }
 
         $name = trim((string)($client['name'] ?? 'hysteria2')) . '-Hysteria2' . $labelSuffix;
         return sprintf(
@@ -200,6 +204,16 @@ class ConfigExporter
         ];
 
         $dns = trim((string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8'));
+        // Exit-node AWG DNS fix: when peer routes through an Exit Node with the UDP leak guard active,
+        // point DNS to the OPNsense AWG gateway IP so local DNS queries are not dropped by the UDP leak guard.
+        $hasExitNode = trim((string)($client['exit_node'] ?? '')) !== '';
+        $exitBridge = ((string)($general['awg_exit_bridge_enabled'] ?? '1')) === '1';
+        if ($hasExitNode && $exitBridge) {
+            $gwIp = explode('/', trim((string)($general['awg_subnet'] ?? '10.66.66.1/24')))[0];
+            if ($gwIp !== '') {
+                $dns = $gwIp;
+            }
+        }
         if ($dns !== '') {
             $lines[] = 'DNS = ' . $dns;
         }
@@ -418,6 +432,11 @@ class ConfigExporter
 
         $proxies = [];
         $names = [];
+        $xrayPort = (int)($general['xray_port'] ?? 443);
+        $xrayFallbackPort = (int)($general['xray_fallback_port'] ?? 0);
+        $mport = trim((string)($general['hysteria_port_hopping'] ?? ''));
+        $routingProfile = trim((string)($general['sub_routing_profile'] ?? 'cn_whitelist'));
+        $blockQuic = ((string)($general['sub_block_quic'] ?? '1')) === '1';
 
         foreach ($items as $item) {
             $c = $item['client'];
@@ -431,7 +450,7 @@ class ConfigExporter
                     '  - name: ' . json_encode($pName),
                     '    type: vless',
                     '    server: ' . $host,
-                    '    port: ' . (int)($general['xray_port'] ?? 443),
+                    '    port: ' . $xrayPort,
                     '    uuid: ' . $c['vless_uuid'],
                     '    network: tcp',
                     '    tls: true',
@@ -443,6 +462,27 @@ class ConfigExporter
                     '      public-key: ' . (string)($general['xray_reality_public_key'] ?? ''),
                     '      short-id: ' . json_encode($sid),
                 ];
+
+                if ($xrayFallbackPort > 0 && $xrayFallbackPort !== $xrayPort) {
+                    $fbName = $c['name'] . '-VLESS-' . $xrayFallbackPort . $suffix;
+                    $names[] = $fbName;
+                    $proxies[] = [
+                        '  - name: ' . json_encode($fbName),
+                        '    type: vless',
+                        '    server: ' . $host,
+                        '    port: ' . $xrayFallbackPort,
+                        '    uuid: ' . $c['vless_uuid'],
+                        '    network: tcp',
+                        '    tls: true',
+                        '    udp: true',
+                        '    flow: xtls-rprx-vision',
+                        '    servername: ' . (string)($general['xray_reality_sni'] ?? 'www.cloudflare.com'),
+                        '    client-fingerprint: ' . (string)($general['xray_fingerprint'] ?? 'chrome'),
+                        '    reality-opts:',
+                        '      public-key: ' . (string)($general['xray_reality_public_key'] ?? ''),
+                        '      short-id: ' . json_encode($sid),
+                    ];
+                }
             }
 
             if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
@@ -459,6 +499,9 @@ class ConfigExporter
                     '    password: ' . json_encode($auth),
                     '    sni: ' . $host,
                 ];
+                if ($mport !== '') {
+                    $block[] = '    ports: ' . json_encode($mport);
+                }
                 if (!empty($general['hysteria_obfs_password'])) {
                     $block[] = '    obfs: salamander';
                     $block[] = '    obfs-password: ' . json_encode((string)$general['hysteria_obfs_password']);
@@ -467,7 +510,25 @@ class ConfigExporter
             }
         }
 
-        $yaml = ["proxies:"];
+        $yaml = [];
+        if ($routingProfile === 'cn_whitelist') {
+            $yaml[] = 'dns:';
+            $yaml[] = '  enable: true';
+            $yaml[] = '  enhanced-mode: fake-ip';
+            $yaml[] = '  fake-ip-range: 198.18.0.1/16';
+            $yaml[] = '  default-nameserver:';
+            $yaml[] = '    - 223.5.5.5';
+            $yaml[] = '    - 119.29.29.29';
+            $yaml[] = '  nameserver:';
+            $yaml[] = '    - https://cloudflare-dns.com/dns-query';
+            $yaml[] = '    - https://dns.google/dns-query';
+            $yaml[] = '  nameserver-policy:';
+            $yaml[] = '    "geosite:cn,private":';
+            $yaml[] = '      - https://dns.alidns.com/dns-query';
+            $yaml[] = '      - 223.5.5.5';
+            $yaml[] = '';
+        }
+        $yaml[] = 'proxies:';
         foreach ($proxies as $block) {
             foreach ($block as $line) {
                 $yaml[] = $line;
@@ -478,12 +539,43 @@ class ConfigExporter
         $yaml[] = '  - name: "SelfService-VPN"';
         $yaml[] = '    type: select';
         $yaml[] = '    proxies:';
+        if (!empty($names)) {
+            $yaml[] = '      - "Auto-Failover"';
+            $yaml[] = '      - "Auto-Fastest"';
+        }
         foreach ($names as $n) {
             $yaml[] = '      - ' . json_encode($n);
         }
         $yaml[] = '      - DIRECT';
+        if (!empty($names)) {
+            $yaml[] = '  - name: "Auto-Failover"';
+            $yaml[] = '    type: fallback';
+            $yaml[] = '    url: "https://www.gstatic.com/generate_204"';
+            $yaml[] = '    interval: 120';
+            $yaml[] = '    proxies:';
+            foreach ($names as $n) {
+                $yaml[] = '      - ' . json_encode($n);
+            }
+            $yaml[] = '  - name: "Auto-Fastest"';
+            $yaml[] = '    type: url-test';
+            $yaml[] = '    url: "https://www.gstatic.com/generate_204"';
+            $yaml[] = '    interval: 180';
+            $yaml[] = '    tolerance: 50';
+            $yaml[] = '    proxies:';
+            foreach ($names as $n) {
+                $yaml[] = '      - ' . json_encode($n);
+            }
+        }
         $yaml[] = '';
         $yaml[] = 'rules:';
+        if ($blockQuic) {
+            $yaml[] = '  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT';
+        }
+        if ($routingProfile === 'cn_whitelist') {
+            $yaml[] = '  - GEOIP,PRIVATE,DIRECT,no-resolve';
+            $yaml[] = '  - GEOSITE,CN,DIRECT';
+            $yaml[] = '  - GEOIP,CN,DIRECT,no-resolve';
+        }
         $yaml[] = '  - MATCH,SelfService-VPN';
 
         return implode("\n", $yaml) . "\n";
@@ -501,6 +593,11 @@ class ConfigExporter
         $host = trim((string)($general['public_host'] ?? ''));
         $shortIds = array_values(array_filter(array_map('trim', explode(',', (string)($general['xray_reality_short_ids'] ?? '')))));
         $sid = $shortIds[0] ?? '';
+        $xrayPort = (int)($general['xray_port'] ?? 443);
+        $xrayFallbackPort = (int)($general['xray_fallback_port'] ?? 0);
+        $mport = trim((string)($general['hysteria_port_hopping'] ?? ''));
+        $routingProfile = trim((string)($general['sub_routing_profile'] ?? 'cn_whitelist'));
+        $blockQuic = ((string)($general['sub_block_quic'] ?? '1')) === '1';
 
         $outbounds = [];
         $tags = [];
@@ -513,11 +610,11 @@ class ConfigExporter
             if ((string)($c['enable_vless'] ?? '0') === '1' && !empty($c['vless_uuid'])) {
                 $tag = $c['name'] . '-VLESS' . $suffix;
                 $tags[] = $tag;
-                $outbounds[] = [
+                $vlessBase = [
                     'type' => 'vless',
                     'tag' => $tag,
                     'server' => $host,
-                    'server_port' => (int)($general['xray_port'] ?? 443),
+                    'server_port' => $xrayPort,
                     'uuid' => (string)$c['vless_uuid'],
                     'flow' => 'xtls-rprx-vision',
                     'tls' => [
@@ -534,6 +631,16 @@ class ConfigExporter
                         ],
                     ],
                 ];
+                $outbounds[] = $vlessBase;
+
+                if ($xrayFallbackPort > 0 && $xrayFallbackPort !== $xrayPort) {
+                    $fbTag = $c['name'] . '-VLESS-' . $xrayFallbackPort . $suffix;
+                    $tags[] = $fbTag;
+                    $fb = $vlessBase;
+                    $fb['tag'] = $fbTag;
+                    $fb['server_port'] = $xrayFallbackPort;
+                    $outbounds[] = $fb;
+                }
             }
 
             if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
@@ -553,6 +660,10 @@ class ConfigExporter
                         'server_name' => $host,
                     ],
                 ];
+                if ($mport !== '') {
+                    $ob['server_ports'] = [str_replace('-', ':', $mport)];
+                    $ob['hop_interval'] = '30s';
+                }
                 if (!empty($general['hysteria_obfs_password'])) {
                     $ob['obfs'] = [
                         'type' => 'salamander',
@@ -563,9 +674,22 @@ class ConfigExporter
             }
         }
 
-        $selectorOutbounds = array_merge($tags, ['direct']);
+        $selectorOutbounds = !empty($tags) ? array_merge(['Auto-Failover'], $tags, ['direct']) : ['direct'];
+        $groupOutbounds = [
+            ['type' => 'selector', 'tag' => 'SelfService-VPN', 'outbounds' => $selectorOutbounds],
+        ];
+        if (!empty($tags)) {
+            $groupOutbounds[] = [
+                'type' => 'urltest',
+                'tag' => 'Auto-Failover',
+                'outbounds' => $tags,
+                'url' => 'https://www.gstatic.com/generate_204',
+                'interval' => '2m',
+                'tolerance' => 50,
+            ];
+        }
         $allOutbounds = array_merge(
-            [['type' => 'selector', 'tag' => 'SelfService-VPN', 'outbounds' => $selectorOutbounds]],
+            $groupOutbounds,
             $outbounds,
             [
                 ['type' => 'direct', 'tag' => 'direct'],
@@ -573,10 +697,89 @@ class ConfigExporter
             ]
         );
 
-        return (string)json_encode([
+        $rules = [];
+        if ($blockQuic) {
+            $rules[] = ['protocol' => 'quic', 'outbound' => 'block'];
+        }
+        if ($routingProfile === 'cn_whitelist') {
+            $rules[] = ['ip_is_private' => true, 'outbound' => 'direct'];
+            $rules[] = ['rule_set' => ['geosite-cn', 'geoip-cn'], 'outbound' => 'direct'];
+        }
+
+        $doc = [
             'outbounds' => $allOutbounds,
-            'route' => ['final' => 'SelfService-VPN'],
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+            'route' => [
+                'rules' => $rules,
+                'final' => 'SelfService-VPN',
+            ],
+        ];
+        if ($routingProfile === 'cn_whitelist') {
+            $doc['dns'] = [
+                'servers' => [
+                    ['tag' => 'dns-remote', 'address' => 'https://cloudflare-dns.com/dns-query', 'detour' => 'SelfService-VPN'],
+                    ['tag' => 'dns-cn', 'address' => 'https://223.5.5.5/dns-query', 'detour' => 'direct'],
+                ],
+                'rules' => [
+                    ['rule_set' => 'geosite-cn', 'server' => 'dns-cn'],
+                ],
+                'final' => 'dns-remote',
+            ];
+            $doc['route']['rule_set'] = [
+                [
+                    'tag' => 'geosite-cn',
+                    'type' => 'remote',
+                    'format' => 'binary',
+                    'url' => 'https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs',
+                    'download_detour' => 'SelfService-VPN',
+                ],
+                [
+                    'tag' => 'geoip-cn',
+                    'type' => 'remote',
+                    'format' => 'binary',
+                    'url' => 'https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs',
+                    'download_detour' => 'SelfService-VPN',
+                ],
+            ];
+        }
+
+        return (string)json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * Generate randomized anti-DPI AmneziaWG obfuscation parameters (non-textbook S1/S2 & 32-bit H1-H4).
+     * Guarantees S1 + 56 != S2 and distinct H1..H4 values per AmneziaWG spec.
+     *
+     * @return array<string, int>
+     */
+    public static function generateAwgObfuscation(): array
+    {
+        $jc = random_int(4, 8);
+        $jmin = random_int(40, 80);
+        $jmax = random_int(max($jmin + 40, 120), 260);
+        $s1 = random_int(15, 150);
+        do {
+            $s2 = random_int(15, 150);
+        } while ($s1 + 56 === $s2);
+
+        $headers = [];
+        while (count($headers) < 4) {
+            $h = random_int(100000000, 2147483000);
+            if (!in_array($h, $headers, true)) {
+                $headers[] = $h;
+            }
+        }
+
+        return [
+            'awg_jc' => $jc,
+            'awg_jmin' => $jmin,
+            'awg_jmax' => $jmax,
+            'awg_s1' => $s1,
+            'awg_s2' => $s2,
+            'awg_h1' => $headers[0],
+            'awg_h2' => $headers[1],
+            'awg_h3' => $headers[2],
+            'awg_h4' => $headers[3],
+        ];
     }
 
     /**

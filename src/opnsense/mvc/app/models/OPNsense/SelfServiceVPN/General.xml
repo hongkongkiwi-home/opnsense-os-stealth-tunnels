@@ -29,6 +29,10 @@
             <Default>443</Default>
             <Required>Y</Required>
         </xray_port>
+        <xray_fallback_port type="TextField">
+            <Default>2053</Default>
+            <Required>N</Required>
+        </xray_fallback_port>
         <xray_api_port type="PortField">
             <Default>10085</Default>
             <Required>Y</Required>
@@ -83,6 +87,10 @@
             <Default>8443</Default>
             <Required>Y</Required>
         </hysteria_port>
+        <hysteria_port_hopping type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </hysteria_port_hopping>
         <hysteria_cert_path type="TextField">
             <Default>/var/db/hysteria-acme/fullchain.pem</Default>
             <Required>N</Required>
@@ -148,6 +156,19 @@
                 <auto>System Default (Auto / AsIs)</auto>
             </OptionValues>
         </ipv6_egress_mode>
+        <!-- GFW Anti-Censorship & Client Subscription Routing -->
+        <sub_routing_profile type="OptionField">
+            <Default>cn_whitelist</Default>
+            <Required>Y</Required>
+            <OptionValues>
+                <cn_whitelist>CN Whitelist + Split-Horizon Encrypted DNS (Recommended)</cn_whitelist>
+                <global>Global Proxy (Route All Non-LAN Traffic via VPN)</global>
+            </OptionValues>
+        </sub_routing_profile>
+        <sub_block_quic type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </sub_block_quic>
         <awg_dns type="TextField">
             <Default>1.1.1.1, 8.8.8.8</Default>
             <Required>N</Required>

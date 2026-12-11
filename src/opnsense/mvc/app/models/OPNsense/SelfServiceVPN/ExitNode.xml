@@ -67,6 +67,36 @@
                     <Default>1</Default>
                     <Required>Y</Required>
                 </udp_enabled>
+                <ip_family type="OptionField">
+                    <Default>ipv4_only</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <ipv4_only>IPv4 Only</ipv4_only>
+                        <ipv6_only>IPv6 Only</ipv6_only>
+                        <dual_stack>Dual-Stack (IPv4 + IPv6)</dual_stack>
+                    </OptionValues>
+                </ip_family>
+                <max_bandwidth_mbps type="IntegerField">
+                    <Default>0</Default>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>100000</MaximumValue>
+                    <Required>Y</Required>
+                </max_bandwidth_mbps>
+                <max_connections type="IntegerField">
+                    <Default>0</Default>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>1000000</MaximumValue>
+                    <Required>Y</Required>
+                </max_connections>
+                <overload_action type="OptionField">
+                    <Default>failover_next</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <failover_next>Graceful Spillover to Fallback Node (Recommended)</failover_next>
+                        <throttle_only>Throttle / Cap Only (Keep Primary Node)</throttle_only>
+                        <block_new>Hard Cap (Reject Excess Connections)</block_new>
+                    </OptionValues>
+                </overload_action>
                 <fallback_exit_node type="ModelRelationField">
                     <Model>
                         <exitnodes>

@@ -78,6 +78,10 @@ pub fn build_hysteria2_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) ->
             pct_encode(&g.hysteria_obfs_password)
         ));
     }
+    let mport = g.hysteria_port_hopping.trim();
+    if !mport.is_empty() {
+        query.push_str(&format!("&mport={}", pct_encode(mport)));
+    }
     let label = format!("{}-Hysteria2{}", c.name, suffix);
     Some(format!(
         "hysteria2://{}@{}?{}#{}",
@@ -104,11 +108,16 @@ pub fn build_awg_conf(g: &GeneralConfig, c: &ClientConfig) -> Option<String> {
     } else {
         c.awg_address.clone()
     };
+    let dns_val = if g.awg_exit_bridge_enabled && !c.exit_node.is_empty() {
+        g.awg_subnet.split('/').next().unwrap_or("10.66.66.1")
+    } else {
+        g.awg_dns.as_str()
+    };
     let mut lines = vec![
         "[Interface]".to_string(),
         format!("PrivateKey = {}", c.awg_private_key),
         format!("Address = {}", full_addr),
-        format!("DNS = {}", g.awg_dns),
+        format!("DNS = {}", dns_val),
         format!("MTU = {}", g.awg_mtu),
         format!("Jc = {}", g.awg_jc),
         format!("Jmin = {}", g.awg_jmin),
@@ -258,6 +267,7 @@ pub fn build_clash_yaml(
         .find(|s| !s.is_empty())
         .unwrap_or("");
 
+    let mport = g.hysteria_port_hopping.trim();
     let mut proxies = Vec::new();
     let mut names = Vec::new();
 
@@ -282,6 +292,21 @@ pub fn build_clash_yaml(
                 g.xray_reality_public_key,
                 serde_json::to_string(sid).unwrap()
             ));
+            if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+                let fb_name = format!("{}-VLESS-{}{}", c.name, g.xray_fallback_port, suffix);
+                names.push(fb_name.clone());
+                proxies.push(format!(
+                    "  - name: {}\n    type: vless\n    server: {}\n    port: {}\n    uuid: {}\n    network: tcp\n    tls: true\n    udp: true\n    flow: xtls-rprx-vision\n    servername: {}\n    client-fingerprint: {}\n    reality-opts:\n      public-key: {}\n      short-id: {}",
+                    serde_json::to_string(&fb_name).unwrap(),
+                    g.public_host,
+                    g.xray_fallback_port,
+                    c.vless_uuid,
+                    g.xray_reality_sni,
+                    g.xray_fingerprint,
+                    g.xray_reality_public_key,
+                    serde_json::to_string(sid).unwrap()
+                ));
+            }
         }
         if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
             let pname = format!("{}-Hysteria2{}", c.name, suffix);
@@ -299,6 +324,9 @@ pub fn build_clash_yaml(
                 serde_json::to_string(&auth).unwrap(),
                 g.public_host
             );
+            if !mport.is_empty() {
+                block.push_str(&format!("\n    ports: {}", serde_json::to_string(mport).unwrap()));
+            }
             if !g.hysteria_obfs_password.is_empty() {
                 block.push_str(&format!(
                     "\n    obfs: salamander\n    obfs-password: {}",
@@ -309,16 +337,43 @@ pub fn build_clash_yaml(
         }
     }
 
-    let mut out = String::from("proxies:\n");
+    let mut out = String::new();
+    if g.sub_routing_profile == "cn_whitelist" {
+        out.push_str(
+            "dns:\n  enable: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  default-nameserver:\n    - 223.5.5.5\n    - 119.29.29.29\n  nameserver:\n    - https://cloudflare-dns.com/dns-query\n    - https://dns.google/dns-query\n  nameserver-policy:\n    'geosite:cn,private':\n      - https://dns.alidns.com/dns-query\n      - 223.5.5.5\n\n",
+        );
+    }
+    out.push_str("proxies:\n");
     for p in proxies {
         out.push_str(&p);
         out.push('\n');
     }
     out.push_str("\nproxy-groups:\n  - name: \"SelfService-VPN\"\n    type: select\n    proxies:\n");
-    for n in names {
-        out.push_str(&format!("      - {}\n", serde_json::to_string(&n).unwrap()));
+    if !names.is_empty() {
+        out.push_str("      - \"Auto-Failover\"\n      - \"Auto-Fastest\"\n");
     }
-    out.push_str("      - DIRECT\n\nrules:\n  - MATCH,SelfService-VPN\n");
+    for n in &names {
+        out.push_str(&format!("      - {}\n", serde_json::to_string(n).unwrap()));
+    }
+    out.push_str("      - DIRECT\n");
+    if !names.is_empty() {
+        out.push_str("  - name: \"Auto-Failover\"\n    type: fallback\n    url: 'https://www.gstatic.com/generate_204'\n    interval: 120\n    proxies:\n");
+        for n in &names {
+            out.push_str(&format!("      - {}\n", serde_json::to_string(n).unwrap()));
+        }
+        out.push_str("  - name: \"Auto-Fastest\"\n    type: url-test\n    url: 'https://www.gstatic.com/generate_204'\n    interval: 180\n    tolerance: 50\n    proxies:\n");
+        for n in &names {
+            out.push_str(&format!("      - {}\n", serde_json::to_string(n).unwrap()));
+        }
+    }
+    out.push_str("\nrules:\n");
+    if g.sub_block_quic {
+        out.push_str("  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT\n");
+    }
+    if g.sub_routing_profile == "cn_whitelist" {
+        out.push_str("  - GEOIP,PRIVATE,DIRECT,no-resolve\n  - GEOSITE,CN,DIRECT\n  - GEOIP,CN,DIRECT,no-resolve\n");
+    }
+    out.push_str("  - MATCH,SelfService-VPN\n");
     out
 }
 
@@ -333,6 +388,7 @@ pub fn build_singbox_subscription(
         .map(|s| s.trim())
         .find(|s| !s.is_empty())
         .unwrap_or("");
+    let mport = g.hysteria_port_hopping.trim();
 
     let mut outbounds: Vec<Value> = Vec::new();
     let mut tags: Vec<String> = Vec::new();
@@ -368,6 +424,31 @@ pub fn build_singbox_subscription(
                     }
                 }
             }));
+            if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+                let fb_tag = format!("{}-VLESS-{}{}", c.name, g.xray_fallback_port, suffix);
+                tags.push(fb_tag.clone());
+                outbounds.push(json!({
+                    "type": "vless",
+                    "tag": fb_tag,
+                    "server": g.public_host,
+                    "server_port": g.xray_fallback_port,
+                    "uuid": c.vless_uuid,
+                    "flow": "xtls-rprx-vision",
+                    "tls": {
+                        "enabled": true,
+                        "server_name": g.xray_reality_sni,
+                        "utls": {
+                            "enabled": true,
+                            "fingerprint": g.xray_fingerprint
+                        },
+                        "reality": {
+                            "enabled": true,
+                            "public_key": g.xray_reality_public_key,
+                            "short_id": sid
+                        }
+                    }
+                }));
+            }
         }
         if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
             let tag = format!("{}-Hysteria2{}", c.name, suffix);
@@ -388,6 +469,10 @@ pub fn build_singbox_subscription(
                     "server_name": g.public_host
                 }
             });
+            if !mport.is_empty() {
+                ob["server_ports"] = json!([mport.replace('-', ":")]);
+                ob["hop_interval"] = json!("30s");
+            }
             if !g.hysteria_obfs_password.is_empty() {
                 ob["obfs"] = json!({
                     "type": "salamander",
@@ -398,7 +483,11 @@ pub fn build_singbox_subscription(
         }
     }
 
-    let mut selector_outbounds = tags;
+    let mut selector_outbounds: Vec<String> = Vec::new();
+    if !tags.is_empty() {
+        selector_outbounds.push("Auto-Failover".into());
+    }
+    selector_outbounds.extend(tags.clone());
     selector_outbounds.push("direct".into());
 
     let mut all_outbounds = vec![json!({
@@ -406,14 +495,64 @@ pub fn build_singbox_subscription(
         "tag": "SelfService-VPN",
         "outbounds": selector_outbounds
     })];
+    if !tags.is_empty() {
+        all_outbounds.push(json!({
+            "type": "urltest",
+            "tag": "Auto-Failover",
+            "outbounds": tags,
+            "url": "https://www.gstatic.com/generate_204",
+            "interval": "2m",
+            "tolerance": 50
+        }));
+    }
     all_outbounds.extend(outbounds);
     all_outbounds.push(json!({ "type": "direct", "tag": "direct" }));
     all_outbounds.push(json!({ "type": "block", "tag": "block" }));
 
-    json!({
+    let mut rules: Vec<Value> = Vec::new();
+    if g.sub_block_quic {
+        rules.push(json!({ "protocol": "quic", "outbound": "block" }));
+    }
+    rules.push(json!({ "ip_is_private": true, "outbound": "direct" }));
+    if g.sub_routing_profile == "cn_whitelist" {
+        rules.push(json!({ "rule_set": ["geosite-cn", "geoip-cn"], "outbound": "direct" }));
+    }
+
+    let mut doc = json!({
         "outbounds": all_outbounds,
         "route": {
+            "rules": rules,
             "final": "SelfService-VPN"
         }
-    })
+    });
+
+    if g.sub_routing_profile == "cn_whitelist" {
+        doc["dns"] = json!({
+            "servers": [
+                { "tag": "dns-remote", "address": "https://cloudflare-dns.com/dns-query", "detour": "SelfService-VPN" },
+                { "tag": "dns-cn", "address": "https://223.5.5.5/dns-query", "detour": "direct" }
+            ],
+            "rules": [
+                { "rule_set": "geosite-cn", "server": "dns-cn" }
+            ],
+            "final": "dns-remote"
+        });
+        doc["route"]["rule_set"] = json!([
+            {
+                "tag": "geosite-cn",
+                "type": "remote",
+                "format": "binary",
+                "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs",
+                "download_detour": "SelfService-VPN"
+            },
+            {
+                "tag": "geoip-cn",
+                "type": "remote",
+                "format": "binary",
+                "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
+                "download_detour": "SelfService-VPN"
+            }
+        ]);
+    }
+    doc
 }

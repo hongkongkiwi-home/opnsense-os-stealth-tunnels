@@ -34,4 +34,14 @@ class GeneralController extends ApiMutableModelControllerBase
             return ['status' => 'error', 'message' => $e->getMessage()];
         }
     }
+
+    public function randomizeAwgObfsAction()
+    {
+        return array_merge(['status' => 'ok'], ConfigExporter::generateAwgObfuscation());
+    }
+
+    public function generateSalamanderAction()
+    {
+        return ['status' => 'ok', 'password' => ConfigExporter::generatePassword(32)];
+    }
 }

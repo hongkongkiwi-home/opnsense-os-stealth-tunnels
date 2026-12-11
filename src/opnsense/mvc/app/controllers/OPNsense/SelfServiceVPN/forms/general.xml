@@ -27,6 +27,12 @@
         <type>text</type>
     </field>
     <field>
+        <id>general.xray_fallback_port</id>
+        <label>VLESS Non-443 Fallback Port (TCP)</label>
+        <type>text</type>
+        <help>Optional secondary TCP port (e.g. 2053 or 8443) to survive GFW TCP/443 disruption windows. Leave blank or 0 to disable.</help>
+    </field>
+    <field>
         <id>general.xray_api_port</id>
         <label>Xray Stats API Port (127.0.0.1)</label>
         <type>text</type>
@@ -91,6 +97,12 @@
         <id>general.hysteria_port</id>
         <label>Hysteria2 Listen Port (UDP)</label>
         <type>text</type>
+    </field>
+    <field>
+        <id>general.hysteria_port_hopping</id>
+        <label>Hysteria2 UDP Port Hopping Range</label>
+        <type>text</type>
+        <help>Optional UDP port range (e.g. 20000-50000) redirected via PF to Hysteria2 port and exported as mport to defeat UDP throttling.</help>
     </field>
     <field>
         <id>general.hysteria_cert_path</id>
@@ -183,6 +195,22 @@
         <label>Outbound IPv4/IPv6 Egress Mode</label>
         <type>dropdown</type>
         <help>Controls Xray freedom domainStrategy and Hysteria2 direct mode. IPv4 Only prevents timeouts when WAN IPv6 is broken or unconfigured.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>GFW Anti-Censorship &amp; Subscription Routing</label>
+    </field>
+    <field>
+        <id>general.sub_routing_profile</id>
+        <label>Subscription Routing Profile</label>
+        <type>dropdown</type>
+        <help>CN Whitelist emits GEOIP/GEOSITE CN direct rules + split-horizon encrypted DoH/Fake-IP DNS in Clash &amp; Sing-Box profiles.</help>
+    </field>
+    <field>
+        <id>general.sub_block_quic</id>
+        <label>Block Direct QUIC (UDP/443) in Subscriptions</label>
+        <type>checkbox</type>
+        <help>Rejects unproxied UDP/443 QUIC in Clash/Sing-Box subscriptions to prevent QUIC SNI leaks and force reliable TLS/TCP fallback.</help>
     </field>
     <field>
         <id>general.awg_dns</id>

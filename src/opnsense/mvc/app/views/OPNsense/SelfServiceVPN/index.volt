@@ -149,13 +149,29 @@ $(document).ready(function () {
                 country: function (column, row) {
                     const flag = row.flag || '';
                     const label = [row.country_code, row.city].filter(Boolean).join(' / ');
-                    return $('<div>').text(flag + ' ' + label).html();
+                    const fam = row.ip_family === 'ipv6_only' ? '<span class="ssvpn-badge ssvpn-badge-info">IPv6</span>'
+                              : (row.ip_family === 'dual_stack' ? '<span class="ssvpn-badge ssvpn-badge-ok">Dual</span>'
+                              : '<span class="ssvpn-badge ssvpn-badge-info">IPv4</span>');
+                    return $('<div>').text(flag + ' ' + label + ' ').html() + fam;
+                },
+                capacity: function (column, row) {
+                    const maxC = Number(row.max_connections || 0);
+                    const curC = Number(row.active_connections || 0);
+                    const maxB = Number(row.max_bandwidth_mbps || 0);
+                    const parts = [];
+                    if (maxC > 0) { parts.push(curC + '/' + maxC + ' conn'); }
+                    if (maxB > 0) { parts.push(maxB + ' Mbps'); }
+                    if (!parts.length) { return '<span class="text-muted">Unlimited</span>'; }
+                    const badge = row.congested === '1' ? ' <span class="ssvpn-badge ssvpn-badge-warn">Congested</span>' : '';
+                    return $('<div>').text(parts.join(' · ')).html() + badge;
                 },
                 health: function (column, row) {
                     if (row.healthy === '1') {
                         const ms = row.latency_ms ? ' (' + row.latency_ms + 'ms)' : '';
-                        const ip = row.exit_ip ? ' ' + row.exit_ip : '';
-                        return '<span class="ssvpn-badge ssvpn-badge-ok" title="' + $('<div>').text(ip).html() + '">Healthy' + ms + '</span>';
+                        const ips = [row.exit_ip_v4, row.exit_ip_v6].filter(Boolean).join(' / ') || (row.exit_ip || '');
+                        const cls = row.congested === '1' ? 'ssvpn-badge-warn' : 'ssvpn-badge-ok';
+                        const txt = row.congested === '1' ? 'Congested' : 'Healthy';
+                        return '<span class="ssvpn-badge ' + cls + '" title="' + $('<div>').text(ips).html() + '">' + txt + ms + '</span>';
                     }
                     if (row.healthy === '0') {
                         return '<span class="ssvpn-badge ssvpn-badge-err" title="' + $('<div>').text(row.last_error || '').html() + '">Down</span>';
@@ -296,6 +312,60 @@ $(document).ready(function () {
             }
         });
     });
+
+    $('#btn-rand-awg').on('click', function () {
+        ajaxGet('/api/selfservicevpn/general/randomizeAwgObfs', {}, function (res) {
+            if (res && res.status === 'ok') {
+                ['awg_jc', 'awg_jmin', 'awg_jmax', 'awg_s1', 'awg_s2', 'awg_h1', 'awg_h2', 'awg_h3', 'awg_h4'].forEach(function (k) {
+                    if (typeof res[k] !== 'undefined') { $('#general\\.' + k).val(res[k]); }
+                });
+            }
+        });
+    });
+
+    $('#btn-gen-salamander').on('click', function () {
+        ajaxGet('/api/selfservicevpn/general/generateSalamander', {}, function (res) {
+            if (res && res.status === 'ok' && res.password) {
+                $('#general\\.hysteria_obfs_password').val(res.password);
+            }
+        });
+    });
+
+    $('#btn-bootstrap-cores').on('click', function () {
+        if (!confirm('Install or update Xray-core, Hysteria2, and AmneziaWG binaries on this OPNsense router? Existing configs will NOT be overwritten.')) {
+            return;
+        }
+        const btn = $(this).prop('disabled', true);
+        ajaxCall('/api/selfservicevpn/service/bootstrapCores', {}, function (res) {
+            btn.prop('disabled', false);
+            loadDashboardStats();
+            alert('Core Bootstrap result: ' + JSON.stringify(res));
+        });
+    });
+
+    $('#btn-run-audit').on('click', function () {
+        const btn = $(this).prop('disabled', true);
+        ajaxGet('/api/selfservicevpn/service/audit', {}, function (res) {
+            btn.prop('disabled', false);
+            const box = $('#audit-results-box').empty().show();
+            if (!res || !res.checks) {
+                box.html('<div class="alert alert-warning">Audit unavailable (ensure selfservicevpn-daemon is installed).</div>');
+                return;
+            }
+            const s = res.summary || {};
+            let html = '<div class="panel panel-default"><div class="panel-heading"><strong>GFW 2026 Anti-Censorship &amp; Core Audit</strong> — ' +
+                '<span class="ssvpn-badge ssvpn-badge-ok">' + (s.pass || 0) + ' Pass</span> ' +
+                '<span class="ssvpn-badge ssvpn-badge-warn">' + (s.warn || 0) + ' Warn</span> ' +
+                '<span class="ssvpn-badge ssvpn-badge-err">' + (s.fail || 0) + ' Fail</span></div><div class="panel-body"><ul style="margin-bottom:0;">';
+            res.checks.forEach(function (c) {
+                const cls = c.status === 'pass' ? 'ssvpn-badge-ok' : (c.status === 'warn' ? 'ssvpn-badge-warn' : 'ssvpn-badge-err');
+                html += '<li style="margin-bottom:4px;"><span class="ssvpn-badge ' + cls + '">' + c.status.toUpperCase() + '</span> <strong>' +
+                    $('<div>').text(c.title).html() + '</strong> — ' + $('<div>').text(c.detail).html() + '</li>';
+            });
+            html += '</ul></div></div>';
+            box.html(html);
+        });
+    });
 });
 </script>
 
@@ -383,6 +453,7 @@ $(document).ready(function () {
                         <th data-column-id="protocol" data-type="string" data-width="7em">{{ lang._('Proto') }}</th>
                         <th data-column-id="host" data-type="string">{{ lang._('Proxy Host') }}</th>
                         <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
+                        <th data-column-id="max_connections" data-formatter="capacity" data-sortable="false">{{ lang._('Limits / Load') }}</th>
                         <th data-column-id="healthy" data-formatter="health" data-sortable="false">{{ lang._('Health') }}</th>
                         <th data-column-id="commands" data-width="9em" data-formatter="exitActions" data-sortable="false">{{ lang._('Actions') }}</th>
                     </tr>
@@ -435,16 +506,29 @@ $(document).ready(function () {
     <div id="tab-general" class="tab-pane fade">
         <div class="col-md-12" style="padding: 12px 15px;">
             <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+                <button id="btn-bootstrap-cores" type="button" class="btn btn-sm btn-success">
+                    <i class="fa fa-cube"></i> {{ lang._('Install / Update Core Binaries (Xray, Hysteria2, AWG)') }}
+                </button>
                 <button id="btn-import-live" type="button" class="btn btn-sm btn-warning">
                     <i class="fa fa-download"></i> {{ lang._('1-Click Import Live Router Config (/usr/local/etc)') }}
+                </button>
+                <button id="btn-run-audit" type="button" class="btn btn-sm btn-info">
+                    <i class="fa fa-shield"></i> {{ lang._('Run GFW 2026 Anti-DPI Audit') }}
                 </button>
                 <button id="btn-gen-reality" type="button" class="btn btn-sm btn-default">
                     <i class="fa fa-key"></i> {{ lang._('Generate Reality Keypair + ShortID') }}
                 </button>
+                <button id="btn-gen-salamander" type="button" class="btn btn-sm btn-default">
+                    <i class="fa fa-lock"></i> {{ lang._('Generate Salamander Password') }}
+                </button>
                 <button id="btn-gen-awg" type="button" class="btn btn-sm btn-default">
-                    <i class="fa fa-key"></i> {{ lang._('Generate AmneziaWG Server Keypair') }}
+                    <i class="fa fa-key"></i> {{ lang._('Generate AWG Server Keypair') }}
+                </button>
+                <button id="btn-rand-awg" type="button" class="btn btn-sm btn-default">
+                    <i class="fa fa-random"></i> {{ lang._('Randomize AWG Anti-DPI Obfuscation') }}
                 </button>
             </div>
+            <div id="audit-results-box" style="display:none; margin-bottom:12px;"></div>
             {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general_settings']) }}
             <div style="margin-top: 12px;">
                 <button id="btn-save-general" type="button" class="btn btn-primary">

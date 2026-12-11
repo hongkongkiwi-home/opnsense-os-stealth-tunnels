@@ -1,3 +1,4 @@
+mod audit;
 mod config;
 mod exitnode;
 mod exporter;
@@ -7,9 +8,11 @@ mod render;
 mod stats;
 mod usage;
 
+use crate::audit::run_audit;
 use crate::config::load_from_opnsense_xml;
 use crate::exitnode::{
-    apply_hysteresis, load_health_state, probe_exit_node, save_health_state, DEFAULT_HEALTH_FILE,
+    apply_congestion_check, apply_hysteresis, load_health_state, probe_exit_node,
+    save_health_state, DEFAULT_HEALTH_FILE,
 };
 use crate::import_live::scan_live_configs;
 use crate::portal::run_portal_server;
@@ -151,12 +154,13 @@ fn cmd_healthcheck(
 
     for (uuid, node) in &cfg.exit_nodes {
         let raw_probe = probe_exit_node(node, Duration::from_secs(6));
-        let h = if force_immediate {
+        let mut h = if force_immediate {
             raw_probe
         } else {
             apply_hysteresis(prev.get(uuid), raw_probe, FAIL_THRESHOLD, PASS_THRESHOLD)
         };
-        if prev.get(uuid).map(|p| p.healthy) != Some(h.healthy) {
+        apply_congestion_check(prev.get(uuid), &mut h, node);
+        if prev.get(uuid).map(|p| (p.healthy, p.congested)) != Some((h.healthy, h.congested)) {
             changed = true;
         }
         next.insert(uuid.clone(), h);
@@ -300,9 +304,14 @@ fn main() {
             println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
             Ok(())
         }
+        "audit" => {
+            let cfg = load_from_opnsense_xml(&config_xml).unwrap_or_default();
+            println!("{}", serde_json::to_string_pretty(&run_audit(&cfg)).unwrap_or_default());
+            Ok(())
+        }
         "serve" => cmd_serve(&config_xml, &health_file, &usage_file),
         _ => {
-            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--dry-run]");
+            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--dry-run]");
             exit(2);
         }
     };
@@ -403,6 +412,7 @@ mod tests {
                 error: "".into(),
                 consecutive_fails: 0,
                 consecutive_passes: 2,
+                ..Default::default()
             },
         );
         health.insert(
@@ -415,6 +425,7 @@ mod tests {
                 error: "".into(),
                 consecutive_fails: 0,
                 consecutive_passes: 2,
+                ..Default::default()
             },
         );
         let r1 = resolve_for_client(client, &cfg.exit_nodes, &health, "fallback_then_direct");
@@ -442,6 +453,7 @@ mod tests {
             error: "".into(),
             consecutive_fails: 0,
             consecutive_passes: 2,
+            ..Default::default()
         };
         let fail1 = ExitNodeHealth {
             healthy: false,
@@ -451,6 +463,7 @@ mod tests {
             error: "timeout".into(),
             consecutive_fails: 1,
             consecutive_passes: 0,
+            ..Default::default()
         };
         // First failure keeps node healthy (debounce)
         let after1 = apply_hysteresis(Some(&prev), fail1.clone(), 2, 2);
@@ -568,6 +581,7 @@ mod tests {
         cfg.general.ipv6_enabled = true;
         cfg.general.ipv6_egress_mode = "prefer_ipv4".into();
         cfg.general.awg_subnet_v6 = "fd66:66:66::1/64".into();
+        cfg.exit_nodes.get_mut("en-us").unwrap().ip_family = "dual_stack".into();
         cfg.clients.get_mut("c-alice").unwrap().awg_address_v6 = "fd66:66:66::2/128".into();
 
         let xray_ds = render_xray_config(&cfg, &health, &usage, now).to_string();
@@ -599,5 +613,114 @@ mod tests {
         assert!(awg_cli_ds.contains("Address = 10.66.66.2/32, fd66:66:66::2/128"));
         assert!(awg_cli_ds.contains("AllowedIPs = 0.0.0.0/0, ::/0"));
         assert!(awg_cli_ds.contains("Endpoint = [2001:db8::1]:443"));
+    }
+
+    #[test]
+    fn test_gfw_2026_and_exit_node_limits_and_ip_family() {
+        let mut cfg = parse_opnsense_xml(SAMPLE_XML).expect("parse xml");
+        cfg.general.xray_fallback_port = 2053;
+        cfg.general.hysteria_port_hopping = "20000-50000".into();
+        cfg.general.sub_routing_profile = "cn_whitelist".into();
+        cfg.general.sub_block_quic = true;
+        cfg.general.ipv6_enabled = true;
+        cfg.general.awg_subnet_v6 = "fd66:66:66::1/64".into();
+        cfg.exit_nodes.get_mut("en-us").unwrap().ip_family = "dual_stack".into();
+        cfg.clients.get_mut("c-alice").unwrap().awg_address_v6 = "fd66:66:66::2/128".into();
+
+        // Configure en-us as IPv4-only with 100-conn cap and failover_next
+        {
+            let us = cfg.exit_nodes.get_mut("en-us").unwrap();
+            us.ip_family = "ipv4_only".into();
+            us.max_connections = 100;
+            us.max_bandwidth_mbps = 100;
+            us.overload_action = "failover_next".into();
+        }
+        {
+            let uk = cfg.exit_nodes.get_mut("en-uk").unwrap();
+            uk.ip_family = "dual_stack".into();
+        }
+
+        let mut health = BTreeMap::new();
+        let mut us_h = ExitNodeHealth {
+            healthy: true,
+            latency_ms: Some(12),
+            exit_ip: "1.2.3.4".into(),
+            exit_ip_v4: "1.2.3.4".into(),
+            exit_ip_v6: String::new(),
+            checked_at: 1,
+            error: String::new(),
+            consecutive_fails: 0,
+            consecutive_passes: 2,
+            active_connections: 92, // 92% of 100 -> congested!
+            current_mbps: 10.0,
+            congested: false,
+        };
+        apply_congestion_check(None, &mut us_h, cfg.exit_nodes.get("en-us").unwrap());
+        assert!(us_h.congested, "92/100 connections must trigger congestion");
+        health.insert("en-us".into(), us_h);
+        health.insert(
+            "en-uk".into(),
+            ExitNodeHealth {
+                healthy: true,
+                latency_ms: Some(20),
+                exit_ip: "5.6.7.8".into(),
+                exit_ip_v4: "5.6.7.8".into(),
+                exit_ip_v6: "2001:db8::5".into(),
+                checked_at: 1,
+                error: String::new(),
+                consecutive_fails: 0,
+                consecutive_passes: 2,
+                active_connections: 10,
+                current_mbps: 5.0,
+                congested: false,
+            },
+        );
+
+        let client = cfg.clients.get("c-alice").unwrap();
+        // Graceful spillover: en-us is congested -> routes to en-uk!
+        let r_spill = resolve_for_client(client, &cfg.exit_nodes, &health, "fallback_then_direct");
+        assert_eq!(r_spill.outbound_tag, "exit-uk-res");
+        assert!(r_spill.failed_over);
+
+        // When en-us is NOT congested (active_connections=20), it stays on en-us and enforces IPv4-only routing + PF caps
+        health.get_mut("en-us").unwrap().congested = false;
+        let usage = BTreeMap::new();
+        let now = 1_700_000_000;
+        let xray = render_xray_config(&cfg, &health, &usage, now).to_string();
+        assert!(xray.contains("\"tag\":\"vless-reality-fb\""));
+        assert!(xray.contains("\"port\":2053"));
+        assert!(xray.contains("\"ip\":[\"::/0\"]"), "ipv4_only exit node must block IPv6 to prevent blackholing");
+
+        let hy = render_hysteria_yaml(&cfg, &health, &usage, now);
+        assert!(hy.contains("dst.ipv4"));
+        assert!(hy.contains("dst.ipv6"));
+
+        let pf = render_pf_anchor(&cfg, &health, &usage, now);
+        assert!(pf.contains("rdr pass inet proto udp from any to (self) port 20000:50000 -> 127.0.0.1 port 8443"));
+        assert!(pf.contains("keep state (max 100)"));
+        assert!(pf.contains("pass in quick on awg0 inet proto udp from 10.66.66.2/32 to 10.66.66.1 port 53"));
+
+        // Exported Clash, Sing-Box, Hysteria2 URI, and AWG client DNS
+        let en_us = cfg.exit_nodes.get("en-us");
+        let bundle = export_client_bundle(&cfg.general, client, en_us);
+        assert!(bundle.hysteria2_uri.unwrap().contains("mport=20000-50000"));
+        assert!(bundle.awg_conf.unwrap().contains("DNS = 10.66.66.1\n"));
+
+        let clash = crate::exporter::build_clash_yaml(&cfg.general, &[(client, en_us)]);
+        assert!(clash.contains("Auto-Failover"));
+        assert!(clash.contains("GEOSITE,CN,DIRECT"));
+        assert!(clash.contains("DST-PORT,443)),REJECT"));
+        assert!(clash.contains("ports: \"20000-50000\""));
+        assert!(clash.contains("port: 2053"));
+
+        let sb = build_singbox_subscription(&cfg.general, &[(client, en_us)]).to_string();
+        assert!(sb.contains("\"Auto-Failover\""));
+        assert!(sb.contains("\"geosite-cn\""));
+        assert!(sb.contains("\"protocol\":\"quic\""));
+        assert!(sb.contains("20000:50000"));
+
+        // Audit runs cleanly
+        let audit_res = run_audit(&cfg);
+        assert_eq!(audit_res["status"], "ok");
     }
 }

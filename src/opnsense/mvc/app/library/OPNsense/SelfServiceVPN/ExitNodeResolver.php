@@ -146,6 +146,7 @@ class ExitNodeResolver
             $chain = [$primary];
         }
 
+        $congestedFallback = null;
         foreach ($chain as $idx => $uuid) {
             $node = $exitNodes[$uuid];
             $enabled = (string)($node['enabled'] ?? '1') === '1';
@@ -154,18 +155,41 @@ class ExitNodeResolver
             }
             // If never probed yet, treat as healthy (optimistic until first failed probe)
             $isHealthy = !isset($healthState[$uuid]) || !empty($healthState[$uuid]['healthy']);
-            if ($isHealthy) {
-                return [
-                    'mode' => 'exit_node',
-                    'outbound_tag' => self::outboundTag((string)$node['tag']),
-                    'active_exit_uuid' => $uuid,
-                    'active_exit_node' => $node,
-                    'failed_over' => ($idx > 0),
-                    'primary_exit_uuid' => $primary,
-                    'chain' => $chain,
-                    'policy' => $policy,
-                ];
+            if (!$isHealthy) {
+                continue;
             }
+            $isCongested = !empty($healthState[$uuid]['congested']);
+            $overloadAction = trim((string)($node['overload_action'] ?? 'failover_next'));
+            if ($isCongested && $overloadAction === 'failover_next') {
+                if ($congestedFallback === null) {
+                    $congestedFallback = ['idx' => $idx, 'uuid' => $uuid, 'node' => $node];
+                }
+                continue;
+            }
+            return [
+                'mode' => 'exit_node',
+                'outbound_tag' => self::outboundTag((string)$node['tag']),
+                'active_exit_uuid' => $uuid,
+                'active_exit_node' => $node,
+                'failed_over' => ($idx > 0),
+                'primary_exit_uuid' => $primary,
+                'chain' => $chain,
+                'policy' => $policy,
+            ];
+        }
+
+        // If every non-congested candidate was down, use the first healthy congested node rather than dropping traffic
+        if ($congestedFallback !== null) {
+            return [
+                'mode' => 'exit_node',
+                'outbound_tag' => self::outboundTag((string)$congestedFallback['node']['tag']),
+                'active_exit_uuid' => $congestedFallback['uuid'],
+                'active_exit_node' => $congestedFallback['node'],
+                'failed_over' => ($congestedFallback['idx'] > 0),
+                'primary_exit_uuid' => $primary,
+                'chain' => $chain,
+                'policy' => $policy,
+            ];
         }
 
         // All candidates in chain are disabled or unhealthy

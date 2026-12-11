@@ -64,4 +64,29 @@ class ServiceController extends ApiMutableServiceControllerBase
         }
         return ['status' => 'ok', 'output' => $raw];
     }
+
+    public function auditAction()
+    {
+        $backend = new Backend();
+        $raw = trim((string)$backend->configdRun('selfservicevpn audit'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return ['status' => 'error', 'raw' => $raw];
+    }
+
+    public function bootstrapCoresAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'error', 'message' => 'POST required'];
+        }
+        $backend = new Backend();
+        $raw = trim((string)$backend->configdRun('selfservicevpn bootstrap'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return ['status' => 'ok', 'output' => $raw];
+    }
 }

@@ -65,15 +65,53 @@ pub fn render_xray_config(
             }));
             if route.outbound_tag != "direct" {
                 let mut vless_tags = vec!["vless-reality"];
+                if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+                    vless_tags.push("vless-reality-fb");
+                }
                 if g.ipv6_enabled {
                     vless_tags.push("vless-reality-v6");
+                    if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+                        vless_tags.push("vless-reality-fb-v6");
+                    }
                 }
-                routing_rules.push(json!({
-                    "type": "field",
-                    "inboundTag": vless_tags,
-                    "user": [email],
-                    "outboundTag": route.outbound_tag
-                }));
+                let active_family = route
+                    .active_exit_uuid
+                    .as_ref()
+                    .and_then(|u| cfg.exit_nodes.get(u))
+                    .map(|n| n.ip_family.as_str())
+                    .unwrap_or("dual_stack");
+                if route.outbound_tag != "block" && active_family == "ipv4_only" {
+                    routing_rules.push(json!({
+                        "type": "field",
+                        "inboundTag": vless_tags,
+                        "user": [email],
+                        "ip": ["0.0.0.0/0"],
+                        "outboundTag": route.outbound_tag
+                    }));
+                    // Reject IPv6 for IPv4-only exit nodes so clients immediately fall back to IPv4 via Happy Eyeballs
+                    routing_rules.push(json!({
+                        "type": "field",
+                        "inboundTag": vless_tags,
+                        "user": [email],
+                        "ip": ["::/0"],
+                        "outboundTag": "block"
+                    }));
+                } else if route.outbound_tag != "block" && active_family == "ipv6_only" {
+                    routing_rules.push(json!({
+                        "type": "field",
+                        "inboundTag": vless_tags,
+                        "user": [email],
+                        "ip": ["::/0"],
+                        "outboundTag": route.outbound_tag
+                    }));
+                } else {
+                    routing_rules.push(json!({
+                        "type": "field",
+                        "inboundTag": vless_tags,
+                        "user": [email],
+                        "outboundTag": route.outbound_tag
+                    }));
+                }
             }
         }
 
@@ -145,6 +183,24 @@ pub fn render_xray_config(
         }),
     ];
 
+    if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+        inbounds.push(json!({
+            "tag": "vless-reality-fb",
+            "listen": "0.0.0.0",
+            "port": g.xray_fallback_port,
+            "protocol": "vless",
+            "settings": {
+                "clients": vless_clients,
+                "decryption": "none"
+            },
+            "streamSettings": reality_stream,
+            "sniffing": {
+                "enabled": true,
+                "destOverride": ["http", "tls", "quic"]
+            }
+        }));
+    }
+
     if g.ipv6_enabled {
         inbounds.push(json!({
             "tag": "vless-reality-v6",
@@ -161,6 +217,23 @@ pub fn render_xray_config(
                 "destOverride": ["http", "tls", "quic"]
             }
         }));
+        if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+            inbounds.push(json!({
+                "tag": "vless-reality-fb-v6",
+                "listen": "::",
+                "port": g.xray_fallback_port,
+                "protocol": "vless",
+                "settings": {
+                    "clients": vless_clients,
+                    "decryption": "none"
+                },
+                "streamSettings": reality_stream,
+                "sniffing": {
+                    "enabled": true,
+                    "destOverride": ["http", "tls", "quic"]
+                }
+            }));
+        }
     }
 
     if g.awg_exit_bridge_enabled {
@@ -239,6 +312,9 @@ pub fn render_xray_config(
         "policy": {
             "levels": {
                 "0": {
+                    "connIdle": 120,
+                    "uplinkOnly": 2,
+                    "downlinkOnly": 5,
                     "statsUserUplink": true,
                     "statsUserDownlink": true
                 }
@@ -362,10 +438,32 @@ pub fn render_hysteria_yaml(
             ));
         } else if route.outbound_tag != "direct" {
             let safe_user = client.hysteria_username.replace('\'', "");
-            acl_rules.push((
-                route.outbound_tag,
-                format!("auth.id == '{}'", safe_user),
-            ));
+            let active_family = route
+                .active_exit_uuid
+                .as_ref()
+                .and_then(|u| cfg.exit_nodes.get(u))
+                .map(|n| n.ip_family.as_str())
+                .unwrap_or("dual_stack");
+            if active_family == "ipv4_only" {
+                acl_rules.push((
+                    route.outbound_tag,
+                    format!("auth.id == '{}' && dst.ipv4 != ''", safe_user),
+                ));
+                acl_rules.push((
+                    "reject".to_string(),
+                    format!("auth.id == '{}' && dst.ipv6 != ''", safe_user),
+                ));
+            } else if active_family == "ipv6_only" {
+                acl_rules.push((
+                    route.outbound_tag,
+                    format!("auth.id == '{}' && dst.ipv6 != ''", safe_user),
+                ));
+            } else {
+                acl_rules.push((
+                    route.outbound_tag,
+                    format!("auth.id == '{}'", safe_user),
+                ));
+            }
         }
     }
     if !has_users {
@@ -471,8 +569,10 @@ pub fn render_awg_conf(
     out
 }
 
-/// Render PF anchor rules for AmneziaWG peers assigned to upstream Exit Nodes (or kill-switched).
-/// Includes strict UDP leak protection so QUIC/WebRTC/DNS cannot bypass the residential proxy over WAN.
+/// Render PF anchor rules for:
+/// 1) Hysteria2 UDP port hopping (`hysteria_port_hopping`, e.g. `20000-50000` -> `hysteria_port`)
+/// 2) Per-Exit-Node PF connection state caps (`max_connections` to protect against Proxy-Cheap 429s)
+/// 3) AmneziaWG peers assigned to upstream Exit Nodes (TCP tproxy + local DNS allow + strict UDP leak guard)
 pub fn render_pf_anchor(
     cfg: &PluginConfig,
     health: &BTreeMap<String, ExitNodeHealth>,
@@ -480,10 +580,51 @@ pub fn render_pf_anchor(
     now_secs: u64,
 ) -> String {
     let g = &cfg.general;
-    let mut out = String::from("# Managed by OPNsense Self-Service VPN — AWG Exit Node Bridge\n");
+    let mut out = String::from("# Managed by OPNsense Self-Service VPN — PF Anchor\n");
+
+    // 1. Hysteria2 UDP port hopping redirect (e.g. "20000-50000" -> 20000:50000)
+    let mport = g.hysteria_port_hopping.trim();
+    if g.hysteria_enabled && !mport.is_empty() {
+        let pf_range = mport.replace('-', ":");
+        if pf_range.contains(':') {
+            out.push_str(&format!(
+                "# Hysteria2 UDP Port Hopping ({} -> {})\n",
+                mport, g.hysteria_port
+            ));
+            out.push_str(&format!(
+                "rdr pass inet proto udp from any to (self) port {} -> 127.0.0.1 port {}\n",
+                pf_range, g.hysteria_port
+            ));
+            if g.ipv6_enabled {
+                out.push_str(&format!(
+                    "rdr pass inet6 proto udp from any to (self) port {} -> ::1 port {}\n",
+                    pf_range, g.hysteria_port
+                ));
+            }
+        }
+    }
+
+    // 2. Per-Exit-Node hard PF connection state cap (prevents provider 429 / suspension)
+    for node in cfg.exit_nodes.values() {
+        if !node.enabled || node.host.is_empty() || node.max_connections == 0 {
+            continue;
+        }
+        let fam = if node.host.contains(':') { "inet6" } else { "inet" };
+        out.push_str(&format!(
+            "# Exit Node '{}' connection cap ({} max states)\n",
+            node.tag, node.max_connections
+        ));
+        out.push_str(&format!(
+            "pass out quick {} proto tcp from any to {} port {} keep state (max {})\n",
+            fam, node.host, node.port, node.max_connections
+        ));
+    }
+
     if !g.awg_exit_bridge_enabled {
         return out;
     }
+
+    let awg_gw_v4 = g.awg_subnet.split('/').next().unwrap_or("10.66.66.1");
     for client in cfg.clients.values() {
         if client_block_reason(client, usage, now_secs).is_some()
             || !client.enable_awg
@@ -500,6 +641,13 @@ pub fn render_pf_anchor(
         );
         let has_v6 = g.ipv6_enabled && !client.awg_address_v6.is_empty();
         let ip6 = client.awg_address_v6.split('/').next().unwrap_or(&client.awg_address_v6);
+        let active_family = route
+            .active_exit_uuid
+            .as_ref()
+            .and_then(|u| cfg.exit_nodes.get(u))
+            .map(|n| n.ip_family.as_str())
+            .unwrap_or("dual_stack");
+
         if route.mode == "block" {
             out.push_str(&format!(
                 "block drop in quick on {} inet from {}/32 to any\n",
@@ -512,24 +660,38 @@ pub fn render_pf_anchor(
                 ));
             }
         } else if route.mode == "exit_node" {
+            // Allow local DNS to OPNsense Unbound on the AWG gateway before dropping direct UDP
             out.push_str(&format!(
-                "rdr pass on {} inet proto tcp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }} -> 127.0.0.1 port {}\n",
-                g.awg_interface, ip, g.awg_exit_tproxy_port
+                "pass in quick on {} inet proto udp from {}/32 to {} port 53 keep state\n",
+                g.awg_interface, ip, awg_gw_v4
             ));
-            // Strict UDP leak guard: prevent QUIC/WebRTC/DNS from bypassing the TCP exit-node proxy over direct WAN
-            out.push_str(&format!(
-                "block drop in quick on {} inet proto udp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }}\n",
-                g.awg_interface, ip
-            ));
+            if active_family != "ipv6_only" {
+                out.push_str(&format!(
+                    "rdr pass on {} inet proto tcp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }} -> 127.0.0.1 port {}\n",
+                    g.awg_interface, ip, g.awg_exit_tproxy_port
+                ));
+                out.push_str(&format!(
+                    "block drop in quick on {} inet proto udp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }}\n",
+                    g.awg_interface, ip
+                ));
+            }
             if has_v6 {
-                out.push_str(&format!(
-                    "rdr pass on {} inet6 proto tcp from {}/128 to !{{ fc00::/7, fe80::/10 }} -> ::1 port {}\n",
-                    g.awg_interface, ip6, g.awg_exit_tproxy_port
-                ));
-                out.push_str(&format!(
-                    "block drop in quick on {} inet6 proto udp from {}/128 to !{{ fc00::/7, fe80::/10 }}\n",
-                    g.awg_interface, ip6
-                ));
+                if active_family == "ipv4_only" {
+                    // Reject IPv6 for IPv4-only exit nodes so clients fall back cleanly to IPv4
+                    out.push_str(&format!(
+                        "block drop in quick on {} inet6 from {}/128 to !{{ fc00::/7, fe80::/10 }}\n",
+                        g.awg_interface, ip6
+                    ));
+                } else {
+                    out.push_str(&format!(
+                        "rdr pass on {} inet6 proto tcp from {}/128 to !{{ fc00::/7, fe80::/10 }} -> ::1 port {}\n",
+                        g.awg_interface, ip6, g.awg_exit_tproxy_port
+                    ));
+                    out.push_str(&format!(
+                        "block drop in quick on {} inet6 proto udp from {}/128 to !{{ fc00::/7, fe80::/10 }}\n",
+                        g.awg_interface, ip6
+                    ));
+                }
             }
         }
     }

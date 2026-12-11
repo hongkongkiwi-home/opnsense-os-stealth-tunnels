@@ -15,7 +15,9 @@ class ExitNodeController extends ApiMutableModelControllerBase
     {
         $result = $this->searchBase('exitnodes.exitnode', [
             'enabled', 'name', 'tag', 'country_code', 'country_name', 'city',
-            'provider_type', 'protocol', 'host', 'port', 'priority', 'allow_self_service'
+            'provider_type', 'protocol', 'host', 'port', 'ip_family',
+            'max_bandwidth_mbps', 'max_connections', 'overload_action',
+            'priority', 'allow_self_service'
         ], 'priority');
 
         $health = ExitNodeResolver::loadHealthState();
@@ -25,8 +27,13 @@ class ExitNodeController extends ApiMutableModelControllerBase
                 $h = $health[$uuid] ?? null;
                 $row['flag'] = ExitNodeResolver::countryFlag((string)($row['country_code'] ?? ''));
                 $row['healthy'] = $h === null ? 'unknown' : (!empty($h['healthy']) ? '1' : '0');
+                $row['congested'] = !empty($h['congested']) ? '1' : '0';
                 $row['latency_ms'] = $h['latency_ms'] ?? null;
                 $row['exit_ip'] = $h['exit_ip'] ?? '';
+                $row['exit_ip_v4'] = $h['exit_ip_v4'] ?? '';
+                $row['exit_ip_v6'] = $h['exit_ip_v6'] ?? '';
+                $row['active_connections'] = (int)($h['active_connections'] ?? 0);
+                $row['current_mbps'] = (float)($h['current_mbps'] ?? 0);
                 $row['last_checked'] = $h['checked_at'] ?? '';
                 $row['last_error'] = $h['error'] ?? '';
             }

@@ -11,17 +11,70 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const DEFAULT_HEALTH_FILE: &str = "/var/db/selfservicevpn_exit_health.json";
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ExitNodeHealth {
     pub healthy: bool,
     pub latency_ms: Option<u64>,
     pub exit_ip: String,
+    #[serde(default)]
+    pub exit_ip_v4: String,
+    #[serde(default)]
+    pub exit_ip_v6: String,
     pub checked_at: u64,
     pub error: String,
     #[serde(default)]
     pub consecutive_fails: u32,
     #[serde(default)]
     pub consecutive_passes: u32,
+    #[serde(default)]
+    pub active_connections: u32,
+    #[serde(default)]
+    pub current_mbps: f64,
+    #[serde(default)]
+    pub congested: bool,
+}
+
+/// Evaluate connection & bandwidth utilization against optional per-node caps with hysteresis:
+/// marks `congested = true` at >= 90% of `max_connections` or `max_bandwidth_mbps`, and
+/// clears `congested = false` only once load drops below 75%.
+pub fn apply_congestion_check(
+    prev: Option<&ExitNodeHealth>,
+    health: &mut ExitNodeHealth,
+    node: &ExitNodeConfig,
+) {
+    let was_congested = prev.map(|p| p.congested).unwrap_or(false);
+    let conn_pct = if node.max_connections > 0 {
+        (health.active_connections as f64) / (node.max_connections as f64)
+    } else {
+        0.0
+    };
+    let bw_pct = if node.max_bandwidth_mbps > 0 {
+        health.current_mbps / (node.max_bandwidth_mbps as f64)
+    } else {
+        0.0
+    };
+    let peak = conn_pct.max(bw_pct);
+    health.congested = if was_congested {
+        peak >= 0.75
+    } else {
+        peak >= 0.90
+    };
+}
+
+/// Count active PF states targeting `node.host:node.port` on OPNsense/FreeBSD.
+pub fn count_active_connections(node: &ExitNodeConfig) -> u32 {
+    if node.host.is_empty() || node.port == 0 {
+        return 0;
+    }
+    let out = match std::process::Command::new("pfctl").arg("-ss").output() {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+        _ => return 0,
+    };
+    let needle = format!("{}:{}", node.host, node.port);
+    let needle_v6 = format!("[{}]:{}", node.host, node.port);
+    out.lines()
+        .filter(|line| line.contains(&needle) || line.contains(&needle_v6))
+        .count() as u32
 }
 
 /// Apply hysteresis so a single transient timeout doesn't flap failovers.
@@ -175,22 +228,42 @@ pub fn resolve_for_client(
         chain.truncate(1);
     }
 
+    let mut congested_fallback: Option<(usize, String, String)> = None;
     for (idx, uuid) in chain.iter().enumerate() {
         if let Some(node) = exit_nodes.get(uuid) {
             if !node.enabled {
                 continue;
             }
-            let healthy = health.get(uuid).map(|h| h.healthy).unwrap_or(true);
-            if healthy {
-                return ResolvedRoute {
-                    mode: "exit_node".into(),
-                    outbound_tag: outbound_tag(&node.tag),
-                    active_exit_uuid: Some(uuid.clone()),
-                    failed_over: idx > 0,
-                    policy,
-                };
+            let h = health.get(uuid);
+            let healthy = h.map(|x| x.healthy).unwrap_or(true);
+            if !healthy {
+                continue;
             }
+            let congested = h.map(|x| x.congested).unwrap_or(false);
+            if congested && node.overload_action == "failover_next" {
+                if congested_fallback.is_none() {
+                    congested_fallback = Some((idx, uuid.clone(), outbound_tag(&node.tag)));
+                }
+                continue;
+            }
+            return ResolvedRoute {
+                mode: "exit_node".into(),
+                outbound_tag: outbound_tag(&node.tag),
+                active_exit_uuid: Some(uuid.clone()),
+                failed_over: idx > 0,
+                policy,
+            };
         }
+    }
+
+    if let Some((idx, uuid, tag)) = congested_fallback {
+        return ResolvedRoute {
+            mode: "exit_node".into(),
+            outbound_tag: tag,
+            active_exit_uuid: Some(uuid),
+            failed_over: idx > 0,
+            policy,
+        };
     }
 
     if policy == "fallback_then_block" {
@@ -220,43 +293,96 @@ fn now_epoch() -> u64 {
 }
 
 /// Probe an upstream SOCKS5 or HTTP proxy via pure std::net (zero external HTTP crate bloat).
+/// Respects `node.ip_family` (`ipv4_only`, `ipv6_only`, `dual_stack`) so IPv4-only proxies are never
+/// falsely marked down on IPv6 and dual-stack proxies report both `exit_ip_v4` and `exit_ip_v6`.
 pub fn probe_exit_node(node: &ExitNodeConfig, timeout: Duration) -> ExitNodeHealth {
     let checked_at = now_epoch();
     if !node.enabled {
         return ExitNodeHealth {
             healthy: false,
-            latency_ms: None,
-            exit_ip: String::new(),
             checked_at,
             error: "disabled".into(),
             consecutive_fails: 1,
-            consecutive_passes: 0,
+            ..Default::default()
         };
     }
     let start = Instant::now();
-    let res = match node.protocol.as_str() {
-        "http" => probe_http_proxy(node, timeout),
-        _ => probe_socks5_proxy(node, timeout),
+    let family = if node.ip_family.is_empty() {
+        "ipv4_only"
+    } else {
+        node.ip_family.as_str()
     };
-    match res {
-        Ok(ip) => ExitNodeHealth {
+
+    let probe_target = |target_host: &str, is_v6: bool| -> Result<String, String> {
+        match node.protocol.as_str() {
+            "http" => probe_http_proxy_target(node, target_host, timeout),
+            _ => probe_socks5_proxy_target(node, target_host, is_v6, timeout),
+        }
+    };
+
+    let mut ip_v4 = String::new();
+    let mut ip_v6 = String::new();
+    let mut last_err = String::new();
+
+    if family == "ipv4_only" || family == "dual_stack" {
+        match probe_target("1.1.1.1", false) {
+            Ok(ip) => ip_v4 = ip,
+            Err(e) => last_err = e,
+        }
+    }
+    if family == "ipv6_only" || family == "dual_stack" {
+        match probe_target("2606:4700:4700::1111", true) {
+            Ok(ip) => ip_v6 = ip,
+            Err(e) => {
+                if last_err.is_empty() {
+                    last_err = e;
+                }
+            }
+        }
+    }
+
+    let ok = match family {
+        "ipv6_only" => !ip_v6.is_empty(),
+        "dual_stack" => !ip_v4.is_empty() || !ip_v6.is_empty(),
+        _ => !ip_v4.is_empty(),
+    };
+    let primary_ip = if !ip_v4.is_empty() {
+        ip_v4.clone()
+    } else {
+        ip_v6.clone()
+    };
+    let active_connections = count_active_connections(node);
+
+    if ok {
+        ExitNodeHealth {
             healthy: true,
             latency_ms: Some(start.elapsed().as_millis() as u64),
-            exit_ip: ip,
+            exit_ip: primary_ip,
+            exit_ip_v4: ip_v4,
+            exit_ip_v6: ip_v6,
             checked_at,
             error: String::new(),
             consecutive_fails: 0,
             consecutive_passes: 1,
-        },
-        Err(err) => ExitNodeHealth {
+            active_connections,
+            current_mbps: 0.0,
+            congested: false,
+        }
+    } else {
+        ExitNodeHealth {
             healthy: false,
             latency_ms: None,
             exit_ip: String::new(),
+            exit_ip_v4: String::new(),
+            exit_ip_v6: String::new(),
             checked_at,
-            error: err,
+            error: last_err,
             consecutive_fails: 1,
             consecutive_passes: 0,
-        },
+            active_connections,
+            current_mbps: 0.0,
+            congested: false,
+        }
     }
 }
 
@@ -287,7 +413,12 @@ fn connect_with_timeout(host: &str, port: u16, timeout: Duration) -> Result<TcpS
     Err(last_err)
 }
 
-fn probe_socks5_proxy(node: &ExitNodeConfig, timeout: Duration) -> Result<String, String> {
+fn probe_socks5_proxy_target(
+    node: &ExitNodeConfig,
+    target_host: &str,
+    is_v6: bool,
+    timeout: Duration,
+) -> Result<String, String> {
     let mut s = connect_with_timeout(&node.host, node.port, timeout)?;
     let use_auth = !node.username.is_empty();
     if use_auth {
@@ -322,9 +453,26 @@ fn probe_socks5_proxy(node: &ExitNodeConfig, timeout: Duration) -> Result<String
         return Err(format!("SOCKS5 method rejected: {}", resp[1]));
     }
 
-    // CONNECT 1.1.1.1:80
-    s.write_all(&[0x05, 0x01, 0x00, 0x01, 1, 1, 1, 1, 0x00, 0x50])
-        .map_err(|e| e.to_string())?;
+    // CONNECT target:80 (IPv4 ATYP=0x01 or IPv6 ATYP=0x04)
+    if is_v6 {
+        let ip6: std::net::Ipv6Addr = target_host
+            .parse()
+            .map_err(|e| format!("invalid IPv6 probe target: {}", e))?;
+        let mut req = Vec::with_capacity(22);
+        req.extend_from_slice(&[0x05, 0x01, 0x00, 0x04]);
+        req.extend_from_slice(&ip6.octets());
+        req.extend_from_slice(&[0x00, 0x50]);
+        s.write_all(&req).map_err(|e| e.to_string())?;
+    } else {
+        let ip4: std::net::Ipv4Addr = target_host
+            .parse()
+            .map_err(|e| format!("invalid IPv4 probe target: {}", e))?;
+        let mut req = Vec::with_capacity(10);
+        req.extend_from_slice(&[0x05, 0x01, 0x00, 0x01]);
+        req.extend_from_slice(&ip4.octets());
+        req.extend_from_slice(&[0x00, 0x50]);
+        s.write_all(&req).map_err(|e| e.to_string())?;
+    }
     let mut head = [0u8; 4];
     s.read_exact(&mut head).map_err(|e| format!("SOCKS5 connect read: {}", e))?;
     if head[1] != 0x00 {
@@ -348,12 +496,24 @@ fn probe_socks5_proxy(node: &ExitNodeConfig, timeout: Duration) -> Result<String
         _ => return Err("unknown SOCKS5 ATYP".into()),
     }
 
-    fetch_trace_ip(&mut s)
+    fetch_trace_ip(&mut s, target_host)
 }
 
-fn probe_http_proxy(node: &ExitNodeConfig, timeout: Duration) -> Result<String, String> {
+fn probe_http_proxy_target(
+    node: &ExitNodeConfig,
+    target_host: &str,
+    timeout: Duration,
+) -> Result<String, String> {
     let mut s = connect_with_timeout(&node.host, node.port, timeout)?;
-    let mut req = String::from("GET http://1.1.1.1/cdn-cgi/trace HTTP/1.1\r\nHost: 1.1.1.1\r\nConnection: close\r\n");
+    let host_hdr = if target_host.contains(':') {
+        format!("[{}]", target_host)
+    } else {
+        target_host.to_string()
+    };
+    let mut req = format!(
+        "GET http://{}/cdn-cgi/trace HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
+        host_hdr, host_hdr
+    );
     if !node.username.is_empty() {
         let cred = B64.encode(format!("{}:{}", node.username, node.password));
         req.push_str(&format!("Proxy-Authorization: Basic {}\r\n", cred));
@@ -363,9 +523,17 @@ fn probe_http_proxy(node: &ExitNodeConfig, timeout: Duration) -> Result<String, 
     read_trace_response(&mut s)
 }
 
-fn fetch_trace_ip(s: &mut TcpStream) -> Result<String, String> {
-    let req = b"GET /cdn-cgi/trace HTTP/1.1\r\nHost: 1.1.1.1\r\nConnection: close\r\n\r\n";
-    s.write_all(req).map_err(|e| e.to_string())?;
+fn fetch_trace_ip(s: &mut TcpStream, target_host: &str) -> Result<String, String> {
+    let host_hdr = if target_host.contains(':') {
+        format!("[{}]", target_host)
+    } else {
+        target_host.to_string()
+    };
+    let req = format!(
+        "GET /cdn-cgi/trace HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        host_hdr
+    );
+    s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
     read_trace_response(s)
 }
 
