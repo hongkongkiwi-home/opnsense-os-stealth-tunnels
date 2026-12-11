@@ -1,0 +1,99 @@
+#!/usr/local/bin/php
+<?php
+/**
+ * Create a VPN client on behalf of an authenticated portal user, enforcing max_clients and allowed_exit_nodes.
+ * Usage: php portal_client_create.php "<username>" "<client_name>" "<exit_node_uuid>"
+ */
+require_once 'config.inc';
+
+use OPNsense\Core\Backend;
+use OPNsense\Core\Config;
+use OPNsense\SelfServiceVPN\Client;
+use OPNsense\SelfServiceVPN\ConfigExporter;
+use OPNsense\SelfServiceVPN\ExitNode;
+use OPNsense\SelfServiceVPN\ExitNodeResolver;
+use OPNsense\SelfServiceVPN\General;
+use OPNsense\SelfServiceVPN\User;
+
+$username = trim((string)($argv[1] ?? ''));
+$clientName = trim((string)($argv[2] ?? ''));
+$exitNodeUuid = trim((string)($argv[3] ?? ''));
+
+if ($username === '' || $clientName === '' || !preg_match('/^[a-zA-Z0-9._-]{1,64}$/', $clientName)) {
+    echo json_encode(['status' => 'error', 'message' => 'Invalid client name']);
+    exit(0);
+}
+
+$general = new General();
+if ((string)$general->portal_allow_client_create !== '1') {
+    echo json_encode(['status' => 'error', 'message' => 'Self-service client creation is disabled']);
+    exit(0);
+}
+
+$userModel = new User();
+$userEntry = $userModel->getUserByUsername($username);
+$userUuid = $userEntry['uuid'] ?? '';
+$maxClients = (int)($general->portal_default_max_clients ?: 5);
+if ($userEntry !== null) {
+    $maxClients = (int)((string)$userEntry['node']->max_clients ?: $maxClients);
+    $exitModel = new ExitNode();
+    $exitMap = [];
+    foreach ($exitModel->exitnodes->exitnode->iterateItems() as $eUuid => $en) {
+        $exitMap[$eUuid] = $en->getNodes();
+    }
+    if (!ExitNodeResolver::userCanUseExitNode($userEntry['node']->getNodes(), $exitNodeUuid, $exitMap)) {
+        echo json_encode(['status' => 'error', 'message' => 'Selected exit node is not permitted for your account']);
+        exit(0);
+    }
+}
+
+$clientModel = new Client();
+$ownedCount = 0;
+foreach ($clientModel->clients->client->iterateItems() as $c) {
+    if ($userUuid !== '' && (string)$c->owner_user === $userUuid) {
+        $ownedCount++;
+    }
+}
+if ($ownedCount >= $maxClients) {
+    echo json_encode(['status' => 'error', 'message' => "Client limit reached ({$maxClients})"]);
+    exit(0);
+}
+
+$node = $clientModel->clients->client->Add();
+$node->enabled = '1';
+$node->name = $clientName;
+if ($userUuid !== '') {
+    $node->owner_user = $userUuid;
+}
+$node->enable_vless = '1';
+$node->enable_hysteria = '1';
+$node->enable_awg = '1';
+$node->vless_uuid = ConfigExporter::generateUuidV4();
+$node->hysteria_username = strtolower(preg_replace('/[^a-zA-Z0-9_-]/', '', $clientName)) . '-' . substr(ConfigExporter::generateToken(4), 0, 6);
+$node->hysteria_password = ConfigExporter::generatePassword(24);
+$node->subscription_token = ConfigExporter::generateToken(24);
+if ($exitNodeUuid !== '' && (string)$general->portal_allow_exit_node_pick === '1') {
+    $node->exit_node = $exitNodeUuid;
+}
+try {
+    $kp = ConfigExporter::generateWireGuardKeypair();
+    $node->awg_private_key = $kp['private_key'];
+    $node->awg_public_key = $kp['public_key'];
+} catch (\Throwable $e) {
+}
+$nextIp = $clientModel->allocateNextAwgAddress((string)$general->awg_subnet ?: '10.66.66.1/24');
+if ($nextIp !== null) {
+    $node->awg_address = $nextIp;
+}
+
+$valMsgs = $clientModel->performValidation();
+if (count($valMsgs) > 0) {
+    echo json_encode(['status' => 'error', 'message' => 'Validation failed']);
+    exit(0);
+}
+
+$clientModel->serializeToConfig();
+Config::getInstance()->save();
+(new Backend())->configdRun('selfservicevpn reconfigure');
+
+echo json_encode(['status' => 'ok', 'uuid' => $node->getAttributes()['uuid'] ?? '']);

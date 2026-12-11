@@ -1,0 +1,318 @@
+<form>
+    <field>
+        <id>general.enabled</id>
+        <label>Enable Plugin</label>
+        <type>checkbox</type>
+        <help>Enable Self-Service VPN configuration management.</help>
+    </field>
+    <field>
+        <id>general.public_host</id>
+        <label>Public Hostname / Domain</label>
+        <type>text</type>
+        <help>Public FQDN or IP used in exported VLESS, Hysteria2, and AmneziaWG client configs (e.g. home.starship.nexus).</help>
+    </field>
+
+    <field>
+        <type>header</type>
+        <label>VLESS + Reality (Xray)</label>
+    </field>
+    <field>
+        <id>general.xray_enabled</id>
+        <label>Enable VLESS + Reality</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>general.xray_port</id>
+        <label>VLESS Listen Port (TCP)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.xray_api_port</id>
+        <label>Xray Stats API Port (127.0.0.1)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.xray_reality_dest</id>
+        <label>Reality Destination</label>
+        <type>text</type>
+        <help>Target server for Reality camouflage (e.g. www.cloudflare.com:443).</help>
+    </field>
+    <field>
+        <id>general.xray_reality_sni</id>
+        <label>Reality SNI</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.xray_reality_private_key</id>
+        <label>Reality Private Key</label>
+        <type>text</type>
+        <help>X25519 private key from xray x25519.</help>
+    </field>
+    <field>
+        <id>general.xray_reality_public_key</id>
+        <label>Reality Public Key</label>
+        <type>text</type>
+        <help>X25519 public key shared with clients.</help>
+    </field>
+    <field>
+        <id>general.xray_reality_short_ids</id>
+        <label>Reality Short IDs</label>
+        <type>text</type>
+        <help>Comma-separated hex short IDs (e.g. a1b2c3d4).</help>
+    </field>
+    <field>
+        <id>general.xray_fingerprint</id>
+        <label>uTLS Fingerprint</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <id>general.xray_config_path</id>
+        <label>Xray Config Path</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.xray_binary</id>
+        <label>Xray Binary</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+
+    <field>
+        <type>header</type>
+        <label>Hysteria2</label>
+    </field>
+    <field>
+        <id>general.hysteria_enabled</id>
+        <label>Enable Hysteria2</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>general.hysteria_port</id>
+        <label>Hysteria2 Listen Port (UDP)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.hysteria_cert_path</id>
+        <label>TLS Certificate Path</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.hysteria_key_path</id>
+        <label>TLS Private Key Path</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.hysteria_obfs_password</id>
+        <label>Salamander Obfs Password</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.hysteria_masquerade_url</id>
+        <label>Masquerade Proxy URL</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.hysteria_stats_listen</id>
+        <label>TrafficStats Listen</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.hysteria_stats_secret</id>
+        <label>TrafficStats Secret</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.hysteria_config_path</id>
+        <label>Hysteria2 Config Path</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.hysteria_binary</id>
+        <label>Hysteria2 Binary</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+
+    <field>
+        <type>header</type>
+        <label>AmneziaWG</label>
+    </field>
+    <field>
+        <id>general.awg_enabled</id>
+        <label>Enable AmneziaWG</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>general.awg_interface</id>
+        <label>Interface Name</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_port</id>
+        <label>Listen Port (UDP)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_subnet</id>
+        <label>Server Tunnel Address/CIDR</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_dns</id>
+        <label>Client DNS Servers</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_mtu</id>
+        <label>Client MTU</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_private_key</id>
+        <label>Server Private Key</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_public_key</id>
+        <label>Server Public Key</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_jc</id>
+        <label>Jc (Junk Packet Count)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_jmin</id>
+        <label>Jmin (Min Junk Size)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_jmax</id>
+        <label>Jmax (Max Junk Size)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_s1</id>
+        <label>S1 (Init Padding)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_s2</id>
+        <label>S2 (Response Padding)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_h1</id>
+        <label>H1 (Init Header)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_h2</id>
+        <label>H2 (Response Header)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_h3</id>
+        <label>H3 (Cookie Header)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_h4</id>
+        <label>H4 (Transport Header)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_config_path</id>
+        <label>AmneziaWG Config Path</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+
+    <field>
+        <type>header</type>
+        <label>Upstream Exit Nodes &amp; Failover</label>
+    </field>
+    <field>
+        <id>general.exit_healthcheck_enabled</id>
+        <label>Enable Exit Node Health Checks</label>
+        <type>checkbox</type>
+        <help>Periodically probe upstream residential proxies and automatically fail over unhealthy exit nodes.</help>
+    </field>
+    <field>
+        <id>general.exit_healthcheck_interval</id>
+        <label>Health Check Interval (sec)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.exit_failover_policy</id>
+        <label>Default Failover Policy</label>
+        <type>dropdown</type>
+        <help>Behavior when a client's primary exit node fails health checks.</help>
+    </field>
+    <field>
+        <id>general.awg_exit_bridge_enabled</id>
+        <label>Enable AmneziaWG Exit-Node Bridge</label>
+        <type>checkbox</type>
+        <help>Route AmneziaWG peers assigned to an Exit Node through Xray's local dokodemo-door transparent proxy via PF rdr anchor.</help>
+    </field>
+    <field>
+        <id>general.awg_exit_tproxy_port</id>
+        <label>AmneziaWG Transparent Proxy Port</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+
+    <field>
+        <type>header</type>
+        <label>Self-Service User Portal (Toggleable)</label>
+    </field>
+    <field>
+        <id>general.portal_enabled</id>
+        <label>Enable Public Self-Service Portal</label>
+        <type>checkbox</type>
+        <help>When disabled, zero public HTTP endpoint is started and everything is managed solely through OPNsense Admin GUI. When enabled, end-users can sign in (OPNsense Local/TOTP), choose allowed country exit nodes, and mint/download their own configs.</help>
+    </field>
+    <field>
+        <id>general.portal_listen_host</id>
+        <label>Portal Listen Host</label>
+        <type>text</type>
+        <help>Bind address (e.g. 127.0.0.1 behind reverse proxy, or 0.0.0.0 for direct).</help>
+    </field>
+    <field>
+        <id>general.portal_listen_port</id>
+        <label>Portal Listen Port</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.portal_public_url</id>
+        <label>Portal Public Base URL</label>
+        <type>text</type>
+        <help>Optional external URL for subscription links (e.g. https://vpn.starship.nexus).</help>
+    </field>
+    <field>
+        <id>general.portal_auth_server</id>
+        <label>OPNsense Auth Server</label>
+        <type>text</type>
+        <help>OPNsense Authentication server name (e.g. "Local Database" or your Local + TOTP server name).</help>
+    </field>
+    <field>
+        <id>general.portal_allow_client_create</id>
+        <label>Allow Users to Create Clients</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>general.portal_allow_exit_node_pick</id>
+        <label>Allow Users to Select Exit Nodes</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>general.portal_default_max_clients</id>
+        <label>Default Max Clients per User</label>
+        <type>text</type>
+    </field>
+</form>

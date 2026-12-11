@@ -1,0 +1,5 @@
+<menu>
+    <Services>
+        <SelfServiceVPN VisibleName="Self-Service VPN" cssClass="fa fa-shield fa-fw" url="/ui/selfservicevpn/index"/>
+    </Services>
+</menu>

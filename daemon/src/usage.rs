@@ -1,0 +1,370 @@
+use crate::config::{ClientConfig, PluginConfig};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub const DEFAULT_USAGE_FILE: &str = "/var/db/selfservicevpn_usage.json";
+pub const BYTES_PER_GB: u64 = 1_073_741_824;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ClientUsage {
+    pub tx_bytes: u64,
+    pub rx_bytes: u64,
+    /// Last observed raw protocol counters so daemon restarts don't double-count.
+    #[serde(default)]
+    pub last_xray_tx: u64,
+    #[serde(default)]
+    pub last_xray_rx: u64,
+    #[serde(default)]
+    pub last_hy2_tx: u64,
+    #[serde(default)]
+    pub last_hy2_rx: u64,
+    #[serde(default)]
+    pub last_awg_tx: u64,
+    #[serde(default)]
+    pub last_awg_rx: u64,
+    #[serde(default)]
+    pub last_seen: u64,
+    #[serde(default)]
+    pub online: bool,
+}
+
+impl ClientUsage {
+    pub fn total_bytes(&self) -> u64 {
+        self.tx_bytes.saturating_add(self.rx_bytes)
+    }
+}
+
+pub fn now_epoch() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Convert UNIX epoch seconds to UTC (year, month, day) using Howard Hinnant's civil_from_days algorithm.
+pub fn epoch_to_ymd(secs: u64) -> (i64, u32, u32) {
+    let z = (secs / 86400) as i64 + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    (year, m as u32, d as u32)
+}
+
+/// Parse "YYYY-MM-DD" to (year, month, day).
+pub fn parse_ymd(s: &str) -> Option<(i64, u32, u32)> {
+    let t = s.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = t.split('-').collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    let y = parts[0].parse::<i64>().ok()?;
+    let m = parts[1].parse::<u32>().ok()?;
+    let d = parts[2].parse::<u32>().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    Some((y, m, d))
+}
+
+/// Convert "YYYY-MM-DD" (end of day 23:59:59 UTC) to UNIX epoch for Subscription-Userinfo expire=.
+pub fn expiry_to_epoch(s: &str) -> Option<u64> {
+    let (y, m, d) = parse_ymd(s)?;
+    let y_adj = if m <= 2 { y - 1 } else { y };
+    let era = if y_adj >= 0 { y_adj } else { y_adj - 399 } / 400;
+    let yoe = (y_adj - era * 400) as u64;
+    let m_adj = if m > 2 { m - 3 } else { m + 9 } as u64;
+    let doy = (153 * m_adj + 2) / 5 + (d as u64) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + (doe as i64) - 719_468;
+    if days < 0 {
+        return None;
+    }
+    Some((days as u64) * 86400 + 86399)
+}
+
+/// Returns true if the client's expiry_date is strictly before today (UTC).
+pub fn is_client_expired(client: &ClientConfig, now_secs: u64) -> bool {
+    let Some(exp) = parse_ymd(&client.expiry_date) else {
+        return false;
+    };
+    let today = epoch_to_ymd(now_secs);
+    exp < today
+}
+
+/// Returns true if the client has a positive quota_gb and has reached or exceeded it.
+pub fn is_client_over_quota(
+    client: &ClientConfig,
+    usage: &BTreeMap<String, ClientUsage>,
+) -> bool {
+    if client.quota_gb == 0 {
+        return false;
+    }
+    let limit = client.quota_gb.saturating_mul(BYTES_PER_GB);
+    let used = usage.get(&client.uuid).map(|u| u.total_bytes()).unwrap_or(0);
+    used >= limit
+}
+
+/// Returns None if active, or Some("disabled" | "expired" | "over_quota") if blocked.
+pub fn client_block_reason(
+    client: &ClientConfig,
+    usage: &BTreeMap<String, ClientUsage>,
+    now_secs: u64,
+) -> Option<&'static str> {
+    if !client.enabled {
+        return Some("disabled");
+    }
+    if is_client_expired(client, now_secs) {
+        return Some("expired");
+    }
+    if is_client_over_quota(client, usage) {
+        return Some("over_quota");
+    }
+    None
+}
+
+pub fn load_usage<P: AsRef<Path>>(path: P) -> BTreeMap<String, ClientUsage> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_usage<P: AsRef<Path>>(
+    path: P,
+    usage: &BTreeMap<String, ClientUsage>,
+) -> Result<(), String> {
+    let p = path.as_ref();
+    if let Some(parent) = p.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let tmp = format!("{}.tmp.{}", p.display(), std::process::id());
+    let json = serde_json::to_string_pretty(usage).map_err(|e| e.to_string())?;
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+    }
+    fs::rename(&tmp, p).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn delta(cur: u64, prev: u64) -> u64 {
+    if cur >= prev {
+        cur - prev
+    } else {
+        // Counter reset (daemon/service restarted)
+        cur
+    }
+}
+
+/// Poll Xray stats via `xray api statsquery -s 127.0.0.1:<api_port>`.
+/// Returns map of email -> (tx_uplink, rx_downlink).
+fn poll_xray_stats(xray_bin: &str, api_port: u16) -> BTreeMap<String, (u64, u64)> {
+    let mut out = BTreeMap::new();
+    let server = format!("127.0.0.1:{}", api_port);
+    let Ok(res) = Command::new(xray_bin)
+        .args(["api", "statsquery", "-s", &server, "-pattern", "user>>>"])
+        .output()
+    else {
+        return out;
+    };
+    if !res.status.success() {
+        return out;
+    }
+    let text = String::from_utf8_lossy(&res.stdout);
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return out;
+    };
+    if let Some(arr) = v.get("stat").and_then(|s| s.as_array()) {
+        for item in arr {
+            let name = item.get("name").and_then(|x| x.as_str()).unwrap_or("");
+            let val = item
+                .get("value")
+                .and_then(|x| x.as_u64().or_else(|| x.as_str().and_then(|s| s.parse().ok())))
+                .unwrap_or(0);
+            // Format: user>>><email>>>>traffic>>>uplink|downlink
+            let parts: Vec<&str> = name.split(">>>").collect();
+            if parts.len() == 4 && parts[0] == "user" && parts[2] == "traffic" {
+                let entry = out.entry(parts[1].to_string()).or_insert((0u64, 0u64));
+                if parts[3] == "uplink" {
+                    entry.0 = val;
+                } else if parts[3] == "downlink" {
+                    entry.1 = val;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Poll Hysteria2 HTTP traffic stats (`GET /traffic`).
+/// Returns map of auth_id -> (tx, rx).
+fn poll_hysteria_stats(listen: &str, secret: &str) -> BTreeMap<String, (u64, u64)> {
+    let mut out = BTreeMap::new();
+    let Ok(mut s) = TcpStream::connect(listen) else {
+        return out;
+    };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
+    let mut req = format!("GET /traffic HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n", listen);
+    if !secret.is_empty() {
+        req.push_str(&format!("Authorization: {}\r\n", secret));
+    }
+    req.push_str("\r\n");
+    if s.write_all(req.as_bytes()).is_err() {
+        return out;
+    }
+    let mut buf = Vec::new();
+    let _ = s.read_to_end(&mut buf);
+    let raw = String::from_utf8_lossy(&buf);
+    let Some(body) = raw.split("\r\n\r\n").nth(1) else {
+        return out;
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
+        return out;
+    };
+    if let Some(obj) = v.as_object() {
+        for (user, stats) in obj {
+            let tx = stats.get("tx").and_then(|x| x.as_u64()).unwrap_or(0);
+            let rx = stats.get("rx").and_then(|x| x.as_u64()).unwrap_or(0);
+            out.insert(user.clone(), (tx, rx));
+        }
+    }
+    out
+}
+
+/// Poll AmneziaWG peer transfer & latest handshake via `awg show <iface> dump`.
+/// Returns map of peer_pubkey -> (tx, rx, latest_handshake_epoch).
+fn poll_awg_stats(iface: &str) -> BTreeMap<String, (u64, u64, u64)> {
+    let mut out = BTreeMap::new();
+    let Ok(res) = Command::new("awg").args(["show", iface, "dump"]).output() else {
+        return out;
+    };
+    if !res.status.success() {
+        return out;
+    }
+    let text = String::from_utf8_lossy(&res.stdout);
+    // First line is interface; subsequent lines are peers:
+    // pubkey\tpsk\tendpoint\tallowed_ips\tlatest_handshake\ttransfer_rx\ttransfer_tx\tkeepalive
+    for line in text.lines().skip(1) {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() >= 7 {
+            let pubkey = cols[0].trim().to_string();
+            let hs = cols[4].trim().parse::<u64>().unwrap_or(0);
+            let rx = cols[5].trim().parse::<u64>().unwrap_or(0);
+            let tx = cols[6].trim().parse::<u64>().unwrap_or(0);
+            if !pubkey.is_empty() {
+                out.insert(pubkey, (tx, rx, hs));
+            }
+        }
+    }
+    out
+}
+
+/// Poll all active protocols, merge deltas into persistent usage map, and return true if any client crossed quota.
+pub fn poll_and_update_usage(
+    cfg: &PluginConfig,
+    usage: &mut BTreeMap<String, ClientUsage>,
+) -> bool {
+    let now = now_epoch();
+    let g = &cfg.general;
+
+    let xray_map = if g.xray_enabled {
+        poll_xray_stats(&g.xray_binary, g.xray_api_port)
+    } else {
+        BTreeMap::new()
+    };
+    let hy2_map = if g.hysteria_enabled && !g.hysteria_stats_listen.is_empty() {
+        poll_hysteria_stats(&g.hysteria_stats_listen, &g.hysteria_stats_secret)
+    } else {
+        BTreeMap::new()
+    };
+    let awg_map = if g.awg_enabled && !g.awg_interface.is_empty() {
+        poll_awg_stats(&g.awg_interface)
+    } else {
+        BTreeMap::new()
+    };
+
+    let mut newly_over_quota = false;
+
+    for (uuid, client) in &cfg.clients {
+        let was_over = is_client_over_quota(client, usage);
+        let u = usage.entry(uuid.clone()).or_default();
+        let mut active = false;
+
+        // Xray email format matches render.rs: "client:<name>"
+        let xray_email = format!("client:{}", client.name);
+        if let Some(&(tx, rx)) = xray_map.get(&xray_email) {
+            let dtx = delta(tx, u.last_xray_tx);
+            let drx = delta(rx, u.last_xray_rx);
+            if dtx > 0 || drx > 0 {
+                u.tx_bytes = u.tx_bytes.saturating_add(dtx);
+                u.rx_bytes = u.rx_bytes.saturating_add(drx);
+                u.last_seen = now;
+                active = true;
+            }
+            u.last_xray_tx = tx;
+            u.last_xray_rx = rx;
+        }
+
+        // Hysteria2 auth id matches client.hysteria_username
+        if !client.hysteria_username.is_empty() {
+            if let Some(&(tx, rx)) = hy2_map.get(&client.hysteria_username) {
+                let dtx = delta(tx, u.last_hy2_tx);
+                let drx = delta(rx, u.last_hy2_rx);
+                if dtx > 0 || drx > 0 {
+                    u.tx_bytes = u.tx_bytes.saturating_add(dtx);
+                    u.rx_bytes = u.rx_bytes.saturating_add(drx);
+                    u.last_seen = now;
+                    active = true;
+                }
+                u.last_hy2_tx = tx;
+                u.last_hy2_rx = rx;
+            }
+        }
+
+        // AmneziaWG peer pubkey
+        if !client.awg_public_key.is_empty() {
+            if let Some(&(tx, rx, hs)) = awg_map.get(&client.awg_public_key) {
+                let dtx = delta(tx, u.last_awg_tx);
+                let drx = delta(rx, u.last_awg_rx);
+                if dtx > 0 || drx > 0 {
+                    u.tx_bytes = u.tx_bytes.saturating_add(dtx);
+                    u.rx_bytes = u.rx_bytes.saturating_add(drx);
+                }
+                if hs > u.last_seen {
+                    u.last_seen = hs;
+                }
+                if hs > 0 && now.saturating_sub(hs) <= 180 {
+                    active = true;
+                }
+                u.last_awg_tx = tx;
+                u.last_awg_rx = rx;
+            }
+        }
+
+        u.online = active || (u.last_seen > 0 && now.saturating_sub(u.last_seen) <= 180);
+
+        if !was_over && is_client_over_quota(client, usage) {
+            newly_over_quota = true;
+        }
+    }
+
+    newly_over_quota
+}

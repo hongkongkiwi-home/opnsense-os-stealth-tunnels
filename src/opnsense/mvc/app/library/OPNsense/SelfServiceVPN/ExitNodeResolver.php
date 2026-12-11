@@ -1,0 +1,247 @@
+<?php
+
+namespace OPNsense\SelfServiceVPN;
+
+/**
+ * Resolves effective upstream Exit Node + failover chain for a client,
+ * combining ExitNode definitions, Client overrides, and live health state.
+ */
+class ExitNodeResolver
+{
+    public const HEALTH_STATE_FILE = '/var/db/selfservicevpn_exit_health.json';
+
+    /**
+     * Load cached exit-node health map from disk.
+     *
+     * @param string $path
+     * @return array<string, array<string, mixed>>
+     */
+    public static function loadHealthState(string $path = self::HEALTH_STATE_FILE): array
+    {
+        if (!is_file($path)) {
+            return [];
+        }
+        $raw = @file_get_contents($path);
+        if ($raw === false || $raw === '') {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * Save exit-node health map atomically.
+     *
+     * @param array<string, array<string, mixed>> $state
+     * @param string $path
+     * @return bool
+     */
+    public static function saveHealthState(array $state, string $path = self::HEALTH_STATE_FILE): bool
+    {
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0750, true);
+        }
+        $tmp = $path . '.tmp.' . getmypid();
+        $json = json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if (@file_put_contents($tmp, $json) === false) {
+            return false;
+        }
+        return @rename($tmp, $path);
+    }
+
+    /**
+     * Build ordered failover chain of exit node UUIDs for a client (cycle-safe).
+     *
+     * @param array<string, mixed> $client
+     * @param array<string, array<string, mixed>> $exitNodes Map of uuid => exitNode array
+     * @return string[] Ordered list of candidate exit node UUIDs
+     */
+    public static function buildChain(array $client, array $exitNodes): array
+    {
+        $chain = [];
+        $visited = [];
+
+        $primary = trim((string)($client['exit_node'] ?? ''));
+        if ($primary === '') {
+            return [];
+        }
+
+        $append = function (string $uuid) use (&$chain, &$visited, $exitNodes): void {
+            if ($uuid === '' || isset($visited[$uuid]) || !isset($exitNodes[$uuid])) {
+                return;
+            }
+            $visited[$uuid] = true;
+            $chain[] = $uuid;
+        };
+
+        $append($primary);
+
+        // Client-level fallback override takes precedence over node's default fallback
+        $clientFallback = trim((string)($client['fallback_exit_node'] ?? ''));
+        if ($clientFallback !== '') {
+            $append($clientFallback);
+        }
+
+        // Walk node-level fallback chain (cycle-protected)
+        $cursor = $primary;
+        $hops = 0;
+        while ($cursor !== '' && isset($exitNodes[$cursor]) && $hops < 8) {
+            $next = trim((string)($exitNodes[$cursor]['fallback_exit_node'] ?? ''));
+            if ($next === '' || isset($visited[$next])) {
+                break;
+            }
+            $append($next);
+            $cursor = $next;
+            $hops++;
+        }
+
+        return $chain;
+    }
+
+    /**
+     * Resolve effective routing target for a client.
+     *
+     * Returns:
+     *  - mode: 'direct' | 'exit_node' | 'block'
+     *  - outbound_tag: 'direct' | 'block' | 'exit-<tag>'
+     *  - active_exit_uuid: string|null
+     *  - active_exit_node: array|null
+     *  - failed_over: bool
+     *  - primary_exit_uuid: string|null
+     *  - chain: string[]
+     *  - policy: string
+     *
+     * @param array<string, mixed> $client
+     * @param array<string, array<string, mixed>> $exitNodes
+     * @param array<string, array<string, mixed>> $healthState
+     * @param string $globalPolicy
+     * @return array<string, mixed>
+     */
+    public static function resolveForClient(
+        array $client,
+        array $exitNodes,
+        array $healthState,
+        string $globalPolicy = 'fallback_then_direct'
+    ): array {
+        $primary = trim((string)($client['exit_node'] ?? ''));
+        if ($primary === '' || !isset($exitNodes[$primary])) {
+            return [
+                'mode' => 'direct',
+                'outbound_tag' => 'direct',
+                'active_exit_uuid' => null,
+                'active_exit_node' => null,
+                'failed_over' => false,
+                'primary_exit_uuid' => null,
+                'chain' => [],
+                'policy' => $globalPolicy,
+            ];
+        }
+
+        $override = trim((string)($client['exit_failover_override'] ?? 'inherit'));
+        $policy = ($override === '' || $override === 'inherit') ? $globalPolicy : $override;
+        $chain = self::buildChain($client, $exitNodes);
+
+        if ($policy === 'direct_only') {
+            $chain = [$primary];
+        }
+
+        foreach ($chain as $idx => $uuid) {
+            $node = $exitNodes[$uuid];
+            $enabled = (string)($node['enabled'] ?? '1') === '1';
+            if (!$enabled) {
+                continue;
+            }
+            // If never probed yet, treat as healthy (optimistic until first failed probe)
+            $isHealthy = !isset($healthState[$uuid]) || !empty($healthState[$uuid]['healthy']);
+            if ($isHealthy) {
+                return [
+                    'mode' => 'exit_node',
+                    'outbound_tag' => self::outboundTag((string)$node['tag']),
+                    'active_exit_uuid' => $uuid,
+                    'active_exit_node' => $node,
+                    'failed_over' => ($idx > 0),
+                    'primary_exit_uuid' => $primary,
+                    'chain' => $chain,
+                    'policy' => $policy,
+                ];
+            }
+        }
+
+        // All candidates in chain are disabled or unhealthy
+        if ($policy === 'fallback_then_block') {
+            return [
+                'mode' => 'block',
+                'outbound_tag' => 'block',
+                'active_exit_uuid' => null,
+                'active_exit_node' => null,
+                'failed_over' => true,
+                'primary_exit_uuid' => $primary,
+                'chain' => $chain,
+                'policy' => $policy,
+            ];
+        }
+
+        return [
+            'mode' => 'direct',
+            'outbound_tag' => 'direct',
+            'active_exit_uuid' => null,
+            'active_exit_node' => null,
+            'failed_over' => true,
+            'primary_exit_uuid' => $primary,
+            'chain' => $chain,
+            'policy' => $policy,
+        ];
+    }
+
+    public static function outboundTag(string $tag): string
+    {
+        $clean = preg_replace('/[^a-z0-9\-]/', '', strtolower($tag));
+        return 'exit-' . ($clean !== '' ? $clean : 'node');
+    }
+
+    /**
+     * Check whether a given user is permitted to use a specific exit node UUID.
+     *
+     * @param array<string, mixed> $user
+     * @param string $exitNodeUuid
+     * @param array<string, array<string, mixed>> $exitNodes
+     * @return bool
+     */
+    public static function userCanUseExitNode(array $user, string $exitNodeUuid, array $exitNodes): bool
+    {
+        if ($exitNodeUuid === '') {
+            return true; // Direct routing is always allowed
+        }
+        if ((string)($user['allow_exit_nodes'] ?? '0') !== '1') {
+            return false;
+        }
+        if (!isset($exitNodes[$exitNodeUuid])) {
+            return false;
+        }
+        $node = $exitNodes[$exitNodeUuid];
+        if ((string)($node['enabled'] ?? '0') !== '1' || (string)($node['allow_self_service'] ?? '0') !== '1') {
+            return false;
+        }
+        $allowedRaw = trim((string)($user['allowed_exit_nodes'] ?? ''));
+        if ($allowedRaw === '') {
+            return true; // Empty allowlist => all self-service-enabled exit nodes
+        }
+        $allowedList = array_filter(array_map('trim', explode(',', $allowedRaw)));
+        return in_array($exitNodeUuid, $allowedList, true);
+    }
+
+    /**
+     * Convert ISO-3166-1 alpha-2 country code to regional indicator emoji flag.
+     */
+    public static function countryFlag(string $code): string
+    {
+        $code = strtoupper(trim($code));
+        if (strlen($code) !== 2 || !ctype_alpha($code)) {
+            return '';
+        }
+        $first = mb_chr(0x1F1E6 + ord($code[0]) - ord('A'), 'UTF-8');
+        $second = mb_chr(0x1F1E6 + ord($code[1]) - ord('A'), 'UTF-8');
+        return $first . $second;
+    }
+}

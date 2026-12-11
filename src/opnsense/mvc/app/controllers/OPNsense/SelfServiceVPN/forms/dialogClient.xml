@@ -1,0 +1,124 @@
+<form>
+    <field>
+        <id>client.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>client.name</id>
+        <label>Client / Device Name</label>
+        <type>text</type>
+        <help>e.g. "andy-iphone", "andy-uk-streaming".</help>
+    </field>
+    <field>
+        <id>client.owner_user</id>
+        <label>Owner User</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Enabled Protocols</label>
+    </field>
+    <field>
+        <id>client.enable_vless</id>
+        <label>VLESS + Reality (Xray)</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>client.enable_hysteria</id>
+        <label>Hysteria2</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>client.enable_awg</id>
+        <label>AmneziaWG</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Upstream Exit Node Routing (Optional)</label>
+    </field>
+    <field>
+        <id>client.exit_node</id>
+        <label>Exit Node (empty = Direct via Router)</label>
+        <type>dropdown</type>
+        <help>Route all traffic for this client through an upstream residential/country proxy.</help>
+    </field>
+    <field>
+        <id>client.fallback_exit_node</id>
+        <label>Fallback Exit Node</label>
+        <type>dropdown</type>
+        <help>Optional override fallback exit node if primary is down (otherwise uses the Exit Node's own fallback).</help>
+    </field>
+    <field>
+        <id>client.exit_failover_override</id>
+        <label>Failover Policy</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Limits &amp; Auto-Generated Credentials</label>
+    </field>
+    <field>
+        <id>client.quota_gb</id>
+        <label>Traffic Quota (GB, 0 = unlimited)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>client.expiry_date</id>
+        <label>Expiry Date (YYYY-MM-DD, optional)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>client.vless_uuid</id>
+        <label>VLESS UUID</label>
+        <type>text</type>
+        <help>Leave blank to auto-generate.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>client.hysteria_username</id>
+        <label>Hysteria2 Username</label>
+        <type>text</type>
+        <help>Leave blank to auto-generate.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>client.hysteria_password</id>
+        <label>Hysteria2 Password</label>
+        <type>text</type>
+        <help>Leave blank to auto-generate.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>client.awg_address</id>
+        <label>AmneziaWG Tunnel IP/32</label>
+        <type>text</type>
+        <help>Leave blank to auto-allocate next IP in subnet.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>client.awg_private_key</id>
+        <label>AmneziaWG Private Key</label>
+        <type>text</type>
+        <help>Leave blank to auto-generate X25519 keypair.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>client.awg_public_key</id>
+        <label>AmneziaWG Public Key</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>client.awg_preshared_key</id>
+        <label>AmneziaWG Preshared Key</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>client.notes</id>
+        <label>Notes</label>
+        <type>text</type>
+    </field>
+</form>

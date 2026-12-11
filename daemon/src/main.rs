@@ -1,0 +1,541 @@
+mod config;
+mod exitnode;
+mod exporter;
+mod import_live;
+mod portal;
+mod render;
+mod stats;
+mod usage;
+
+use crate::config::load_from_opnsense_xml;
+use crate::exitnode::{
+    apply_hysteresis, load_health_state, probe_exit_node, save_health_state, DEFAULT_HEALTH_FILE,
+};
+use crate::import_live::scan_live_configs;
+use crate::portal::run_portal_server;
+use crate::render::{render_awg_conf, render_hysteria_yaml, render_pf_anchor, render_xray_config};
+use crate::stats::collect_stats;
+use crate::usage::{
+    load_usage, now_epoch, poll_and_update_usage, save_usage, DEFAULT_USAGE_FILE,
+};
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::env;
+use std::fs;
+use std::path::Path;
+use std::process::{exit, Command};
+use std::thread;
+use std::time::Duration;
+
+const DEFAULT_CONFIG_XML: &str = "/conf/config.xml";
+const DEFAULT_PF_ANCHOR: &str = "/var/etc/selfservicevpn_pf.conf";
+const FAIL_THRESHOLD: u32 = 2;
+const PASS_THRESHOLD: u32 = 2;
+
+fn write_atomic(path: &str, content: &str, mode: u32) -> Result<(), String> {
+    let p = Path::new(path);
+    if let Some(parent) = p.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let tmp = format!("{}.tmp.{}", path, std::process::id());
+    fs::write(&tmp, content).map_err(|e| format!("write {}: {}", tmp, e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(mode));
+    }
+    fs::rename(&tmp, path).map_err(|e| format!("rename {} -> {}: {}", tmp, path, e))
+}
+
+fn reload_service(cmd: &str, args: &[&str]) {
+    let _ = Command::new(cmd).args(args).status();
+}
+
+/// Zero-downtime AmneziaWG reload: uses `awg syncconf` if interface is already up,
+/// falling back to `awg-quick up` only when the interface doesn't exist yet.
+fn sync_or_start_awg(iface: &str, conf_path: &str) {
+    let is_up = Command::new("ifconfig")
+        .arg(iface)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    if is_up {
+        let strip = Command::new("awg-quick").args(["strip", conf_path]).output();
+        if let Ok(out) = strip {
+            if out.status.success() {
+                let tmp_stripped = format!("/tmp/ssvpn_{}_strip.conf", iface);
+                if write_atomic(&tmp_stripped, &String::from_utf8_lossy(&out.stdout), 0o600).is_ok() {
+                    let sync_ok = Command::new("awg")
+                        .args(["syncconf", iface, &tmp_stripped])
+                        .status()
+                        .map(|s| s.success())
+                        .unwrap_or(false);
+                    let _ = fs::remove_file(&tmp_stripped);
+                    if sync_ok {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    reload_service("awg-quick", &["down", conf_path]);
+    reload_service("awg-quick", &["up", conf_path]);
+}
+
+pub fn reconfigure_now(config_xml: &str, health_file: &str, usage_file: &str) -> Result<(), String> {
+    cmd_reconfigure(config_xml, health_file, usage_file, false)
+}
+
+fn cmd_reconfigure(
+    config_xml: &str,
+    health_file: &str,
+    usage_file: &str,
+    dry_run: bool,
+) -> Result<(), String> {
+    let cfg = load_from_opnsense_xml(config_xml)?;
+    let health = load_health_state(health_file);
+    let usage = load_usage(usage_file);
+    let now = now_epoch();
+
+    let xray_json = serde_json::to_string_pretty(&render_xray_config(&cfg, &health, &usage, now))
+        .map_err(|e| e.to_string())?;
+    let hy_yaml = render_hysteria_yaml(&cfg, &health, &usage, now);
+    let awg_conf = render_awg_conf(&cfg, &usage, now);
+    let pf_anchor = render_pf_anchor(&cfg, &health, &usage, now);
+
+    if dry_run {
+        println!(
+            "{}",
+            json!({
+                "status": "ok",
+                "dry_run": true,
+                "xray_bytes": xray_json.len(),
+                "hysteria_bytes": hy_yaml.len(),
+                "awg_bytes": awg_conf.len(),
+                "pf_bytes": pf_anchor.len()
+            })
+        );
+        return Ok(());
+    }
+
+    if cfg.general.xray_enabled {
+        write_atomic(&cfg.general.xray_config_path, &xray_json, 0o600)?;
+        reload_service("service", &["xray", "restart"]);
+    }
+    if cfg.general.hysteria_enabled {
+        write_atomic(&cfg.general.hysteria_config_path, &hy_yaml, 0o600)?;
+        reload_service("service", &["hysteria", "restart"]);
+    }
+    if cfg.general.awg_enabled {
+        write_atomic(&cfg.general.awg_config_path, &awg_conf, 0o600)?;
+        sync_or_start_awg(&cfg.general.awg_interface, &cfg.general.awg_config_path);
+    }
+    write_atomic(DEFAULT_PF_ANCHOR, &pf_anchor, 0o644)?;
+    reload_service("pfctl", &["-a", "selfservicevpn", "-f", DEFAULT_PF_ANCHOR]);
+
+    println!("{}", json!({"status": "ok", "reconfigured": true}));
+    Ok(())
+}
+
+fn cmd_healthcheck(
+    config_xml: &str,
+    health_file: &str,
+    usage_file: &str,
+    auto_reconfigure: bool,
+    force_immediate: bool,
+) -> Result<(), String> {
+    let cfg = load_from_opnsense_xml(config_xml)?;
+    let prev = load_health_state(health_file);
+    let mut next = BTreeMap::new();
+    let mut changed = false;
+
+    for (uuid, node) in &cfg.exit_nodes {
+        let raw_probe = probe_exit_node(node, Duration::from_secs(6));
+        let h = if force_immediate {
+            raw_probe
+        } else {
+            apply_hysteresis(prev.get(uuid), raw_probe, FAIL_THRESHOLD, PASS_THRESHOLD)
+        };
+        if prev.get(uuid).map(|p| p.healthy) != Some(h.healthy) {
+            changed = true;
+        }
+        next.insert(uuid.clone(), h);
+    }
+
+    save_health_state(health_file, &next)?;
+    if changed && auto_reconfigure {
+        let _ = cmd_reconfigure(config_xml, health_file, usage_file, false);
+    }
+    println!(
+        "{}",
+        json!({"status": "ok", "changed": changed, "nodes": next})
+    );
+    Ok(())
+}
+
+fn cmd_test_exit(config_xml: &str, exit_uuid: &str) -> Result<(), String> {
+    let cfg = load_from_opnsense_xml(config_xml)?;
+    let Some(node) = cfg.exit_nodes.get(exit_uuid) else {
+        return Err(format!("Exit node '{}' not found", exit_uuid));
+    };
+    let res = probe_exit_node(node, Duration::from_secs(8));
+    println!("{}", json!({"status": "ok", "uuid": exit_uuid, "result": res}));
+    Ok(())
+}
+
+fn cmd_reset_usage(usage_file: &str, client_uuid: &str) -> Result<(), String> {
+    let mut usage = load_usage(usage_file);
+    if let Some(u) = usage.get_mut(client_uuid) {
+        u.tx_bytes = 0;
+        u.rx_bytes = 0;
+    }
+    save_usage(usage_file, &usage)?;
+    println!("{}", json!({"status": "ok", "reset": client_uuid}));
+    Ok(())
+}
+
+fn cmd_serve(config_xml: &str, health_file: &str, usage_file: &str) -> Result<(), String> {
+    let cfg = load_from_opnsense_xml(config_xml)?;
+    let xml_hc = config_xml.to_string();
+    let hf_hc = health_file.to_string();
+    let uf_hc = usage_file.to_string();
+
+    // Background exit-node healthcheck loop (with hysteresis)
+    if cfg.general.exit_healthcheck_enabled {
+        let interval = cfg.general.exit_healthcheck_interval.max(15);
+        thread::spawn(move || loop {
+            let _ = cmd_healthcheck(&xml_hc, &hf_hc, &uf_hc, true, false);
+            thread::sleep(Duration::from_secs(interval));
+        });
+    }
+
+    // Background traffic usage & quota/expiry enforcement loop (every 60s)
+    let xml_usg = config_xml.to_string();
+    let hf_usg = health_file.to_string();
+    let uf_usg = usage_file.to_string();
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(60));
+        if let Ok(live_cfg) = load_from_opnsense_xml(&xml_usg) {
+            let mut usage = load_usage(&uf_usg);
+            let newly_over_quota = poll_and_update_usage(&live_cfg, &mut usage);
+            let _ = save_usage(&uf_usg, &usage);
+            if newly_over_quota {
+                let _ = cmd_reconfigure(&xml_usg, &hf_usg, &uf_usg, false);
+            }
+        }
+    });
+
+    if cfg.general.portal_enabled {
+        run_portal_server(
+            config_xml.to_string(),
+            health_file.to_string(),
+            usage_file.to_string(),
+        )
+    } else {
+        // Keep background loops alive with minimal footprint (~2 MB RSS) if portal is disabled
+        loop {
+            thread::sleep(Duration::from_secs(3600));
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    let sub = args.get(1).map(|s| s.as_str()).unwrap_or("help");
+
+    let mut config_xml = DEFAULT_CONFIG_XML.to_string();
+    let mut health_file = DEFAULT_HEALTH_FILE.to_string();
+    let mut usage_file = DEFAULT_USAGE_FILE.to_string();
+    let mut target_uuid = String::new();
+    let mut dry_run = false;
+
+    let mut i = 2;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--config" if i + 1 < args.len() => {
+                config_xml = args[i + 1].clone();
+                i += 2;
+            }
+            "--health-file" if i + 1 < args.len() => {
+                health_file = args[i + 1].clone();
+                i += 2;
+            }
+            "--usage-file" if i + 1 < args.len() => {
+                usage_file = args[i + 1].clone();
+                i += 2;
+            }
+            "--uuid" if i + 1 < args.len() => {
+                target_uuid = args[i + 1].clone();
+                i += 2;
+            }
+            "--dry-run" => {
+                dry_run = true;
+                i += 1;
+            }
+            other if target_uuid.is_empty() && !other.starts_with('-') => {
+                target_uuid = other.to_string();
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+
+    let res = match sub {
+        "reconfigure" => cmd_reconfigure(&config_xml, &health_file, &usage_file, dry_run),
+        "healthcheck" => cmd_healthcheck(&config_xml, &health_file, &usage_file, true, true),
+        "test-exit" => cmd_test_exit(&config_xml, &target_uuid),
+        "reset-usage" => cmd_reset_usage(&usage_file, &target_uuid),
+        "stats" => {
+            let cfg = load_from_opnsense_xml(&config_xml).unwrap_or_default();
+            println!("{}", collect_stats(&cfg, &health_file, &usage_file));
+            Ok(())
+        }
+        "import-live" => {
+            let cfg = load_from_opnsense_xml(&config_xml).unwrap_or_default();
+            let res = scan_live_configs(
+                &cfg.general.xray_config_path,
+                &cfg.general.hysteria_config_path,
+                &cfg.general.awg_config_path,
+            );
+            println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
+            Ok(())
+        }
+        "serve" => cmd_serve(&config_xml, &health_file, &usage_file),
+        _ => {
+            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--dry-run]");
+            exit(2);
+        }
+    };
+
+    if let Err(err) = res {
+        eprintln!("{}", json!({"status": "error", "message": err}));
+        exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::parse_opnsense_xml;
+    use crate::exitnode::{apply_hysteresis, resolve_for_client, ExitNodeHealth};
+    use crate::exporter::{build_singbox_subscription, decode_amnezia_vpn_uri, export_client_bundle};
+    use crate::usage::{client_block_reason, expiry_to_epoch, ClientUsage, BYTES_PER_GB};
+
+    const SAMPLE_XML: &str = r#"<?xml version="1.0"?>
+<opnsense>
+  <OPNsense>
+    <SelfServiceVPN>
+      <general>
+        <enabled>1</enabled>
+        <public_host>home.starship.nexus</public_host>
+        <xray_enabled>1</xray_enabled>
+        <xray_port>443</xray_port>
+        <xray_reality_sni>www.cloudflare.com</xray_reality_sni>
+        <xray_reality_public_key>PUBKEY_XRAY</xray_reality_public_key>
+        <xray_reality_short_ids>a1b2c3d4</xray_reality_short_ids>
+        <hysteria_enabled>1</hysteria_enabled>
+        <hysteria_port>8443</hysteria_port>
+        <hysteria_obfs_password>SALAMANDER_PW</hysteria_obfs_password>
+        <awg_enabled>1</awg_enabled>
+        <awg_port>443</awg_port>
+        <awg_private_key>AWG_SRV_PRIV</awg_private_key>
+        <awg_public_key>AWG_SRV_PUB</awg_public_key>
+        <exit_failover_policy>fallback_then_direct</exit_failover_policy>
+      </general>
+      <exitnodes><exitnodes>
+        <exitnode uuid="en-us">
+          <enabled>1</enabled>
+          <name>US Residential</name>
+          <tag>us-res</tag>
+          <country_code>US</country_code>
+          <protocol>socks5</protocol>
+          <host>198.51.100.10</host>
+          <port>1080</port>
+          <username>u1</username>
+          <password>p1</password>
+          <fallback_exit_node>en-uk</fallback_exit_node>
+        </exitnode>
+        <exitnode uuid="en-uk">
+          <enabled>1</enabled>
+          <name>UK Residential</name>
+          <tag>uk-res</tag>
+          <country_code>GB</country_code>
+          <protocol>http</protocol>
+          <host>198.51.100.20</host>
+          <port>8080</port>
+        </exitnode>
+      </exitnodes></exitnodes>
+      <clients><clients>
+        <client uuid="c-alice">
+          <enabled>1</enabled>
+          <name>alice-iphone</name>
+          <enable_vless>1</enable_vless>
+          <enable_hysteria>1</enable_hysteria>
+          <enable_awg>1</enable_awg>
+          <vless_uuid>11111111-2222-4333-8444-555555555555</vless_uuid>
+          <hysteria_username>alice</hysteria_username>
+          <hysteria_password>secretPW</hysteria_password>
+          <awg_private_key>ALICE_PRIV</awg_private_key>
+          <awg_public_key>ALICE_PUB</awg_public_key>
+          <awg_address>10.66.66.2/32</awg_address>
+          <exit_node>en-us</exit_node>
+          <exit_failover_override>inherit</exit_failover_override>
+          <quota_gb>10</quota_gb>
+          <expiry_date>2030-01-01</expiry_date>
+        </client>
+      </clients></clients>
+    </SelfServiceVPN>
+  </OPNsense>
+</opnsense>"#;
+
+    #[test]
+    fn test_xml_parse_and_failover_chain() {
+        let cfg = parse_opnsense_xml(SAMPLE_XML).expect("parse xml");
+        let client = cfg.clients.get("c-alice").expect("alice");
+        let mut health = BTreeMap::new();
+        health.insert(
+            "en-us".into(),
+            ExitNodeHealth {
+                healthy: true,
+                latency_ms: Some(12),
+                exit_ip: "1.2.3.4".into(),
+                checked_at: 1,
+                error: "".into(),
+                consecutive_fails: 0,
+                consecutive_passes: 2,
+            },
+        );
+        health.insert(
+            "en-uk".into(),
+            ExitNodeHealth {
+                healthy: true,
+                latency_ms: Some(20),
+                exit_ip: "5.6.7.8".into(),
+                checked_at: 1,
+                error: "".into(),
+                consecutive_fails: 0,
+                consecutive_passes: 2,
+            },
+        );
+        let r1 = resolve_for_client(client, &cfg.exit_nodes, &health, "fallback_then_direct");
+        assert_eq!(r1.outbound_tag, "exit-us-res");
+        assert!(!r1.failed_over);
+
+        health.get_mut("en-us").unwrap().healthy = false;
+        let r2 = resolve_for_client(client, &cfg.exit_nodes, &health, "fallback_then_direct");
+        assert_eq!(r2.outbound_tag, "exit-uk-res");
+        assert!(r2.failed_over);
+
+        health.get_mut("en-uk").unwrap().healthy = false;
+        let r3 = resolve_for_client(client, &cfg.exit_nodes, &health, "fallback_then_block");
+        assert_eq!(r3.mode, "block");
+        assert_eq!(r3.outbound_tag, "block");
+    }
+
+    #[test]
+    fn test_hysteresis_prevents_flapping() {
+        let prev = ExitNodeHealth {
+            healthy: true,
+            latency_ms: Some(15),
+            exit_ip: "1.1.1.1".into(),
+            checked_at: 100,
+            error: "".into(),
+            consecutive_fails: 0,
+            consecutive_passes: 2,
+        };
+        let fail1 = ExitNodeHealth {
+            healthy: false,
+            latency_ms: None,
+            exit_ip: "".into(),
+            checked_at: 160,
+            error: "timeout".into(),
+            consecutive_fails: 1,
+            consecutive_passes: 0,
+        };
+        // First failure keeps node healthy (debounce)
+        let after1 = apply_hysteresis(Some(&prev), fail1.clone(), 2, 2);
+        assert!(after1.healthy);
+        assert_eq!(after1.consecutive_fails, 1);
+
+        // Second consecutive failure flips to unhealthy
+        let after2 = apply_hysteresis(Some(&after1), fail1, 2, 2);
+        assert!(!after2.healthy);
+        assert_eq!(after2.consecutive_fails, 2);
+    }
+
+    #[test]
+    fn test_render_configs_with_exit_nodes_and_udp_guard() {
+        let cfg = parse_opnsense_xml(SAMPLE_XML).expect("parse xml");
+        let health = BTreeMap::new();
+        let usage = BTreeMap::new();
+        let now = 1_700_000_000; // 2023 (before 2030-01-01)
+
+        let xray = render_xray_config(&cfg, &health, &usage, now);
+        let xray_str = xray.to_string();
+        assert!(xray_str.contains("exit-us-res"));
+        assert!(xray_str.contains("client:alice-iphone"));
+
+        let hy = render_hysteria_yaml(&cfg, &health, &usage, now);
+        assert!(hy.contains("auth.id == 'alice'"));
+        assert!(hy.contains("outbound: \"exit-us-res\""));
+        assert!(hy.contains("type: salamander"));
+
+        let awg = render_awg_conf(&cfg, &usage, now);
+        assert!(awg.contains("PublicKey = ALICE_PUB"));
+
+        let pf = render_pf_anchor(&cfg, &health, &usage, now);
+        assert!(pf.contains("rdr pass on awg0 inet proto tcp from 10.66.66.2/32"));
+        assert!(pf.contains("block drop in quick on awg0 inet proto udp from 10.66.66.2/32"));
+    }
+
+    #[test]
+    fn test_quota_and_expiry_enforcement() {
+        let cfg = parse_opnsense_xml(SAMPLE_XML).expect("parse xml");
+        let client = cfg.clients.get("c-alice").unwrap();
+        let health = BTreeMap::new();
+        let mut usage = BTreeMap::new();
+
+        // Over-quota blocks client across all renderers
+        usage.insert(
+            "c-alice".into(),
+            ClientUsage {
+                tx_bytes: 6 * BYTES_PER_GB,
+                rx_bytes: 5 * BYTES_PER_GB,
+                ..Default::default()
+            },
+        );
+        let now_2025 = 1_750_000_000;
+        assert_eq!(client_block_reason(client, &usage, now_2025), Some("over_quota"));
+        let xray = render_xray_config(&cfg, &health, &usage, now_2025).to_string();
+        assert!(!xray.contains("alice-iphone"));
+        let awg = render_awg_conf(&cfg, &usage, now_2025);
+        assert!(!awg.contains("ALICE_PUB"));
+
+        // Expired date blocks client even with 0 usage
+        let empty_usage = BTreeMap::new();
+        let after_2030 = expiry_to_epoch("2030-01-01").unwrap() + 10;
+        assert_eq!(client_block_reason(client, &empty_usage, after_2030), Some("expired"));
+    }
+
+    #[test]
+    fn test_export_bundle_and_singbox() {
+        let cfg = parse_opnsense_xml(SAMPLE_XML).expect("parse xml");
+        let client = cfg.clients.get("c-alice").unwrap();
+        let en = cfg.exit_nodes.get("en-us");
+        let bundle = export_client_bundle(&cfg.general, client, en);
+
+        let vless = bundle.vless_uri.expect("vless uri");
+        assert!(vless.starts_with("vless://11111111-2222-4333-8444-555555555555@home.starship.nexus:443?"));
+        let hy = bundle.hysteria2_uri.expect("hysteria2 uri");
+        assert!(hy.starts_with("hysteria2://alice:secretPW@home.starship.nexus:8443?"));
+        let vpn_uri = bundle.amnezia_vpn_uri.expect("amnezia vpn uri");
+        let decoded = decode_amnezia_vpn_uri(&vpn_uri).expect("decode vpn://");
+        assert_eq!(decoded["defaultContainer"], "amnezia-awg");
+
+        let sb = build_singbox_subscription(&cfg.general, &[(client, en)]);
+        let sb_str = sb.to_string();
+        assert!(sb_str.contains("\"type\":\"vless\""));
+        assert!(sb_str.contains("\"type\":\"hysteria2\""));
+        assert!(sb_str.contains("\"type\":\"salamander\""));
+    }
+}

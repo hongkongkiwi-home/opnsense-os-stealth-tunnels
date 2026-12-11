@@ -1,0 +1,102 @@
+<model>
+    <mount>//OPNsense/SelfServiceVPN/exitnodes</mount>
+    <description>Self-Service VPN Upstream Residential / Exit Nodes</description>
+    <version>1.0.0</version>
+    <items>
+        <exitnodes>
+            <exitnode type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="TextField">
+                    <Required>Y</Required>
+                    <mask>/^[a-zA-Z0-9._\-\s]{1,64}$/</mask>
+                </name>
+                <tag type="TextField">
+                    <Required>Y</Required>
+                    <mask>/^[a-z0-9\-]{2,32}$/</mask>
+                </tag>
+                <country_code type="TextField">
+                    <Default>US</Default>
+                    <Required>Y</Required>
+                    <mask>/^[A-Z]{2}$/</mask>
+                </country_code>
+                <country_name type="TextField">
+                    <Default>United States</Default>
+                    <Required>Y</Required>
+                </country_name>
+                <city type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </city>
+                <provider_type type="OptionField">
+                    <Default>residential</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <residential>Residential Proxy</residential>
+                        <isp>Static ISP</isp>
+                        <datacenter>Datacenter</datacenter>
+                        <mobile>Mobile</mobile>
+                    </OptionValues>
+                </provider_type>
+                <protocol type="OptionField">
+                    <Default>socks5</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <socks5>SOCKS5</socks5>
+                        <http>HTTP / HTTPS CONNECT</http>
+                    </OptionValues>
+                </protocol>
+                <host type="TextField">
+                    <Required>Y</Required>
+                </host>
+                <port type="PortField">
+                    <Default>1080</Default>
+                    <Required>Y</Required>
+                </port>
+                <username type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </username>
+                <password type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </password>
+                <udp_enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </udp_enabled>
+                <fallback_exit_node type="ModelRelationField">
+                    <Model>
+                        <exitnodes>
+                            <source>OPNsense.SelfServiceVPN.ExitNode</source>
+                            <items>exitnodes.exitnode</items>
+                            <display>name</display>
+                        </exitnodes>
+                    </Model>
+                    <Multiple>N</Multiple>
+                    <Required>N</Required>
+                </fallback_exit_node>
+                <priority type="IntegerField">
+                    <Default>100</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>999</MaximumValue>
+                    <Required>Y</Required>
+                </priority>
+                <allow_self_service type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </allow_self_service>
+                <health_check_url type="TextField">
+                    <Default>https://1.1.1.1/cdn-cgi/trace</Default>
+                    <Required>N</Required>
+                </health_check_url>
+                <notes type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </notes>
+            </exitnode>
+        </exitnodes>
+    </items>
+</model>

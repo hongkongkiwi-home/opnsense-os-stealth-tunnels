@@ -1,0 +1,61 @@
+<form>
+    <field>
+        <id>user.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>user.username</id>
+        <label>Username</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>user.display_name</id>
+        <label>Display Name</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>user.email</id>
+        <label>Email</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>user.opnsense_user</id>
+        <label>OPNsense Local Username</label>
+        <type>text</type>
+        <help>Matches OPNsense System -&gt; Access -&gt; Users account for Local/TOTP Self-Service Portal login (defaults to Username if empty).</help>
+    </field>
+    <field>
+        <id>user.max_clients</id>
+        <label>Max Clients</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>user.quota_gb</id>
+        <label>Traffic Quota (GB, 0 = unlimited)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>user.allow_exit_nodes</id>
+        <label>Allow Residential Exit Nodes</label>
+        <type>checkbox</type>
+        <help>If checked, this user can create clients routed through upstream country exit nodes.</help>
+    </field>
+    <field>
+        <id>user.allowed_exit_nodes</id>
+        <label>Allowed Exit Nodes (empty = all public)</label>
+        <type>select_multiple</type>
+        <help>Restrict this user to specific exit nodes, or leave blank to allow all self-service-enabled exit nodes.</help>
+    </field>
+    <field>
+        <id>user.subscription_token</id>
+        <label>Subscription Token</label>
+        <type>text</type>
+        <help>Auto-generated if left blank.</help>
+    </field>
+    <field>
+        <id>user.notes</id>
+        <label>Notes</label>
+        <type>text</type>
+    </field>
+</form>

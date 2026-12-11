@@ -1,0 +1,4 @@
+OPNsense plugin providing a 3x-ui style unified admin UI and toggleable
+Self-Service VPN portal for VLESS+Reality (Xray), Hysteria2, and AmneziaWG,
+with per-client upstream Residential/Country Exit Node routing, automatic
+health checks, and failover chains powered by a lightweight Rust daemon.

@@ -1,0 +1,583 @@
+<?php
+
+namespace OPNsense\SelfServiceVPN;
+
+/**
+ * Generates client connection artifacts across all supported protocols:
+ *  - VLESS + Reality URI (vless://)
+ *  - Hysteria2 URI (hysteria2://)
+ *  - AmneziaWG .conf (WireGuard + Jc/Jmin/Jmax/S1/S2/H1-H4)
+ *  - AmneziaVPN share URI (vpn:// using Qt qCompress + Base64URL)
+ *  - Multi-protocol subscription payloads (Base64 URI list, Clash Meta YAML, Sing-box JSON)
+ *  - Cryptographic generators (UUIDv4, X25519 keypair, random tokens)
+ */
+class ConfigExporter
+{
+    public static function generateUuidV4(): string
+    {
+        $data = random_bytes(16);
+        $data[6] = chr((ord($data[6]) & 0x0f) | 0x40);
+        $data[8] = chr((ord($data[8]) & 0x3f) | 0x80);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+    }
+
+    public static function generateToken(int $bytes = 24): string
+    {
+        return rtrim(strtr(base64_encode(random_bytes($bytes)), '+/', '-_'), '=');
+    }
+
+    public static function generatePassword(int $length = 24): string
+    {
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $max = strlen($alphabet) - 1;
+        $out = '';
+        for ($i = 0; $i < $length; $i++) {
+            $out .= $alphabet[random_int(0, $max)];
+        }
+        return $out;
+    }
+
+    /**
+     * Generate Curve25519 keypair compatible with WireGuard & AmneziaWG (base64).
+     *
+     * @return array{private_key: string, public_key: string}
+     */
+    public static function generateWireGuardKeypair(): array
+    {
+        if (function_exists('sodium_crypto_scalarmult_base')) {
+            $priv = random_bytes(32);
+            // Curve25519 clamping per RFC 7748 / WireGuard
+            $priv[0] = chr(ord($priv[0]) & 248);
+            $priv[31] = chr((ord($priv[31]) & 127) | 64);
+            $pub = sodium_crypto_scalarmult_base($priv);
+            return [
+                'private_key' => base64_encode($priv),
+                'public_key' => base64_encode($pub),
+            ];
+        }
+
+        // Fallback to awg/wg CLI if libsodium extension is absent
+        foreach (['/usr/local/bin/awg', '/usr/local/bin/wg', 'awg', 'wg'] as $bin) {
+            $priv = trim((string)@shell_exec(escapeshellcmd($bin) . ' genkey 2>/dev/null'));
+            if ($priv !== '') {
+                $cmd = 'printf %s ' . escapeshellarg($priv) . ' | ' . escapeshellcmd($bin) . ' pubkey 2>/dev/null';
+                $pub = trim((string)@shell_exec($cmd));
+                if ($pub !== '') {
+                    return ['private_key' => $priv, 'public_key' => $pub];
+                }
+            }
+        }
+
+        throw new \RuntimeException('Unable to generate WireGuard/AmneziaWG X25519 keypair (sodium or awg required).');
+    }
+
+    public static function generatePresharedKey(): string
+    {
+        return base64_encode(random_bytes(32));
+    }
+
+    /**
+     * Build VLESS + Reality URI.
+     *
+     * @param array<string, mixed> $general
+     * @param array<string, mixed> $client
+     * @param string $labelSuffix Optional label suffix (e.g. " [US]")
+     * @return string
+     */
+    public static function buildVlessUri(array $general, array $client, string $labelSuffix = ''): string
+    {
+        $uuid = trim((string)($client['vless_uuid'] ?? ''));
+        $host = trim((string)($general['public_host'] ?? ''));
+        $port = trim((string)($general['xray_port'] ?? '443'));
+        if ($uuid === '' || $host === '') {
+            return '';
+        }
+
+        $shortIds = array_values(array_filter(array_map('trim', explode(',', (string)($general['xray_reality_short_ids'] ?? '')))));
+        $sid = $shortIds[0] ?? '';
+
+        $params = [
+            'encryption' => 'none',
+            'flow' => 'xtls-rprx-vision',
+            'security' => 'reality',
+            'sni' => (string)($general['xray_reality_sni'] ?? 'www.cloudflare.com'),
+            'fp' => (string)($general['xray_fingerprint'] ?? 'chrome'),
+            'pbk' => (string)($general['xray_reality_public_key'] ?? ''),
+            'sid' => $sid,
+            'type' => 'tcp',
+        ];
+
+        $name = trim((string)($client['name'] ?? 'vless')) . '-VLESS' . $labelSuffix;
+        return sprintf(
+            'vless://%s@%s:%s?%s#%s',
+            rawurlencode($uuid),
+            $host,
+            $port,
+            http_build_query($params, '', '&', PHP_QUERY_RFC3986),
+            rawurlencode($name)
+        );
+    }
+
+    /**
+     * Build Hysteria2 URI (compatible with Shadowrocket, Sing-box, Nekoray, V2RayN, Hysteria2 CLI).
+     *
+     * @param array<string, mixed> $general
+     * @param array<string, mixed> $client
+     * @param string $labelSuffix
+     * @return string
+     */
+    public static function buildHysteria2Uri(array $general, array $client, string $labelSuffix = ''): string
+    {
+        $user = trim((string)($client['hysteria_username'] ?? ''));
+        $pass = trim((string)($client['hysteria_password'] ?? ''));
+        $host = trim((string)($general['public_host'] ?? ''));
+        $port = trim((string)($general['hysteria_port'] ?? '8443'));
+        if ($pass === '' || $host === '') {
+            return '';
+        }
+
+        $auth = $user !== ''
+            ? rawurlencode($user) . ':' . rawurlencode($pass)
+            : rawurlencode($pass);
+
+        $params = [
+            'sni' => $host,
+        ];
+        $obfs = trim((string)($general['hysteria_obfs_password'] ?? ''));
+        if ($obfs !== '') {
+            $params['obfs'] = 'salamander';
+            $params['obfs-password'] = $obfs;
+        }
+
+        $name = trim((string)($client['name'] ?? 'hysteria2')) . '-Hysteria2' . $labelSuffix;
+        return sprintf(
+            'hysteria2://%s@%s:%s/?%s#%s',
+            $auth,
+            $host,
+            $port,
+            http_build_query($params, '', '&', PHP_QUERY_RFC3986),
+            rawurlencode($name)
+        );
+    }
+
+    /**
+     * Build AmneziaWG client .conf file text.
+     *
+     * @param array<string, mixed> $general
+     * @param array<string, mixed> $client
+     * @return string
+     */
+    public static function buildAmneziaWgConf(array $general, array $client): string
+    {
+        $priv = trim((string)($client['awg_private_key'] ?? ''));
+        $addr = trim((string)($client['awg_address'] ?? ''));
+        $srvPub = trim((string)($general['awg_public_key'] ?? ''));
+        $host = trim((string)($general['public_host'] ?? ''));
+        $port = trim((string)($general['awg_port'] ?? '443'));
+        if ($priv === '' || $addr === '' || $srvPub === '' || $host === '') {
+            return '';
+        }
+
+        $lines = [
+            '[Interface]',
+            'PrivateKey = ' . $priv,
+            'Address = ' . $addr,
+        ];
+
+        $dns = trim((string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8'));
+        if ($dns !== '') {
+            $lines[] = 'DNS = ' . $dns;
+        }
+        $mtu = trim((string)($general['awg_mtu'] ?? '1280'));
+        if ($mtu !== '') {
+            $lines[] = 'MTU = ' . $mtu;
+        }
+
+        // AmneziaWG obfuscation parameters
+        $lines[] = 'Jc = ' . (int)($general['awg_jc'] ?? 4);
+        $lines[] = 'Jmin = ' . (int)($general['awg_jmin'] ?? 40);
+        $lines[] = 'Jmax = ' . (int)($general['awg_jmax'] ?? 70);
+        $lines[] = 'S1 = ' . (int)($general['awg_s1'] ?? 0);
+        $lines[] = 'S2 = ' . (int)($general['awg_s2'] ?? 0);
+        $lines[] = 'H1 = ' . (string)($general['awg_h1'] ?? '1');
+        $lines[] = 'H2 = ' . (string)($general['awg_h2'] ?? '2');
+        $lines[] = 'H3 = ' . (string)($general['awg_h3'] ?? '3');
+        $lines[] = 'H4 = ' . (string)($general['awg_h4'] ?? '4');
+
+        $lines[] = '';
+        $lines[] = '[Peer]';
+        $lines[] = 'PublicKey = ' . $srvPub;
+        $psk = trim((string)($client['awg_preshared_key'] ?? ''));
+        if ($psk !== '') {
+            $lines[] = 'PresharedKey = ' . $psk;
+        }
+        $lines[] = 'AllowedIPs = 0.0.0.0/0, ::/0';
+        $lines[] = 'Endpoint = ' . $host . ':' . $port;
+        $lines[] = 'PersistentKeepalive = 25';
+
+        return implode("\n", $lines) . "\n";
+    }
+
+    /**
+     * Encode JSON string into AmneziaVPN `vpn://` URI using Qt qCompress + Base64URL (no padding).
+     * Matches amnezia-vpn/amnezia-client ExportController::generateVpnUrl().
+     */
+    public static function encodeAmneziaVpnUri(array $payload): string
+    {
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            throw new \RuntimeException('Failed to JSON-encode AmneziaVPN payload.');
+        }
+        $compressed = gzcompress($json, 8);
+        if ($compressed === false) {
+            throw new \RuntimeException('Failed to zlib-compress AmneziaVPN payload.');
+        }
+        // Qt qCompress prepends a 4-byte big-endian uncompressed length header
+        $qCompressed = pack('N', strlen($json)) . $compressed;
+        $b64url = rtrim(strtr(base64_encode($qCompressed), '+/', '-_'), '=');
+        return 'vpn://' . $b64url;
+    }
+
+    /**
+     * Decode an AmneziaVPN `vpn://` URI back into its PHP array (useful for verification & tests).
+     *
+     * @return array<string, mixed>
+     */
+    public static function decodeAmneziaVpnUri(string $uri): array
+    {
+        if (strpos($uri, 'vpn://') !== 0) {
+            throw new \InvalidArgumentException('URI must start with vpn://');
+        }
+        $b64 = strtr(substr($uri, 6), '-_', '+/');
+        $pad = strlen($b64) % 4;
+        if ($pad > 0) {
+            $b64 .= str_repeat('=', 4 - $pad);
+        }
+        $raw = base64_decode($b64, true);
+        if ($raw === false || strlen($raw) < 5) {
+            throw new \RuntimeException('Invalid base64url payload in vpn:// URI');
+        }
+        $expectedLen = unpack('Nlen', substr($raw, 0, 4))['len'];
+        $json = @gzuncompress(substr($raw, 4));
+        if ($json === false || strlen($json) !== $expectedLen) {
+            throw new \RuntimeException('Failed to decompress Qt qCompress payload');
+        }
+        $decoded = json_decode($json, true);
+        if (!is_array($decoded)) {
+            throw new \RuntimeException('Invalid JSON inside vpn:// URI');
+        }
+        return $decoded;
+    }
+
+    /**
+     * Build AmneziaVPN `vpn://` URI for an AmneziaWG client (importable directly into AmneziaVPN iOS/Android/macOS/Windows).
+     *
+     * @param array<string, mixed> $general
+     * @param array<string, mixed> $client
+     * @param string $labelSuffix
+     * @return string
+     */
+    public static function buildAmneziaAwgVpnUri(array $general, array $client, string $labelSuffix = ''): string
+    {
+        $conf = self::buildAmneziaWgConf($general, $client);
+        if ($conf === '') {
+            return '';
+        }
+
+        $dnsList = array_values(array_filter(array_map('trim', explode(',', (string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8')))));
+        $dns1 = $dnsList[0] ?? '1.1.1.1';
+        $dns2 = $dnsList[1] ?? '8.8.8.8';
+        $clientIp = explode('/', trim((string)($client['awg_address'] ?? '')))[0];
+        $host = trim((string)($general['public_host'] ?? ''));
+        $port = (int)($general['awg_port'] ?? 443);
+
+        $lastConfig = [
+            'H1' => (string)($general['awg_h1'] ?? '1'),
+            'H2' => (string)($general['awg_h2'] ?? '2'),
+            'H3' => (string)($general['awg_h3'] ?? '3'),
+            'H4' => (string)($general['awg_h4'] ?? '4'),
+            'Jc' => (string)(int)($general['awg_jc'] ?? 4),
+            'Jmax' => (string)(int)($general['awg_jmax'] ?? 70),
+            'Jmin' => (string)(int)($general['awg_jmin'] ?? 40),
+            'S1' => (string)(int)($general['awg_s1'] ?? 0),
+            'S2' => (string)(int)($general['awg_s2'] ?? 0),
+            'allowed_ips' => ['0.0.0.0/0', '::/0'],
+            'client_ip' => $clientIp,
+            'client_priv_key' => (string)($client['awg_private_key'] ?? ''),
+            'client_pub_key' => (string)($client['awg_public_key'] ?? ''),
+            'config' => $conf,
+            'hostName' => $host,
+            'mtu' => (string)(int)($general['awg_mtu'] ?? 1280),
+            'persistent_keep_alive' => '25',
+            'port' => $port,
+            'psk_key' => (string)($client['awg_preshared_key'] ?? ''),
+            'server_pub_key' => (string)($general['awg_public_key'] ?? ''),
+        ];
+
+        $payload = [
+            'containers' => [
+                [
+                    'awg' => [
+                        'H1' => (string)($general['awg_h1'] ?? '1'),
+                        'H2' => (string)($general['awg_h2'] ?? '2'),
+                        'H3' => (string)($general['awg_h3'] ?? '3'),
+                        'H4' => (string)($general['awg_h4'] ?? '4'),
+                        'Jc' => (string)(int)($general['awg_jc'] ?? 4),
+                        'Jmax' => (string)(int)($general['awg_jmax'] ?? 70),
+                        'Jmin' => (string)(int)($general['awg_jmin'] ?? 40),
+                        'S1' => (string)(int)($general['awg_s1'] ?? 0),
+                        'S2' => (string)(int)($general['awg_s2'] ?? 0),
+                        'last_config' => json_encode($lastConfig, JSON_UNESCAPED_SLASHES),
+                        'port' => (string)$port,
+                        'transport_proto' => 'udp',
+                    ],
+                    'container' => 'amnezia-awg',
+                ],
+            ],
+            'defaultContainer' => 'amnezia-awg',
+            'description' => trim((string)($client['name'] ?? 'AmneziaWG')) . $labelSuffix,
+            'dns1' => $dns1,
+            'dns2' => $dns2,
+            'hostName' => $host,
+        ];
+
+        return self::encodeAmneziaVpnUri($payload);
+    }
+
+    /**
+     * Export complete bundle for a single client.
+     *
+     * @param array<string, mixed> $general
+     * @param array<string, mixed> $client
+     * @param array<string, mixed>|null $exitNode
+     * @return array<string, mixed>
+     */
+    public static function exportClientBundle(array $general, array $client, ?array $exitNode = null): array
+    {
+        $suffix = '';
+        if ($exitNode !== null) {
+            $flag = ExitNodeResolver::countryFlag((string)($exitNode['country_code'] ?? ''));
+            $cc = strtoupper((string)($exitNode['country_code'] ?? ''));
+            $suffix = ' ' . trim($flag . ' ' . $cc);
+        }
+
+        $vlessUri = ((string)($client['enable_vless'] ?? '0') === '1' && (string)($general['xray_enabled'] ?? '1') === '1')
+            ? self::buildVlessUri($general, $client, $suffix)
+            : '';
+
+        $hysteriaUri = ((string)($client['enable_hysteria'] ?? '0') === '1' && (string)($general['hysteria_enabled'] ?? '1') === '1')
+            ? self::buildHysteria2Uri($general, $client, $suffix)
+            : '';
+
+        $awgConf = ((string)($client['enable_awg'] ?? '0') === '1' && (string)($general['awg_enabled'] ?? '1') === '1')
+            ? self::buildAmneziaWgConf($general, $client)
+            : '';
+
+        $amneziaVpnUri = $awgConf !== ''
+            ? self::buildAmneziaAwgVpnUri($general, $client, $suffix)
+            : '';
+
+        $uris = array_values(array_filter([$vlessUri, $hysteriaUri]));
+
+        return [
+            'vless_uri' => $vlessUri,
+            'hysteria2_uri' => $hysteriaUri,
+            'awg_conf' => $awgConf,
+            'amnezia_vpn_uri' => $amneziaVpnUri,
+            'subscription_base64' => base64_encode(implode("\n", $uris)),
+        ];
+    }
+
+    /**
+     * Build Clash Meta / Mihomo YAML subscription for a list of clients.
+     *
+     * @param array<string, mixed> $general
+     * @param array<int, array{client: array<string, mixed>, exit_node: ?array<string, mixed>}> $items
+     * @return string
+     */
+    public static function buildClashSubscription(array $general, array $items): string
+    {
+        $host = trim((string)($general['public_host'] ?? ''));
+        $shortIds = array_values(array_filter(array_map('trim', explode(',', (string)($general['xray_reality_short_ids'] ?? '')))));
+        $sid = $shortIds[0] ?? '';
+
+        $proxies = [];
+        $names = [];
+
+        foreach ($items as $item) {
+            $c = $item['client'];
+            $ex = $item['exit_node'];
+            $suffix = $ex ? (' [' . strtoupper((string)($ex['country_code'] ?? '')) . ']') : '';
+
+            if ((string)($c['enable_vless'] ?? '0') === '1' && !empty($c['vless_uuid'])) {
+                $pName = $c['name'] . '-VLESS' . $suffix;
+                $names[] = $pName;
+                $proxies[] = [
+                    '  - name: ' . json_encode($pName),
+                    '    type: vless',
+                    '    server: ' . $host,
+                    '    port: ' . (int)($general['xray_port'] ?? 443),
+                    '    uuid: ' . $c['vless_uuid'],
+                    '    network: tcp',
+                    '    tls: true',
+                    '    udp: true',
+                    '    flow: xtls-rprx-vision',
+                    '    servername: ' . (string)($general['xray_reality_sni'] ?? 'www.cloudflare.com'),
+                    '    client-fingerprint: ' . (string)($general['xray_fingerprint'] ?? 'chrome'),
+                    '    reality-opts:',
+                    '      public-key: ' . (string)($general['xray_reality_public_key'] ?? ''),
+                    '      short-id: ' . json_encode($sid),
+                ];
+            }
+
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+                $pName = $c['name'] . '-Hysteria2' . $suffix;
+                $names[] = $pName;
+                $auth = !empty($c['hysteria_username'])
+                    ? ($c['hysteria_username'] . ':' . $c['hysteria_password'])
+                    : $c['hysteria_password'];
+                $block = [
+                    '  - name: ' . json_encode($pName),
+                    '    type: hysteria2',
+                    '    server: ' . $host,
+                    '    port: ' . (int)($general['hysteria_port'] ?? 8443),
+                    '    password: ' . json_encode($auth),
+                    '    sni: ' . $host,
+                ];
+                if (!empty($general['hysteria_obfs_password'])) {
+                    $block[] = '    obfs: salamander';
+                    $block[] = '    obfs-password: ' . json_encode((string)$general['hysteria_obfs_password']);
+                }
+                $proxies[] = $block;
+            }
+        }
+
+        $yaml = ["proxies:"];
+        foreach ($proxies as $block) {
+            foreach ($block as $line) {
+                $yaml[] = $line;
+            }
+        }
+        $yaml[] = '';
+        $yaml[] = 'proxy-groups:';
+        $yaml[] = '  - name: "SelfService-VPN"';
+        $yaml[] = '    type: select';
+        $yaml[] = '    proxies:';
+        foreach ($names as $n) {
+            $yaml[] = '      - ' . json_encode($n);
+        }
+        $yaml[] = '      - DIRECT';
+        $yaml[] = '';
+        $yaml[] = 'rules:';
+        $yaml[] = '  - MATCH,SelfService-VPN';
+
+        return implode("\n", $yaml) . "\n";
+    }
+
+    /**
+     * Build Sing-Box 1.10+ JSON outbound subscription profile for a list of clients.
+     *
+     * @param array<string, mixed> $general
+     * @param array<int, array{client: array<string, mixed>, exit_node?: array<string, mixed>|null}> $items
+     * @return string
+     */
+    public static function buildSingboxSubscription(array $general, array $items): string
+    {
+        $host = trim((string)($general['public_host'] ?? ''));
+        $shortIds = array_values(array_filter(array_map('trim', explode(',', (string)($general['xray_reality_short_ids'] ?? '')))));
+        $sid = $shortIds[0] ?? '';
+
+        $outbounds = [];
+        $tags = [];
+
+        foreach ($items as $item) {
+            $c = $item['client'];
+            $en = $item['exit_node'] ?? null;
+            $suffix = $en !== null && !empty($en['country_code']) ? (' [' . strtoupper((string)$en['country_code']) . ']') : '';
+
+            if ((string)($c['enable_vless'] ?? '0') === '1' && !empty($c['vless_uuid'])) {
+                $tag = $c['name'] . '-VLESS' . $suffix;
+                $tags[] = $tag;
+                $outbounds[] = [
+                    'type' => 'vless',
+                    'tag' => $tag,
+                    'server' => $host,
+                    'server_port' => (int)($general['xray_port'] ?? 443),
+                    'uuid' => (string)$c['vless_uuid'],
+                    'flow' => 'xtls-rprx-vision',
+                    'tls' => [
+                        'enabled' => true,
+                        'server_name' => (string)($general['xray_reality_sni'] ?? 'www.cloudflare.com'),
+                        'utls' => [
+                            'enabled' => true,
+                            'fingerprint' => (string)($general['xray_fingerprint'] ?? 'chrome'),
+                        ],
+                        'reality' => [
+                            'enabled' => true,
+                            'public_key' => (string)($general['xray_reality_public_key'] ?? ''),
+                            'short_id' => $sid,
+                        ],
+                    ],
+                ];
+            }
+
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+                $tag = $c['name'] . '-Hysteria2' . $suffix;
+                $tags[] = $tag;
+                $password = !empty($c['hysteria_username'])
+                    ? ($c['hysteria_username'] . ':' . $c['hysteria_password'])
+                    : (string)$c['hysteria_password'];
+                $ob = [
+                    'type' => 'hysteria2',
+                    'tag' => $tag,
+                    'server' => $host,
+                    'server_port' => (int)($general['hysteria_port'] ?? 8443),
+                    'password' => $password,
+                    'tls' => [
+                        'enabled' => true,
+                        'server_name' => $host,
+                    ],
+                ];
+                if (!empty($general['hysteria_obfs_password'])) {
+                    $ob['obfs'] = [
+                        'type' => 'salamander',
+                        'password' => (string)$general['hysteria_obfs_password'],
+                    ];
+                }
+                $outbounds[] = $ob;
+            }
+        }
+
+        $selectorOutbounds = array_merge($tags, ['direct']);
+        $allOutbounds = array_merge(
+            [['type' => 'selector', 'tag' => 'SelfService-VPN', 'outbounds' => $selectorOutbounds]],
+            $outbounds,
+            [
+                ['type' => 'direct', 'tag' => 'direct'],
+                ['type' => 'block', 'tag' => 'block'],
+            ]
+        );
+
+        return (string)json_encode([
+            'outbounds' => $allOutbounds,
+            'route' => ['final' => 'SelfService-VPN'],
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * Generate Xray Reality X25519 keypair (base64url unpadded) + random 8-byte hex shortId.
+     *
+     * @return array{private_key: string, public_key: string, short_id: string}
+     */
+    public static function generateRealityKeypair(): array
+    {
+        $pair = self::generateWireGuardKeypair();
+        $privRaw = base64_decode($pair['private_key'], true);
+        $pubRaw = base64_decode($pair['public_key'], true);
+        return [
+            'private_key' => rtrim(strtr(base64_encode((string)$privRaw), '+/', '-_'), '='),
+            'public_key' => rtrim(strtr(base64_encode((string)$pubRaw), '+/', '-_'), '='),
+            'short_id' => bin2hex(random_bytes(8)),
+        ];
+    }
+}

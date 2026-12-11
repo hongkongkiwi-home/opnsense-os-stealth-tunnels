@@ -1,0 +1,5 @@
+/daemon/target/
+/dist/
+/.freebsd-sysroot/
+.DS_Store
+*.swp

@@ -1,0 +1,24 @@
+#!/bin/sh
+# OPNsense boot / restart hook for Self-Service VPN Rust daemon
+
+DAEMON="/usr/local/bin/selfservicevpn-daemon"
+PIDFILE="/var/run/selfservicevpn-daemon.pid"
+
+if [ ! -x "$DAEMON" ]; then
+    echo "selfservicevpn-daemon binary not found at $DAEMON"
+    exit 0
+fi
+
+# Stop existing daemon if running
+if [ -f "$PIDFILE" ]; then
+    OLD_PID=$(cat "$PIDFILE" 2>/dev/null)
+    if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+        kill "$OLD_PID" 2>/dev/null
+        sleep 1
+    fi
+    rm -f "$PIDFILE"
+fi
+
+# Render configs on boot and start background healthcheck + optional portal daemon
+"$DAEMON" reconfigure >/dev/null 2>&1 || true
+/usr/sbin/daemon -f -p "$PIDFILE" "$DAEMON" serve

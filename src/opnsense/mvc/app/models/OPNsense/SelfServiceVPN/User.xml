@@ -1,0 +1,66 @@
+<model>
+    <mount>//OPNsense/SelfServiceVPN/users</mount>
+    <description>Self-Service VPN Users</description>
+    <version>1.0.0</version>
+    <items>
+        <users>
+            <user type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <username type="TextField">
+                    <Required>Y</Required>
+                    <mask>/^[a-zA-Z0-9._\-]{1,64}$/</mask>
+                </username>
+                <display_name type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </display_name>
+                <email type="EmailField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </email>
+                <opnsense_user type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </opnsense_user>
+                <subscription_token type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </subscription_token>
+                <max_clients type="IntegerField">
+                    <Default>5</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>100</MaximumValue>
+                    <Required>Y</Required>
+                </max_clients>
+                <quota_gb type="IntegerField">
+                    <Default>0</Default>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>1000000</MaximumValue>
+                    <Required>Y</Required>
+                </quota_gb>
+                <allow_exit_nodes type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </allow_exit_nodes>
+                <allowed_exit_nodes type="ModelRelationField">
+                    <Model>
+                        <exitnodes>
+                            <source>OPNsense.SelfServiceVPN.ExitNode</source>
+                            <items>exitnodes.exitnode</items>
+                            <display>name</display>
+                        </exitnodes>
+                    </Model>
+                    <Multiple>Y</Multiple>
+                    <Required>N</Required>
+                </allowed_exit_nodes>
+                <notes type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </notes>
+            </user>
+        </users>
+    </items>
+</model>

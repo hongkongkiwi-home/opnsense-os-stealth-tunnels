@@ -1,0 +1,99 @@
+<form>
+    <field>
+        <id>exitnode.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>exitnode.name</id>
+        <label>Display Name</label>
+        <type>text</type>
+        <help>Friendly name shown to admins and users (e.g. "US Residential - New York").</help>
+    </field>
+    <field>
+        <id>exitnode.tag</id>
+        <label>Routing Tag</label>
+        <type>text</type>
+        <help>Unique lowercase slug used in Xray/Hysteria2 outbounds (e.g. us-res-nyc).</help>
+    </field>
+    <field>
+        <id>exitnode.country_code</id>
+        <label>Country Code (ISO-2)</label>
+        <type>text</type>
+        <help>Two-letter uppercase ISO country code (e.g. US, GB, JP, HK, DE).</help>
+    </field>
+    <field>
+        <id>exitnode.country_name</id>
+        <label>Country Name</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>exitnode.city</id>
+        <label>City / Region</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>exitnode.provider_type</id>
+        <label>Provider Type</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <id>exitnode.protocol</id>
+        <label>Upstream Proxy Protocol</label>
+        <type>dropdown</type>
+        <help>SOCKS5 (supports TCP+UDP) or HTTP CONNECT proxy.</help>
+    </field>
+    <field>
+        <id>exitnode.host</id>
+        <label>Proxy Host / IP</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>exitnode.port</id>
+        <label>Proxy Port</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>exitnode.username</id>
+        <label>Proxy Username</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>exitnode.password</id>
+        <label>Proxy Password</label>
+        <type>password</type>
+    </field>
+    <field>
+        <id>exitnode.udp_enabled</id>
+        <label>UDP Support (SOCKS5)</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>exitnode.fallback_exit_node</id>
+        <label>Fallback Exit Node</label>
+        <type>dropdown</type>
+        <help>Automatic failover target if this exit node becomes unreachable.</help>
+    </field>
+    <field>
+        <id>exitnode.priority</id>
+        <label>Priority</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>exitnode.allow_self_service</id>
+        <label>Allow in Self-Service Portal</label>
+        <type>checkbox</type>
+        <help>If checked, authorized end-users can select this country exit node when creating clients.</help>
+    </field>
+    <field>
+        <id>exitnode.health_check_url</id>
+        <label>Health Check URL</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.notes</id>
+        <label>Notes</label>
+        <type>text</type>
+    </field>
+</form>

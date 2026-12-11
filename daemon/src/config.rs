@@ -1,0 +1,464 @@
+use quick_xml::events::Event;
+use quick_xml::Reader;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PluginConfig {
+    pub general: GeneralConfig,
+    pub exit_nodes: BTreeMap<String, ExitNodeConfig>,
+    pub users: BTreeMap<String, UserConfig>,
+    pub clients: BTreeMap<String, ClientConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GeneralConfig {
+    pub enabled: bool,
+    pub public_host: String,
+    // Xray VLESS + Reality
+    pub xray_enabled: bool,
+    pub xray_binary: String,
+    pub xray_config_path: String,
+    pub xray_port: u16,
+    pub xray_api_port: u16,
+    pub xray_reality_dest: String,
+    pub xray_reality_sni: String,
+    pub xray_reality_private_key: String,
+    pub xray_reality_public_key: String,
+    pub xray_reality_short_ids: String,
+    pub xray_fingerprint: String,
+    // Hysteria2
+    pub hysteria_enabled: bool,
+    pub hysteria_binary: String,
+    pub hysteria_config_path: String,
+    pub hysteria_port: u16,
+    pub hysteria_cert_path: String,
+    pub hysteria_key_path: String,
+    pub hysteria_obfs_password: String,
+    pub hysteria_masquerade_url: String,
+    pub hysteria_stats_listen: String,
+    pub hysteria_stats_secret: String,
+    // AmneziaWG
+    pub awg_enabled: bool,
+    pub awg_interface: String,
+    pub awg_config_path: String,
+    pub awg_port: u16,
+    pub awg_subnet: String,
+    pub awg_dns: String,
+    pub awg_mtu: u16,
+    pub awg_private_key: String,
+    pub awg_public_key: String,
+    pub awg_jc: u32,
+    pub awg_jmin: u32,
+    pub awg_jmax: u32,
+    pub awg_s1: u32,
+    pub awg_s2: u32,
+    pub awg_h1: String,
+    pub awg_h2: String,
+    pub awg_h3: String,
+    pub awg_h4: String,
+    // Exit Node Failover & Bridge
+    pub exit_healthcheck_enabled: bool,
+    pub exit_healthcheck_interval: u64,
+    pub exit_failover_policy: String,
+    pub awg_exit_bridge_enabled: bool,
+    pub awg_exit_tproxy_port: u16,
+    // Self-Service Portal
+    pub portal_enabled: bool,
+    pub portal_listen_host: String,
+    pub portal_listen_port: u16,
+    pub portal_public_url: String,
+    pub portal_auth_server: String,
+    pub portal_allow_client_create: bool,
+    pub portal_allow_exit_node_pick: bool,
+    pub portal_default_max_clients: u32,
+}
+
+impl Default for GeneralConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            public_host: "home.starship.nexus".into(),
+            xray_enabled: true,
+            xray_binary: "/usr/local/bin/xray".into(),
+            xray_config_path: "/usr/local/etc/xray/config.json".into(),
+            xray_port: 443,
+            xray_api_port: 10085,
+            xray_reality_dest: "www.cloudflare.com:443".into(),
+            xray_reality_sni: "www.cloudflare.com".into(),
+            xray_reality_private_key: String::new(),
+            xray_reality_public_key: String::new(),
+            xray_reality_short_ids: "a1b2c3d4".into(),
+            xray_fingerprint: "chrome".into(),
+            hysteria_enabled: true,
+            hysteria_binary: "/usr/local/bin/hysteria".into(),
+            hysteria_config_path: "/usr/local/etc/hysteria/config.yaml".into(),
+            hysteria_port: 8443,
+            hysteria_cert_path: "/var/db/hysteria-acme/fullchain.pem".into(),
+            hysteria_key_path: "/var/db/hysteria-acme/privkey.pem".into(),
+            hysteria_obfs_password: String::new(),
+            hysteria_masquerade_url: "https://www.cloudflare.com".into(),
+            hysteria_stats_listen: "127.0.0.1:9999".into(),
+            hysteria_stats_secret: String::new(),
+            awg_enabled: true,
+            awg_interface: "awg0".into(),
+            awg_config_path: "/usr/local/etc/amnezia/awg0.conf".into(),
+            awg_port: 443,
+            awg_subnet: "10.66.66.1/24".into(),
+            awg_dns: "1.1.1.1, 8.8.8.8".into(),
+            awg_mtu: 1280,
+            awg_private_key: String::new(),
+            awg_public_key: String::new(),
+            awg_jc: 4,
+            awg_jmin: 40,
+            awg_jmax: 70,
+            awg_s1: 0,
+            awg_s2: 0,
+            awg_h1: "1".into(),
+            awg_h2: "2".into(),
+            awg_h3: "3".into(),
+            awg_h4: "4".into(),
+            exit_healthcheck_enabled: true,
+            exit_healthcheck_interval: 60,
+            exit_failover_policy: "fallback_then_direct".into(),
+            awg_exit_bridge_enabled: true,
+            awg_exit_tproxy_port: 12345,
+            portal_enabled: false,
+            portal_listen_host: "127.0.0.1".into(),
+            portal_listen_port: 8444,
+            portal_public_url: String::new(),
+            portal_auth_server: "Local Database".into(),
+            portal_allow_client_create: true,
+            portal_allow_exit_node_pick: true,
+            portal_default_max_clients: 5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ExitNodeConfig {
+    pub uuid: String,
+    pub enabled: bool,
+    pub name: String,
+    pub tag: String,
+    pub country_code: String,
+    pub country_name: String,
+    pub city: String,
+    pub provider_type: String,
+    pub protocol: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+    pub udp_enabled: bool,
+    pub fallback_exit_node: String,
+    pub priority: u32,
+    pub allow_self_service: bool,
+    pub health_check_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct UserConfig {
+    pub uuid: String,
+    pub enabled: bool,
+    pub username: String,
+    pub display_name: String,
+    pub email: String,
+    pub opnsense_user: String,
+    pub max_clients: u32,
+    pub quota_gb: u64,
+    pub allow_exit_nodes: bool,
+    pub allowed_exit_nodes: Vec<String>,
+    pub subscription_token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ClientConfig {
+    pub uuid: String,
+    pub enabled: bool,
+    pub name: String,
+    pub owner_user: String,
+    pub enable_vless: bool,
+    pub enable_hysteria: bool,
+    pub enable_awg: bool,
+    pub vless_uuid: String,
+    pub hysteria_username: String,
+    pub hysteria_password: String,
+    pub awg_private_key: String,
+    pub awg_public_key: String,
+    pub awg_preshared_key: String,
+    pub awg_address: String,
+    pub exit_node: String,
+    pub fallback_exit_node: String,
+    pub exit_failover_override: String,
+    pub quota_gb: u64,
+    pub expiry_date: String,
+    pub subscription_token: String,
+}
+
+fn as_bool(val: Option<&String>, default: bool) -> bool {
+    match val.map(|s| s.trim()) {
+        Some("1") | Some("true") | Some("yes") => true,
+        Some("0") | Some("false") | Some("no") => false,
+        _ => default,
+    }
+}
+
+fn as_u16(val: Option<&String>, default: u16) -> u16 {
+    val.and_then(|s| s.trim().parse::<u16>().ok()).unwrap_or(default)
+}
+
+fn as_u32(val: Option<&String>, default: u32) -> u32 {
+    val.and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(default)
+}
+
+fn as_u64(val: Option<&String>, default: u64) -> u64 {
+    val.and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(default)
+}
+
+fn as_str(val: Option<&String>, default: &str) -> String {
+    val.map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| default.to_string())
+}
+
+/// Parse OPNsense `/conf/config.xml` and extract `<OPNsense><SelfServiceVPN>...</SelfServiceVPN></OPNsense>`.
+pub fn load_from_opnsense_xml<P: AsRef<Path>>(path: P) -> Result<PluginConfig, String> {
+    let xml = fs::read_to_string(path.as_ref())
+        .map_err(|e| format!("failed to read {}: {}", path.as_ref().display(), e))?;
+    parse_opnsense_xml(&xml)
+}
+
+pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().trim_text(true);
+
+    let mut cfg = PluginConfig::default();
+    let mut stack: Vec<String> = Vec::new();
+    let mut cur_uuid: Option<String> = None;
+    let mut cur_map: BTreeMap<String, String> = BTreeMap::new();
+    let mut general_map: BTreeMap<String, String> = BTreeMap::new();
+    let mut buf = Vec::new();
+
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                let mut uuid_attr = None;
+                for attr in e.attributes().flatten() {
+                    if attr.key.as_ref() == b"uuid" {
+                        uuid_attr = Some(String::from_utf8_lossy(&attr.value).to_string());
+                    }
+                }
+                stack.push(name.clone());
+                let path = stack.join("/");
+                if path.ends_with("OPNsense/SelfServiceVPN/exitnodes/exitnodes/exitnode")
+                    || path.ends_with("OPNsense/SelfServiceVPN/users/users/user")
+                    || path.ends_with("OPNsense/SelfServiceVPN/clients/clients/client")
+                {
+                    cur_uuid = uuid_attr;
+                    cur_map.clear();
+                }
+            }
+            Ok(Event::Text(e)) => {
+                let text = e.unescape().unwrap_or_default().to_string();
+                let path = stack.join("/");
+                if let Some(leaf) = stack.last() {
+                    if path.contains("OPNsense/SelfServiceVPN/general/") && stack.len() >= 4 {
+                        general_map.insert(leaf.clone(), text);
+                    } else if cur_uuid.is_some() {
+                        cur_map.insert(leaf.clone(), text);
+                    }
+                }
+            }
+            Ok(Event::End(_)) => {
+                let path = stack.join("/");
+                if path.ends_with("OPNsense/SelfServiceVPN/exitnodes/exitnodes/exitnode") {
+                    if let Some(uuid) = cur_uuid.take() {
+                        let node = ExitNodeConfig {
+                            uuid: uuid.clone(),
+                            enabled: as_bool(cur_map.get("enabled"), true),
+                            name: as_str(cur_map.get("name"), &uuid),
+                            tag: as_str(cur_map.get("tag"), &uuid),
+                            country_code: as_str(cur_map.get("country_code"), "US").to_uppercase(),
+                            country_name: as_str(cur_map.get("country_name"), ""),
+                            city: as_str(cur_map.get("city"), ""),
+                            provider_type: as_str(cur_map.get("provider_type"), "residential"),
+                            protocol: as_str(cur_map.get("protocol"), "socks5").to_lowercase(),
+                            host: as_str(cur_map.get("host"), ""),
+                            port: as_u16(cur_map.get("port"), 1080),
+                            username: as_str(cur_map.get("username"), ""),
+                            password: as_str(cur_map.get("password"), ""),
+                            udp_enabled: as_bool(cur_map.get("udp_enabled"), true),
+                            fallback_exit_node: as_str(cur_map.get("fallback_exit_node"), ""),
+                            priority: as_u32(cur_map.get("priority"), 100),
+                            allow_self_service: as_bool(cur_map.get("allow_self_service"), true),
+                            health_check_url: as_str(
+                                cur_map.get("health_check_url"),
+                                "https://1.1.1.1/cdn-cgi/trace",
+                            ),
+                        };
+                        cfg.exit_nodes.insert(uuid, node);
+                    }
+                    cur_map.clear();
+                } else if path.ends_with("OPNsense/SelfServiceVPN/users/users/user") {
+                    if let Some(uuid) = cur_uuid.take() {
+                        let allowed = as_str(cur_map.get("allowed_exit_nodes"), "")
+                            .split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect();
+                        let user = UserConfig {
+                            uuid: uuid.clone(),
+                            enabled: as_bool(cur_map.get("enabled"), true),
+                            username: as_str(cur_map.get("username"), ""),
+                            display_name: as_str(cur_map.get("display_name"), ""),
+                            email: as_str(cur_map.get("email"), ""),
+                            opnsense_user: as_str(cur_map.get("opnsense_user"), ""),
+                            max_clients: as_u32(cur_map.get("max_clients"), 5),
+                            quota_gb: as_u64(cur_map.get("quota_gb"), 0),
+                            allow_exit_nodes: as_bool(cur_map.get("allow_exit_nodes"), true),
+                            allowed_exit_nodes: allowed,
+                            subscription_token: as_str(cur_map.get("subscription_token"), ""),
+                        };
+                        cfg.users.insert(uuid, user);
+                    }
+                    cur_map.clear();
+                } else if path.ends_with("OPNsense/SelfServiceVPN/clients/clients/client") {
+                    if let Some(uuid) = cur_uuid.take() {
+                        let client = ClientConfig {
+                            uuid: uuid.clone(),
+                            enabled: as_bool(cur_map.get("enabled"), true),
+                            name: as_str(cur_map.get("name"), &uuid),
+                            owner_user: as_str(cur_map.get("owner_user"), ""),
+                            enable_vless: as_bool(cur_map.get("enable_vless"), true),
+                            enable_hysteria: as_bool(cur_map.get("enable_hysteria"), true),
+                            enable_awg: as_bool(cur_map.get("enable_awg"), true),
+                            vless_uuid: as_str(cur_map.get("vless_uuid"), ""),
+                            hysteria_username: as_str(cur_map.get("hysteria_username"), ""),
+                            hysteria_password: as_str(cur_map.get("hysteria_password"), ""),
+                            awg_private_key: as_str(cur_map.get("awg_private_key"), ""),
+                            awg_public_key: as_str(cur_map.get("awg_public_key"), ""),
+                            awg_preshared_key: as_str(cur_map.get("awg_preshared_key"), ""),
+                            awg_address: as_str(cur_map.get("awg_address"), ""),
+                            exit_node: as_str(cur_map.get("exit_node"), ""),
+                            fallback_exit_node: as_str(cur_map.get("fallback_exit_node"), ""),
+                            exit_failover_override: as_str(
+                                cur_map.get("exit_failover_override"),
+                                "inherit",
+                            ),
+                            quota_gb: as_u64(cur_map.get("quota_gb"), 0),
+                            expiry_date: as_str(cur_map.get("expiry_date"), ""),
+                            subscription_token: as_str(cur_map.get("subscription_token"), ""),
+                        };
+                        cfg.clients.insert(uuid, client);
+                    }
+                    cur_map.clear();
+                }
+                stack.pop();
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(format!("XML parse error: {}", e)),
+            _ => {}
+        }
+        buf.clear();
+    }
+
+    let d = GeneralConfig::default();
+    cfg.general = GeneralConfig {
+        enabled: as_bool(general_map.get("enabled"), d.enabled),
+        public_host: as_str(general_map.get("public_host"), &d.public_host),
+        xray_enabled: as_bool(general_map.get("xray_enabled"), d.xray_enabled),
+        xray_binary: as_str(general_map.get("xray_binary"), &d.xray_binary),
+        xray_config_path: as_str(general_map.get("xray_config_path"), &d.xray_config_path),
+        xray_port: as_u16(general_map.get("xray_port"), d.xray_port),
+        xray_api_port: as_u16(general_map.get("xray_api_port"), d.xray_api_port),
+        xray_reality_dest: as_str(general_map.get("xray_reality_dest"), &d.xray_reality_dest),
+        xray_reality_sni: as_str(general_map.get("xray_reality_sni"), &d.xray_reality_sni),
+        xray_reality_private_key: as_str(general_map.get("xray_reality_private_key"), ""),
+        xray_reality_public_key: as_str(general_map.get("xray_reality_public_key"), ""),
+        xray_reality_short_ids: as_str(
+            general_map.get("xray_reality_short_ids"),
+            &d.xray_reality_short_ids,
+        ),
+        xray_fingerprint: as_str(general_map.get("xray_fingerprint"), &d.xray_fingerprint),
+        hysteria_enabled: as_bool(general_map.get("hysteria_enabled"), d.hysteria_enabled),
+        hysteria_binary: as_str(general_map.get("hysteria_binary"), &d.hysteria_binary),
+        hysteria_config_path: as_str(
+            general_map.get("hysteria_config_path"),
+            &d.hysteria_config_path,
+        ),
+        hysteria_port: as_u16(general_map.get("hysteria_port"), d.hysteria_port),
+        hysteria_cert_path: as_str(general_map.get("hysteria_cert_path"), &d.hysteria_cert_path),
+        hysteria_key_path: as_str(general_map.get("hysteria_key_path"), &d.hysteria_key_path),
+        hysteria_obfs_password: as_str(general_map.get("hysteria_obfs_password"), ""),
+        hysteria_masquerade_url: as_str(
+            general_map.get("hysteria_masquerade_url"),
+            &d.hysteria_masquerade_url,
+        ),
+        hysteria_stats_listen: as_str(
+            general_map.get("hysteria_stats_listen"),
+            &d.hysteria_stats_listen,
+        ),
+        hysteria_stats_secret: as_str(general_map.get("hysteria_stats_secret"), ""),
+        awg_enabled: as_bool(general_map.get("awg_enabled"), d.awg_enabled),
+        awg_interface: as_str(general_map.get("awg_interface"), &d.awg_interface),
+        awg_config_path: as_str(general_map.get("awg_config_path"), &d.awg_config_path),
+        awg_port: as_u16(general_map.get("awg_port"), d.awg_port),
+        awg_subnet: as_str(general_map.get("awg_subnet"), &d.awg_subnet),
+        awg_dns: as_str(general_map.get("awg_dns"), &d.awg_dns),
+        awg_mtu: as_u16(general_map.get("awg_mtu"), d.awg_mtu),
+        awg_private_key: as_str(general_map.get("awg_private_key"), ""),
+        awg_public_key: as_str(general_map.get("awg_public_key"), ""),
+        awg_jc: as_u32(general_map.get("awg_jc"), d.awg_jc),
+        awg_jmin: as_u32(general_map.get("awg_jmin"), d.awg_jmin),
+        awg_jmax: as_u32(general_map.get("awg_jmax"), d.awg_jmax),
+        awg_s1: as_u32(general_map.get("awg_s1"), d.awg_s1),
+        awg_s2: as_u32(general_map.get("awg_s2"), d.awg_s2),
+        awg_h1: as_str(general_map.get("awg_h1"), &d.awg_h1),
+        awg_h2: as_str(general_map.get("awg_h2"), &d.awg_h2),
+        awg_h3: as_str(general_map.get("awg_h3"), &d.awg_h3),
+        awg_h4: as_str(general_map.get("awg_h4"), &d.awg_h4),
+        exit_healthcheck_enabled: as_bool(
+            general_map.get("exit_healthcheck_enabled"),
+            d.exit_healthcheck_enabled,
+        ),
+        exit_healthcheck_interval: as_u64(
+            general_map.get("exit_healthcheck_interval"),
+            d.exit_healthcheck_interval,
+        ),
+        exit_failover_policy: as_str(
+            general_map.get("exit_failover_policy"),
+            &d.exit_failover_policy,
+        ),
+        awg_exit_bridge_enabled: as_bool(
+            general_map.get("awg_exit_bridge_enabled"),
+            d.awg_exit_bridge_enabled,
+        ),
+        awg_exit_tproxy_port: as_u16(
+            general_map.get("awg_exit_tproxy_port"),
+            d.awg_exit_tproxy_port,
+        ),
+        portal_enabled: as_bool(general_map.get("portal_enabled"), d.portal_enabled),
+        portal_listen_host: as_str(general_map.get("portal_listen_host"), &d.portal_listen_host),
+        portal_listen_port: as_u16(general_map.get("portal_listen_port"), d.portal_listen_port),
+        portal_public_url: as_str(general_map.get("portal_public_url"), ""),
+        portal_auth_server: as_str(general_map.get("portal_auth_server"), &d.portal_auth_server),
+        portal_allow_client_create: as_bool(
+            general_map.get("portal_allow_client_create"),
+            d.portal_allow_client_create,
+        ),
+        portal_allow_exit_node_pick: as_bool(
+            general_map.get("portal_allow_exit_node_pick"),
+            d.portal_allow_exit_node_pick,
+        ),
+        portal_default_max_clients: as_u32(
+            general_map.get("portal_default_max_clients"),
+            d.portal_default_max_clients,
+        ),
+    };
+
+    Ok(cfg)
+}

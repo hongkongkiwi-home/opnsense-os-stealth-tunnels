@@ -1,0 +1,132 @@
+<model>
+    <mount>//OPNsense/SelfServiceVPN/clients</mount>
+    <description>Self-Service VPN Unified Clients</description>
+    <version>1.0.0</version>
+    <items>
+        <clients>
+            <client type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="TextField">
+                    <Required>Y</Required>
+                    <mask>/^[a-zA-Z0-9._\-\s]{1,64}$/</mask>
+                </name>
+                <owner_user type="ModelRelationField">
+                    <Model>
+                        <users>
+                            <source>OPNsense.SelfServiceVPN.User</source>
+                            <items>users.user</items>
+                            <display>username</display>
+                        </users>
+                    </Model>
+                    <Multiple>N</Multiple>
+                    <Required>N</Required>
+                </owner_user>
+
+                <!-- Protocol Toggles -->
+                <enable_vless type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enable_vless>
+                <enable_hysteria type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enable_hysteria>
+                <enable_awg type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enable_awg>
+
+                <!-- Per-Protocol Credentials (auto-generated when blank) -->
+                <vless_uuid type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </vless_uuid>
+                <vless_email type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </vless_email>
+                <hysteria_username type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </hysteria_username>
+                <hysteria_password type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </hysteria_password>
+                <awg_private_key type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </awg_private_key>
+                <awg_public_key type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </awg_public_key>
+                <awg_preshared_key type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </awg_preshared_key>
+                <awg_address type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </awg_address>
+
+                <!-- Upstream Residential / Country Exit Node Routing + Failover -->
+                <exit_node type="ModelRelationField">
+                    <Model>
+                        <exitnodes>
+                            <source>OPNsense.SelfServiceVPN.ExitNode</source>
+                            <items>exitnodes.exitnode</items>
+                            <display>name</display>
+                        </exitnodes>
+                    </Model>
+                    <Multiple>N</Multiple>
+                    <Required>N</Required>
+                </exit_node>
+                <fallback_exit_node type="ModelRelationField">
+                    <Model>
+                        <exitnodes>
+                            <source>OPNsense.SelfServiceVPN.ExitNode</source>
+                            <items>exitnodes.exitnode</items>
+                            <display>name</display>
+                        </exitnodes>
+                    </Model>
+                    <Multiple>N</Multiple>
+                    <Required>N</Required>
+                </fallback_exit_node>
+                <exit_failover_override type="OptionField">
+                    <Default>inherit</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <inherit>Inherit Global Policy</inherit>
+                        <fallback_then_direct>Fallback Exit Node, then Direct</fallback_then_direct>
+                        <fallback_then_block>Fallback Exit Node, then Block</fallback_then_block>
+                        <direct_only>Direct Immediately on Failure</direct_only>
+                    </OptionValues>
+                </exit_failover_override>
+
+                <!-- Limits & Metadata -->
+                <quota_gb type="IntegerField">
+                    <Default>0</Default>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>1000000</MaximumValue>
+                    <Required>Y</Required>
+                </quota_gb>
+                <expiry_date type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </expiry_date>
+                <subscription_token type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </subscription_token>
+                <notes type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </notes>
+            </client>
+        </clients>
+    </items>
+</model>
