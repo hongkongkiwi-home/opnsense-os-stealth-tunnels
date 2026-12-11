@@ -92,9 +92,16 @@
     </field>
     <field>
         <id>client.awg_address</id>
-        <label>AmneziaWG Tunnel IP/32</label>
+        <label>AmneziaWG Tunnel IPv4 (/32)</label>
         <type>text</type>
-        <help>Leave blank to auto-allocate next IP in subnet.</help>
+        <help>Leave blank to auto-allocate next IPv4 in subnet.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>client.awg_address_v6</id>
+        <label>AmneziaWG Tunnel IPv6 (/128, optional)</label>
+        <type>text</type>
+        <help>Auto-allocated when IPv6 Dual-Stack and an IPv6 AWG subnet are configured.</help>
         <advanced>true</advanced>
     </field>
     <field>

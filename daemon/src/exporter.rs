@@ -1,4 +1,5 @@
 use crate::config::{ClientConfig, ExitNodeConfig, GeneralConfig};
+use crate::render::format_host_port;
 use base64::engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD as B64URL};
 use base64::Engine;
 use flate2::read::ZlibDecoder;
@@ -42,10 +43,9 @@ pub fn build_vless_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) -> Opt
         .unwrap_or("");
     let label = format!("{}-VLESS{}", c.name, suffix);
     Some(format!(
-        "vless://{}@{}:{}?encryption=none&flow=xtls-rprx-vision&security=reality&sni={}&fp={}&pbk={}&sid={}&type=tcp#{}",
+        "vless://{}@{}?encryption=none&flow=xtls-rprx-vision&security=reality&sni={}&fp={}&pbk={}&sid={}&type=tcp#{}",
         c.vless_uuid,
-        g.public_host,
-        g.xray_port,
+        format_host_port(&g.public_host, g.xray_port),
         pct_encode(&g.xray_reality_sni),
         pct_encode(&g.xray_fingerprint),
         pct_encode(&g.xray_reality_public_key),
@@ -80,10 +80,9 @@ pub fn build_hysteria2_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) ->
     }
     let label = format!("{}-Hysteria2{}", c.name, suffix);
     Some(format!(
-        "hysteria2://{}@{}:{}?{}#{}",
+        "hysteria2://{}@{}?{}#{}",
         auth,
-        g.public_host,
-        g.hysteria_port,
+        format_host_port(&g.public_host, g.hysteria_port),
         query,
         pct_encode(&label)
     ))
@@ -99,10 +98,16 @@ pub fn build_awg_conf(g: &GeneralConfig, c: &ClientConfig) -> Option<String> {
     {
         return None;
     }
+    let dual_stack = g.ipv6_enabled && !c.awg_address_v6.is_empty();
+    let full_addr = if dual_stack {
+        format!("{}, {}", c.awg_address, c.awg_address_v6)
+    } else {
+        c.awg_address.clone()
+    };
     let mut lines = vec![
         "[Interface]".to_string(),
         format!("PrivateKey = {}", c.awg_private_key),
-        format!("Address = {}", c.awg_address),
+        format!("Address = {}", full_addr),
         format!("DNS = {}", g.awg_dns),
         format!("MTU = {}", g.awg_mtu),
         format!("Jc = {}", g.awg_jc),
@@ -121,8 +126,12 @@ pub fn build_awg_conf(g: &GeneralConfig, c: &ClientConfig) -> Option<String> {
     if !c.awg_preshared_key.is_empty() {
         lines.push(format!("PresharedKey = {}", c.awg_preshared_key));
     }
-    lines.push("AllowedIPs = 0.0.0.0/0, ::/0".to_string());
-    lines.push(format!("Endpoint = {}:{}", g.public_host, g.awg_port));
+    lines.push(if dual_stack {
+        "AllowedIPs = 0.0.0.0/0, ::/0".to_string()
+    } else {
+        "AllowedIPs = 0.0.0.0/0".to_string()
+    });
+    lines.push(format!("Endpoint = {}", format_host_port(&g.public_host, g.awg_port)));
     lines.push("PersistentKeepalive = 25".to_string());
     Some(lines.join("\n"))
 }

@@ -81,9 +81,19 @@ try {
     $node->awg_public_key = $kp['public_key'];
 } catch (\Throwable $e) {
 }
-$nextIp = $clientModel->allocateNextAwgAddress((string)$general->awg_subnet ?: '10.66.66.1/24');
-if ($nextIp !== null) {
+$subnet = trim((string)$general->awg_subnet) ?: '10.66.66.1/24';
+$nextIp = $clientModel->allocateNextAwgAddress($subnet);
+if ($nextIp !== '') {
     $node->awg_address = $nextIp;
+}
+if ((string)$general->ipv6_enabled === '1') {
+    $subnetV6 = trim((string)$general->awg_subnet_v6);
+    if ($subnetV6 !== '') {
+        $nextIpV6 = $clientModel->allocateNextAwgAddressV6($subnetV6);
+        if ($nextIpV6 !== '') {
+            $node->awg_address_v6 = $nextIpV6;
+        }
+    }
 }
 
 $valMsgs = $clientModel->performValidation();

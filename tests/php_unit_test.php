@@ -80,4 +80,15 @@ assertTrue(is_array($sbDecoded) && count($sbDecoded['outbounds'] ?? []) >= 4, 's
 $rk = ConfigExporter::generateRealityKeypair();
 assertTrue(strlen($rk['private_key']) > 30 && strlen($rk['public_key']) > 30 && strlen($rk['short_id']) === 16, 'reality keypair + short_id generated');
 
+// 4. Test IPv4-only safe default vs Dual-Stack IPv6 + RFC 3986 bracketing
+assertTrue(str_contains((string)$bundle['awg_conf'], "AllowedIPs = 0.0.0.0/0\n") && !str_contains((string)$bundle['awg_conf'], '::/0'), 'ipv4-only default omits ::/0');
+$genV6 = array_merge($general, ['ipv6_enabled' => '1', 'public_host' => '2001:db8::1']);
+$cV6 = array_merge($c, ['awg_address_v6' => 'fd66:66:66::2/128']);
+$bV6 = ConfigExporter::exportClientBundle($genV6, $cV6, $exitNodes['en-us']);
+assertTrue(str_contains((string)$bV6['vless_uri'], '@[2001:db8::1]:443?'), 'vless brackets raw ipv6');
+assertTrue(str_contains((string)$bV6['hysteria2_uri'], '@[2001:db8::1]:8443/?'), 'hysteria2 brackets raw ipv6');
+assertTrue(str_contains((string)$bV6['awg_conf'], 'Address = 10.66.66.2/32, fd66:66:66::2/128'), 'awg dual-stack address');
+assertTrue(str_contains((string)$bV6['awg_conf'], 'AllowedIPs = 0.0.0.0/0, ::/0'), 'awg dual-stack allowedips');
+assertTrue(str_contains((string)$bV6['awg_conf'], 'Endpoint = [2001:db8::1]:443'), 'awg brackets raw ipv6 endpoint');
+
 echo "ALL PHP UNIT TESTS PASSED\n";

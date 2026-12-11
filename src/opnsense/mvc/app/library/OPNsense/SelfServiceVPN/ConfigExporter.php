@@ -77,6 +77,18 @@ class ConfigExporter
     }
 
     /**
+     * Format host:port, bracketing raw IPv6 literals per RFC 3986.
+     */
+    public static function formatHostPort(string $host, string $port): string
+    {
+        $h = trim($host);
+        if (strpos($h, ':') !== false && substr($h, 0, 1) !== '[') {
+            $h = '[' . $h . ']';
+        }
+        return $h . ':' . trim($port);
+    }
+
+    /**
      * Build VLESS + Reality URI.
      *
      * @param array<string, mixed> $general
@@ -109,10 +121,9 @@ class ConfigExporter
 
         $name = trim((string)($client['name'] ?? 'vless')) . '-VLESS' . $labelSuffix;
         return sprintf(
-            'vless://%s@%s:%s?%s#%s',
+            'vless://%s@%s?%s#%s',
             rawurlencode($uuid),
-            $host,
-            $port,
+            self::formatHostPort($host, $port),
             http_build_query($params, '', '&', PHP_QUERY_RFC3986),
             rawurlencode($name)
         );
@@ -151,10 +162,9 @@ class ConfigExporter
 
         $name = trim((string)($client['name'] ?? 'hysteria2')) . '-Hysteria2' . $labelSuffix;
         return sprintf(
-            'hysteria2://%s@%s:%s/?%s#%s',
+            'hysteria2://%s@%s/?%s#%s',
             $auth,
-            $host,
-            $port,
+            self::formatHostPort($host, $port),
             http_build_query($params, '', '&', PHP_QUERY_RFC3986),
             rawurlencode($name)
         );
@@ -178,10 +188,15 @@ class ConfigExporter
             return '';
         }
 
+        $ipv6Enabled = ((string)($general['ipv6_enabled'] ?? '0')) === '1';
+        $addrV6 = trim((string)($client['awg_address_v6'] ?? ''));
+        $dualStack = $ipv6Enabled && $addrV6 !== '';
+        $fullAddr = $dualStack ? ($addr . ', ' . $addrV6) : $addr;
+
         $lines = [
             '[Interface]',
             'PrivateKey = ' . $priv,
-            'Address = ' . $addr,
+            'Address = ' . $fullAddr,
         ];
 
         $dns = trim((string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8'));
@@ -211,8 +226,8 @@ class ConfigExporter
         if ($psk !== '') {
             $lines[] = 'PresharedKey = ' . $psk;
         }
-        $lines[] = 'AllowedIPs = 0.0.0.0/0, ::/0';
-        $lines[] = 'Endpoint = ' . $host . ':' . $port;
+        $lines[] = 'AllowedIPs = ' . ($dualStack ? '0.0.0.0/0, ::/0' : '0.0.0.0/0');
+        $lines[] = 'Endpoint = ' . self::formatHostPort($host, $port);
         $lines[] = 'PersistentKeepalive = 25';
 
         return implode("\n", $lines) . "\n";

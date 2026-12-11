@@ -37,13 +37,24 @@ class ClientController extends ApiMutableModelControllerBase
                 // Allow saving even if keygen unavailable in dev environment
             }
         }
-        if (trim((string)$node->awg_address) === '') {
+        if (trim((string)$node->awg_address) === '' || trim((string)$node->awg_address_v6) === '') {
             $general = new General();
-            $subnet = trim((string)$general->awg_subnet) ?: '10.66.66.1/24';
             $clientModel = new Client();
-            $nextIp = $clientModel->allocateNextAwgAddress($subnet);
-            if ($nextIp !== null) {
-                $node->awg_address = $nextIp;
+            if (trim((string)$node->awg_address) === '') {
+                $subnet = trim((string)$general->awg_subnet) ?: '10.66.66.1/24';
+                $nextIp = $clientModel->allocateNextAwgAddress($subnet);
+                if ($nextIp !== '') {
+                    $node->awg_address = $nextIp;
+                }
+            }
+            if (trim((string)$node->awg_address_v6) === '' && (string)$general->ipv6_enabled === '1') {
+                $subnetV6 = trim((string)$general->awg_subnet_v6);
+                if ($subnetV6 !== '') {
+                    $nextIpV6 = $clientModel->allocateNextAwgAddressV6($subnetV6);
+                    if ($nextIpV6 !== '') {
+                        $node->awg_address_v6 = $nextIpV6;
+                    }
+                }
             }
         }
         if (trim((string)$node->subscription_token) === '') {

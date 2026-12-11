@@ -54,4 +54,49 @@ class Client extends BaseModel
         }
         return '';
     }
+
+    /**
+     * Allocate next unused IPv6 /128 host address inside the configured AmneziaWG IPv6 subnet.
+     * Returns empty string when no valid IPv6 subnet is configured.
+     */
+    public function allocateNextAwgAddressV6($subnetCidr = '')
+    {
+        $subnetCidr = trim((string)$subnetCidr);
+        if ($subnetCidr === '') {
+            return '';
+        }
+        $parts = explode('/', $subnetCidr);
+        $baseIp = trim($parts[0] ?? '');
+        $prefix = isset($parts[1]) ? (int)$parts[1] : 64;
+        if ($prefix < 64 || $prefix > 120) {
+            $prefix = 64;
+        }
+        $packed = @inet_pton($baseIp);
+        if ($packed === false || strlen($packed) !== 16) {
+            return '';
+        }
+
+        $used = [strtolower(inet_ntop($packed)) => true];
+        foreach ($this->clients->client->iterateItems() as $node) {
+            $addr = trim((string)$node->awg_address_v6);
+            if ($addr !== '') {
+                $ip = trim(explode('/', $addr)[0]);
+                $p = @inet_pton($ip);
+                if ($p !== false && strlen($p) === 16) {
+                    $used[strtolower(inet_ntop($p))] = true;
+                }
+            }
+        }
+
+        // Preserve first 12 bytes (96 bits) and increment last 32-bit host ID starting at 2
+        $prefixBytes = substr($packed, 0, 12);
+        for ($hostId = 2; $hostId <= 65534; $hostId++) {
+            $candidate = $prefixBytes . pack('N', $hostId);
+            $ipStr = strtolower((string)inet_ntop($candidate));
+            if ($ipStr !== '' && !isset($used[$ipStr])) {
+                return $ipStr . '/128';
+            }
+        }
+        return '';
+    }
 }

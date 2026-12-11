@@ -158,8 +158,31 @@
     </field>
     <field>
         <id>general.awg_subnet</id>
-        <label>Server Tunnel Address/CIDR</label>
+        <label>Server Tunnel Address/CIDR (IPv4)</label>
         <type>text</type>
+    </field>
+    <field>
+        <id>general.awg_subnet_v6</id>
+        <label>Server Tunnel Address/CIDR (IPv6, optional)</label>
+        <type>text</type>
+        <help>Optional IPv6 ULA/GUA prefix for dual-stack AmneziaWG (e.g. fd66:66:66::1/64). Leave blank for IPv4-only tunnels.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <type>header</type>
+        <label>IPv6 &amp; Dual-Stack</label>
+    </field>
+    <field>
+        <id>general.ipv6_enabled</id>
+        <label>Enable IPv6 Dual-Stack</label>
+        <type>checkbox</type>
+        <help>Keep unchecked if IPv6 is not configured or unreliable on WAN. When enabled, binds IPv4+IPv6 listeners (Xray/Hysteria2) and enables dual-stack AmneziaWG + PF rules.</help>
+    </field>
+    <field>
+        <id>general.ipv6_egress_mode</id>
+        <label>Outbound IPv4/IPv6 Egress Mode</label>
+        <type>dropdown</type>
+        <help>Controls Xray freedom domainStrategy and Hysteria2 direct mode. IPv4 Only prevents timeouts when WAN IPv6 is broken or unconfigured.</help>
     </field>
     <field>
         <id>general.awg_dns</id>

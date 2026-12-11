@@ -72,6 +72,10 @@
                     <Default></Default>
                     <Required>N</Required>
                 </awg_address>
+                <awg_address_v6 type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </awg_address_v6>
 
                 <!-- Upstream Residential / Country Exit Node Routing + Failover -->
                 <exit_node type="ModelRelationField">

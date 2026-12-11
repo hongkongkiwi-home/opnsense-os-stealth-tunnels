@@ -129,6 +129,25 @@
             <Default>10.66.66.1/24</Default>
             <Required>Y</Required>
         </awg_subnet>
+        <awg_subnet_v6 type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </awg_subnet_v6>
+        <!-- IPv6 / Dual-Stack (disabled by default for safe operation when IPv6 is unconfigured) -->
+        <ipv6_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </ipv6_enabled>
+        <ipv6_egress_mode type="OptionField">
+            <Default>ipv4_only</Default>
+            <Required>Y</Required>
+            <OptionValues>
+                <ipv4_only>IPv4 Only (Safe when IPv6 is unconfigured)</ipv4_only>
+                <prefer_ipv4>Dual-Stack: Prefer IPv4, Fallback IPv6</prefer_ipv4>
+                <prefer_ipv6>Dual-Stack: Prefer IPv6, Fallback IPv4</prefer_ipv6>
+                <auto>System Default (Auto / AsIs)</auto>
+            </OptionValues>
+        </ipv6_egress_mode>
         <awg_dns type="TextField">
             <Default>1.1.1.1, 8.8.8.8</Default>
             <Required>N</Required>

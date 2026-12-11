@@ -318,11 +318,16 @@ pub fn run_portal_server(
     if !cfg.general.portal_enabled {
         return Err("portal_enabled is false; refusing to bind public HTTP listener".into());
     }
-    let addr = format!(
-        "{}:{}",
-        cfg.general.portal_listen_host, cfg.general.portal_listen_port
-    );
-    let listener = TcpListener::bind(&addr).map_err(|e| format!("bind {}: {}", addr, e))?;
+    let listener = TcpListener::bind((
+        cfg.general.portal_listen_host.as_str(),
+        cfg.general.portal_listen_port,
+    ))
+    .map_err(|e| {
+        format!(
+            "bind {}:{}: {}",
+            cfg.general.portal_listen_host, cfg.general.portal_listen_port, e
+        )
+    })?;
     let sessions = SessionStore::new();
     let active_conns = Arc::new(AtomicUsize::new(0));
 

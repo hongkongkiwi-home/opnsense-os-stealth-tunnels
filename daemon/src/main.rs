@@ -538,4 +538,66 @@ mod tests {
         assert!(sb_str.contains("\"type\":\"hysteria2\""));
         assert!(sb_str.contains("\"type\":\"salamander\""));
     }
+
+    #[test]
+    fn test_ipv4_safe_default_and_dual_stack_ipv6() {
+        let mut cfg = parse_opnsense_xml(SAMPLE_XML).expect("parse xml");
+        let health = BTreeMap::new();
+        let usage = BTreeMap::new();
+        let now = 1_700_000_000;
+
+        // Default (ipv6_enabled=false, ipv6_egress_mode=ipv4_only): safe when router lacks IPv6
+        assert!(!cfg.general.ipv6_enabled);
+        assert_eq!(cfg.general.ipv6_egress_mode, "ipv4_only");
+
+        let xray_v4 = render_xray_config(&cfg, &health, &usage, now).to_string();
+        assert!(xray_v4.contains("\"listen\":\"0.0.0.0\""));
+        assert!(!xray_v4.contains("vless-reality-v6"));
+        assert!(xray_v4.contains("\"domainStrategy\":\"UseIPv4\""));
+
+        let hy_v4 = render_hysteria_yaml(&cfg, &health, &usage, now);
+        assert!(hy_v4.contains("listen: 0.0.0.0:8443"));
+        assert!(hy_v4.contains("mode: 4\n"));
+
+        let c_v4 = cfg.clients.get("c-alice").unwrap();
+        let awg_client_v4 = export_client_bundle(&cfg.general, c_v4, None).awg_conf.unwrap();
+        assert!(awg_client_v4.contains("AllowedIPs = 0.0.0.0/0\n"));
+        assert!(!awg_client_v4.contains("::/0"));
+
+        // Enable Dual-Stack IPv4 + IPv6 (prefer IPv4, fallback IPv6)
+        cfg.general.ipv6_enabled = true;
+        cfg.general.ipv6_egress_mode = "prefer_ipv4".into();
+        cfg.general.awg_subnet_v6 = "fd66:66:66::1/64".into();
+        cfg.clients.get_mut("c-alice").unwrap().awg_address_v6 = "fd66:66:66::2/128".into();
+
+        let xray_ds = render_xray_config(&cfg, &health, &usage, now).to_string();
+        assert!(xray_ds.contains("\"listen\":\"0.0.0.0\""));
+        assert!(xray_ds.contains("\"tag\":\"vless-reality-v6\""));
+        assert!(xray_ds.contains("\"listen\":\"::\""));
+        assert!(xray_ds.contains("\"tag\":\"awg-bridge-v6\""));
+        assert!(xray_ds.contains("\"domainStrategy\":\"UseIPv4v6\""));
+
+        let hy_ds = render_hysteria_yaml(&cfg, &health, &usage, now);
+        assert!(hy_ds.contains("listen: :8443"));
+        assert!(hy_ds.contains("mode: 46\n"));
+
+        let awg_srv_ds = render_awg_conf(&cfg, &usage, now);
+        assert!(awg_srv_ds.contains("Address = 10.66.66.1/24, fd66:66:66::1/64"));
+        assert!(awg_srv_ds.contains("AllowedIPs = 10.66.66.2/32, fd66:66:66::2/128"));
+
+        let pf_ds = render_pf_anchor(&cfg, &health, &usage, now);
+        assert!(pf_ds.contains("rdr pass on awg0 inet6 proto tcp from fd66:66:66::2/128 to !{ fc00::/7, fe80::/10 } -> ::1 port 12345"));
+        assert!(pf_ds.contains("block drop in quick on awg0 inet6 proto udp from fd66:66:66::2/128"));
+
+        // Raw IPv6 public_host gets RFC 3986 brackets in exported URIs & AWG Endpoint
+        cfg.general.public_host = "2001:db8::1".into();
+        let c_ds = cfg.clients.get("c-alice").unwrap();
+        let bundle_ds = export_client_bundle(&cfg.general, c_ds, None);
+        assert!(bundle_ds.vless_uri.unwrap().contains("@[2001:db8::1]:443?"));
+        assert!(bundle_ds.hysteria2_uri.unwrap().contains("@[2001:db8::1]:8443?"));
+        let awg_cli_ds = bundle_ds.awg_conf.unwrap();
+        assert!(awg_cli_ds.contains("Address = 10.66.66.2/32, fd66:66:66::2/128"));
+        assert!(awg_cli_ds.contains("AllowedIPs = 0.0.0.0/0, ::/0"));
+        assert!(awg_cli_ds.contains("Endpoint = [2001:db8::1]:443"));
+    }
 }

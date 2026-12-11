@@ -261,16 +261,30 @@ pub fn probe_exit_node(node: &ExitNodeConfig, timeout: Duration) -> ExitNodeHeal
 }
 
 fn connect_with_timeout(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, String> {
-    let addr = format!("{}:{}", host, port)
+    let mut addrs: Vec<std::net::SocketAddr> = (host, port)
         .to_socket_addrs()
         .map_err(|e| format!("DNS resolve failed: {}", e))?
-        .next()
-        .ok_or_else(|| "no socket address resolved".to_string())?;
-    let stream = TcpStream::connect_timeout(&addr, timeout)
-        .map_err(|e| format!("TCP connect failed: {}", e))?;
-    let _ = stream.set_read_timeout(Some(timeout));
-    let _ = stream.set_write_timeout(Some(timeout));
-    Ok(stream)
+        .collect();
+    if addrs.is_empty() {
+        return Err("no socket address resolved".to_string());
+    }
+    // Prefer IPv4 first so hosts with broken/unconfigured IPv6 do not fail when IPv4 is reachable,
+    // while still seamlessly falling back to IPv6 for IPv6-only proxies.
+    addrs.sort_by_key(|a| if a.is_ipv4() { 0u8 } else { 1u8 });
+    let mut last_err = String::new();
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, timeout) {
+            Ok(stream) => {
+                let _ = stream.set_read_timeout(Some(timeout));
+                let _ = stream.set_write_timeout(Some(timeout));
+                return Ok(stream);
+            }
+            Err(e) => {
+                last_err = format!("TCP connect {} failed: {}", addr, e);
+            }
+        }
+    }
+    Err(last_err)
 }
 
 fn probe_socks5_proxy(node: &ExitNodeConfig, timeout: Duration) -> Result<String, String> {

@@ -4,6 +4,34 @@ use crate::usage::{client_block_reason, ClientUsage};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+/// Format host:port, bracketing raw IPv6 literals per RFC 3986.
+pub fn format_host_port(host: &str, port: u16) -> String {
+    let h = host.trim();
+    if h.contains(':') && !h.starts_with('[') {
+        format!("[{}]:{}", h, port)
+    } else {
+        format!("{}:{}", h, port)
+    }
+}
+
+fn xray_freedom_domain_strategy(mode: &str) -> &'static str {
+    match mode {
+        "ipv4_only" => "UseIPv4",
+        "prefer_ipv4" => "UseIPv4v6",
+        "prefer_ipv6" => "UseIPv6v4",
+        _ => "AsIs",
+    }
+}
+
+fn hysteria_direct_mode(mode: &str) -> &'static str {
+    match mode {
+        "ipv4_only" => "4",
+        "prefer_ipv4" => "46",
+        "prefer_ipv6" => "64",
+        _ => "auto",
+    }
+}
+
 /// Render Xray JSON config with VLESS+Reality inbound, optional AWG transparent bridge inbound,
 /// upstream residential Exit Node outbounds, and per-client routing rules.
 /// Automatically excludes disabled, expired, and over-quota clients.
@@ -36,9 +64,13 @@ pub fn render_xray_config(
                 "email": email
             }));
             if route.outbound_tag != "direct" {
+                let mut vless_tags = vec!["vless-reality"];
+                if g.ipv6_enabled {
+                    vless_tags.push("vless-reality-v6");
+                }
                 routing_rules.push(json!({
                     "type": "field",
-                    "inboundTag": ["vless-reality"],
+                    "inboundTag": vless_tags,
                     "user": [email],
                     "outboundTag": route.outbound_tag
                 }));
@@ -54,6 +86,15 @@ pub fn render_xray_config(
                     "source": [format!("{}/32", ip)],
                     "outboundTag": route.outbound_tag
                 }));
+                if g.ipv6_enabled && !client.awg_address_v6.is_empty() {
+                    let ip6 = client.awg_address_v6.split('/').next().unwrap_or(&client.awg_address_v6);
+                    routing_rules.push(json!({
+                        "type": "field",
+                        "inboundTag": ["awg-bridge-v6"],
+                        "source": [format!("{}/128", ip6)],
+                        "outboundTag": route.outbound_tag
+                    }));
+                }
             }
         }
     }
@@ -65,6 +106,19 @@ pub fn render_xray_config(
         .filter(|s| !s.is_empty())
         .collect();
 
+    let reality_stream = json!({
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+            "show": false,
+            "dest": g.xray_reality_dest,
+            "xver": 0,
+            "serverNames": [g.xray_reality_sni],
+            "privateKey": g.xray_reality_private_key,
+            "shortIds": short_ids
+        }
+    });
+
     let mut inbounds = vec![
         json!({
             "tag": "api",
@@ -73,8 +127,27 @@ pub fn render_xray_config(
             "protocol": "dokodemo-door",
             "settings": { "address": "127.0.0.1" }
         }),
+        // Always bind IPv4 explicitly (safe on FreeBSD where net.inet6.ip6.v6only=1 or IPv6 is unconfigured)
         json!({
             "tag": "vless-reality",
+            "listen": "0.0.0.0",
+            "port": g.xray_port,
+            "protocol": "vless",
+            "settings": {
+                "clients": vless_clients,
+                "decryption": "none"
+            },
+            "streamSettings": reality_stream,
+            "sniffing": {
+                "enabled": true,
+                "destOverride": ["http", "tls", "quic"]
+            }
+        }),
+    ];
+
+    if g.ipv6_enabled {
+        inbounds.push(json!({
+            "tag": "vless-reality-v6",
             "listen": "::",
             "port": g.xray_port,
             "protocol": "vless",
@@ -82,24 +155,13 @@ pub fn render_xray_config(
                 "clients": vless_clients,
                 "decryption": "none"
             },
-            "streamSettings": {
-                "network": "tcp",
-                "security": "reality",
-                "realitySettings": {
-                    "show": false,
-                    "dest": g.xray_reality_dest,
-                    "xver": 0,
-                    "serverNames": [g.xray_reality_sni],
-                    "privateKey": g.xray_reality_private_key,
-                    "shortIds": short_ids
-                }
-            },
+            "streamSettings": reality_stream,
             "sniffing": {
                 "enabled": true,
                 "destOverride": ["http", "tls", "quic"]
             }
-        }),
-    ];
+        }));
+    }
 
     if g.awg_exit_bridge_enabled {
         inbounds.push(json!({
@@ -119,10 +181,35 @@ pub fn render_xray_config(
                 "destOverride": ["http", "tls", "quic"]
             }
         }));
+        if g.ipv6_enabled {
+            inbounds.push(json!({
+                "tag": "awg-bridge-v6",
+                "listen": "::1",
+                "port": g.awg_exit_tproxy_port,
+                "protocol": "dokodemo-door",
+                "settings": {
+                    "network": "tcp,udp",
+                    "followRedirect": true
+                },
+                "streamSettings": {
+                    "sockopt": { "tproxy": "redirect" }
+                },
+                "sniffing": {
+                    "enabled": true,
+                    "destOverride": ["http", "tls", "quic"]
+                }
+            }));
+        }
     }
 
     let mut outbounds = vec![
-        json!({ "tag": "direct", "protocol": "freedom" }),
+        json!({
+            "tag": "direct",
+            "protocol": "freedom",
+            "settings": {
+                "domainStrategy": xray_freedom_domain_strategy(&g.ipv6_egress_mode)
+            }
+        }),
         json!({ "tag": "block", "protocol": "blackhole" }),
     ];
 
@@ -207,7 +294,11 @@ pub fn render_hysteria_yaml(
     let g = &cfg.general;
     let mut out = String::new();
     out.push_str("# Managed by OPNsense Self-Service VPN\n");
-    out.push_str(&format!("listen: :{}\n\n", g.hysteria_port));
+    if g.ipv6_enabled {
+        out.push_str(&format!("listen: :{}\n\n", g.hysteria_port));
+    } else {
+        out.push_str(&format!("listen: 0.0.0.0:{}\n\n", g.hysteria_port));
+    }
     out.push_str("tls:\n");
     out.push_str(&format!("  cert: {}\n", yaml_quote(&g.hysteria_cert_path)));
     out.push_str(&format!("  key: {}\n\n", yaml_quote(&g.hysteria_key_path)));
@@ -286,25 +377,28 @@ pub fn render_hysteria_yaml(
     out.push_str("outbounds:\n");
     out.push_str("  - name: direct\n");
     out.push_str("    type: direct\n");
+    out.push_str("    direct:\n");
+    out.push_str(&format!("      mode: {}\n", hysteria_direct_mode(&g.ipv6_egress_mode)));
     for node in cfg.exit_nodes.values() {
         if !node.enabled || node.host.is_empty() {
             continue;
         }
         let tag = outbound_tag(&node.tag);
+        let hp = format_host_port(&node.host, node.port);
         out.push_str(&format!("  - name: {}\n", yaml_quote(&tag)));
         if node.protocol == "http" {
             out.push_str("    type: http\n");
             out.push_str("    http:\n");
             let url = if !node.username.is_empty() {
-                format!("http://{}:{}@{}:{}", node.username, node.password, node.host, node.port)
+                format!("http://{}:{}@{}", node.username, node.password, hp)
             } else {
-                format!("http://{}:{}", node.host, node.port)
+                format!("http://{}", hp)
             };
             out.push_str(&format!("      url: {}\n", yaml_quote(&url)));
         } else {
             out.push_str("    type: socks5\n");
             out.push_str("    socks5:\n");
-            out.push_str(&format!("      addr: {}\n", yaml_quote(&format!("{}:{}", node.host, node.port))));
+            out.push_str(&format!("      addr: {}\n", yaml_quote(&hp)));
             if !node.username.is_empty() {
                 out.push_str(&format!("      username: {}\n", yaml_quote(&node.username)));
                 out.push_str(&format!("      password: {}\n", yaml_quote(&node.password)));
@@ -337,7 +431,11 @@ pub fn render_awg_conf(
     out.push_str("# Managed by OPNsense Self-Service VPN\n");
     out.push_str("[Interface]\n");
     out.push_str(&format!("PrivateKey = {}\n", g.awg_private_key));
-    out.push_str(&format!("Address = {}\n", g.awg_subnet));
+    if g.ipv6_enabled && !g.awg_subnet_v6.is_empty() {
+        out.push_str(&format!("Address = {}, {}\n", g.awg_subnet, g.awg_subnet_v6));
+    } else {
+        out.push_str(&format!("Address = {}\n", g.awg_subnet));
+    }
     out.push_str(&format!("ListenPort = {}\n", g.awg_port));
     out.push_str(&format!("Jc = {}\n", g.awg_jc));
     out.push_str(&format!("Jmin = {}\n", g.awg_jmin));
@@ -363,7 +461,11 @@ pub fn render_awg_conf(
         if !client.awg_preshared_key.is_empty() {
             out.push_str(&format!("PresharedKey = {}\n", client.awg_preshared_key));
         }
-        out.push_str(&format!("AllowedIPs = {}\n", client.awg_address));
+        if g.ipv6_enabled && !client.awg_address_v6.is_empty() {
+            out.push_str(&format!("AllowedIPs = {}, {}\n", client.awg_address, client.awg_address_v6));
+        } else {
+            out.push_str(&format!("AllowedIPs = {}\n", client.awg_address));
+        }
     }
 
     out
@@ -396,11 +498,19 @@ pub fn render_pf_anchor(
             health,
             &g.exit_failover_policy,
         );
+        let has_v6 = g.ipv6_enabled && !client.awg_address_v6.is_empty();
+        let ip6 = client.awg_address_v6.split('/').next().unwrap_or(&client.awg_address_v6);
         if route.mode == "block" {
             out.push_str(&format!(
                 "block drop in quick on {} inet from {}/32 to any\n",
                 g.awg_interface, ip
             ));
+            if has_v6 {
+                out.push_str(&format!(
+                    "block drop in quick on {} inet6 from {}/128 to any\n",
+                    g.awg_interface, ip6
+                ));
+            }
         } else if route.mode == "exit_node" {
             out.push_str(&format!(
                 "rdr pass on {} inet proto tcp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }} -> 127.0.0.1 port {}\n",
@@ -411,6 +521,16 @@ pub fn render_pf_anchor(
                 "block drop in quick on {} inet proto udp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }}\n",
                 g.awg_interface, ip
             ));
+            if has_v6 {
+                out.push_str(&format!(
+                    "rdr pass on {} inet6 proto tcp from {}/128 to !{{ fc00::/7, fe80::/10 }} -> ::1 port {}\n",
+                    g.awg_interface, ip6, g.awg_exit_tproxy_port
+                ));
+                out.push_str(&format!(
+                    "block drop in quick on {} inet6 proto udp from {}/128 to !{{ fc00::/7, fe80::/10 }}\n",
+                    g.awg_interface, ip6
+                ));
+            }
         }
     }
     out
