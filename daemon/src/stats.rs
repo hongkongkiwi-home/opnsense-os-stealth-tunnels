@@ -189,8 +189,13 @@ fn build_issues(
                 "settings",
             );
         }
-        let cert_ok = file_nonempty(&g.hysteria_cert_path);
-        let key_ok = file_nonempty(&g.hysteria_key_path);
+        let (hy_cert_path, hy_key_path) = if !g.hysteria_cert_ref.trim().is_empty() {
+            ("/var/db/selfservicevpn_hysteria_cert.pem", "/var/db/selfservicevpn_hysteria_key.pem")
+        } else {
+            (g.hysteria_cert_path.as_str(), g.hysteria_key_path.as_str())
+        };
+        let cert_ok = file_nonempty(hy_cert_path);
+        let key_ok = file_nonempty(hy_key_path);
         if !cert_ok || !key_ok {
             missing_setup.push("Hysteria2 TLS Certificate");
             hy_blocked = true;
@@ -206,28 +211,28 @@ fn build_issues(
                 "error",
                 "hysteria",
                 "Hysteria2 TLS certificate or key missing",
-                format!("Checked '{}' and '{}'.", g.hysteria_cert_path, g.hysteria_key_path),
+                format!("Checked '{}' and '{}'.", hy_cert_path, hy_key_path),
                 rec,
                 "settings",
             );
-        } else if cert_expires_within(&g.hysteria_cert_path, 0) == Some(true) {
+        } else if cert_expires_within(hy_cert_path, 0) == Some(true) {
             hy_blocked = true;
             push_issue(
                 &mut issues,
                 "error",
                 "hysteria",
                 "Hysteria2 TLS certificate expired",
-                format!("Certificate '{}' is expired.", g.hysteria_cert_path),
+                format!("Certificate '{}' is expired.", hy_cert_path),
                 "Renew the certificate or select a valid OPNsense Trust certificate in Settings -> Hysteria2.".into(),
                 "settings",
             );
-        } else if cert_expires_within(&g.hysteria_cert_path, 1_209_600) == Some(true) {
+        } else if cert_expires_within(hy_cert_path, 1_209_600) == Some(true) {
             push_issue(
                 &mut issues,
                 "warn",
                 "hysteria",
                 "Hysteria2 TLS certificate expires within 14 days",
-                format!("Certificate '{}' will expire soon.", g.hysteria_cert_path),
+                format!("Certificate '{}' will expire soon.", hy_cert_path),
                 "Renew the certificate or switch to an auto-renewed OPNsense ACME certificate before it expires.".into(),
                 "settings",
             );

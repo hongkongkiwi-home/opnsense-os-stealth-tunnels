@@ -216,25 +216,30 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
 
     // 11. Hysteria2 TLS cert/key existence & expiry check
     if g.hysteria_enabled {
-        let cert_ok = !g.hysteria_cert_path.is_empty() && Path::new(&g.hysteria_cert_path).exists();
-        let key_ok = !g.hysteria_key_path.is_empty() && Path::new(&g.hysteria_key_path).exists();
+        let (hy_cert_path, hy_key_path) = if !g.hysteria_cert_ref.trim().is_empty() {
+            ("/var/db/selfservicevpn_hysteria_cert.pem", "/var/db/selfservicevpn_hysteria_key.pem")
+        } else {
+            (g.hysteria_cert_path.as_str(), g.hysteria_key_path.as_str())
+        };
+        let cert_ok = !hy_cert_path.is_empty() && Path::new(hy_cert_path).exists();
+        let key_ok = !hy_key_path.is_empty() && Path::new(hy_key_path).exists();
         if !cert_ok || !key_ok {
             add(
                 "hy2_tls_files",
                 "fail",
                 "Hysteria2 TLS cert or key file not found",
-                format!("Checked '{}' and '{}'.", g.hysteria_cert_path, g.hysteria_key_path),
+                format!("Checked '{}' and '{}'.", hy_cert_path, hy_key_path),
             );
         } else {
             let expired = Command::new("openssl")
-                .args(["x509", "-in", &g.hysteria_cert_path, "-noout", "-checkend", "0"])
+                .args(["x509", "-in", hy_cert_path, "-noout", "-checkend", "0"])
                 .output()
                 .ok()
                 .and_then(|o| o.status.code())
                 == Some(1);
             let expiring_soon = !expired
                 && Command::new("openssl")
-                    .args(["x509", "-in", &g.hysteria_cert_path, "-noout", "-checkend", "1209600"])
+                    .args(["x509", "-in", hy_cert_path, "-noout", "-checkend", "1209600"])
                     .output()
                     .ok()
                     .and_then(|o| o.status.code())
@@ -244,17 +249,17 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
                     "hy2_tls_files",
                     "fail",
                     "Hysteria2 TLS certificate expired",
-                    format!("Certificate '{}' has expired.", g.hysteria_cert_path),
+                    format!("Certificate '{}' has expired.", hy_cert_path),
                 );
             } else if expiring_soon {
                 add(
                     "hy2_tls_files",
                     "warn",
                     "Hysteria2 TLS certificate expires within 14 days",
-                    format!("Certificate '{}' will expire soon.", g.hysteria_cert_path),
+                    format!("Certificate '{}' will expire soon.", hy_cert_path),
                 );
             } else {
-                add("hy2_tls_files", "pass", "Hysteria2 TLS cert & key present", g.hysteria_cert_path.clone());
+                add("hy2_tls_files", "pass", "Hysteria2 TLS cert & key present", hy_cert_path.to_string());
             }
         }
     }

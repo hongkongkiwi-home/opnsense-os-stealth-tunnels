@@ -92,40 +92,52 @@ fn sync_or_start_awg(iface: &str, conf_path: &str) {
 const DEFAULT_HYSTERIA_CERT_SYNC: &str = "/var/db/selfservicevpn_hysteria_cert.pem";
 const DEFAULT_HYSTERIA_KEY_SYNC: &str = "/var/db/selfservicevpn_hysteria_key.pem";
 
-/// Extract `<cert>` matching `refid` from OPNsense `config.xml` and write PEM cert/key (mode 0600).
-fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<bool, String> {
+/// Extract `<cert>` matching `refid` from OPNsense `config.xml` (appending matching `<ca>` cert
+/// to form a fullchain when available) and write PEM cert/key (mode 0600) only when changed.
+/// Returns `Ok((found, changed))`.
+fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<(bool, bool), String> {
     let target = refid.trim();
     if target.is_empty() {
-        return Ok(false);
+        return Ok((false, false));
     }
     let xml = fs::read_to_string(config_xml).map_err(|e| e.to_string())?;
     let mut reader = quick_xml::Reader::from_str(&xml);
     reader.config_mut().trim_text(true);
     let mut stack: Vec<String> = Vec::new();
     let mut in_cert = false;
+    let mut in_ca = false;
     let mut cur_refid = String::new();
     let mut cur_crt = String::new();
     let mut cur_prv = String::new();
+    let mut cur_caref = String::new();
+    let mut found_cert: Option<(String, String, String)> = None;
+    let mut cas: BTreeMap<String, String> = BTreeMap::new();
     let mut buf = Vec::new();
     use quick_xml::events::Event;
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
-                if name == "cert" {
+                if name == "cert" && stack.len() == 1 {
                     in_cert = true;
                     cur_refid.clear();
                     cur_crt.clear();
                     cur_prv.clear();
+                    cur_caref.clear();
+                } else if name == "ca" && stack.len() == 1 {
+                    in_ca = true;
+                    cur_refid.clear();
+                    cur_crt.clear();
                 }
                 stack.push(name);
             }
-            Ok(Event::Text(e)) if in_cert => {
+            Ok(Event::Text(e)) if in_cert || in_ca => {
                 let txt = e.unescape().unwrap_or_default().to_string();
                 match stack.last().map(|s| s.as_str()) {
                     Some("refid") => cur_refid = txt,
                     Some("crt") => cur_crt = txt,
-                    Some("prv") => cur_prv = txt,
+                    Some("prv") if in_cert => cur_prv = txt,
+                    Some("caref") if in_cert => cur_caref = txt,
                     _ => {}
                 }
             }
@@ -133,18 +145,20 @@ fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<bool, String> {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 if name == "cert" && in_cert {
                     in_cert = false;
-                    if cur_refid.trim() == target && !cur_crt.trim().is_empty() && !cur_prv.trim().is_empty() {
-                        use base64::engine::general_purpose::STANDARD as B64;
-                        use base64::Engine;
-                        let crt_pem = B64
-                            .decode(cur_crt.replace(['\r', '\n', ' '], ""))
-                            .map_err(|e| format!("decode cert {}: {}", target, e))?;
-                        let prv_pem = B64
-                            .decode(cur_prv.replace(['\r', '\n', ' '], ""))
-                            .map_err(|e| format!("decode key {}: {}", target, e))?;
-                        write_atomic(DEFAULT_HYSTERIA_CERT_SYNC, &String::from_utf8_lossy(&crt_pem), 0o600)?;
-                        write_atomic(DEFAULT_HYSTERIA_KEY_SYNC, &String::from_utf8_lossy(&prv_pem), 0o600)?;
-                        return Ok(true);
+                    if cur_refid.trim() == target
+                        && !cur_crt.trim().is_empty()
+                        && !cur_prv.trim().is_empty()
+                    {
+                        found_cert = Some((
+                            cur_crt.trim().to_string(),
+                            cur_prv.trim().to_string(),
+                            cur_caref.trim().to_string(),
+                        ));
+                    }
+                } else if name == "ca" && in_ca {
+                    in_ca = false;
+                    if !cur_refid.trim().is_empty() && !cur_crt.trim().is_empty() {
+                        cas.insert(cur_refid.trim().to_string(), cur_crt.trim().to_string());
                     }
                 }
                 stack.pop();
@@ -155,7 +169,42 @@ fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<bool, String> {
         }
         buf.clear();
     }
-    Ok(false)
+    let Some((crt_b64, prv_b64, caref)) = found_cert else {
+        return Ok((false, false));
+    };
+    use base64::engine::general_purpose::STANDARD as B64;
+    use base64::Engine;
+    let crt_bytes = B64
+        .decode(crt_b64.replace(['\r', '\n', ' '], ""))
+        .map_err(|e| format!("decode cert {}: {}", target, e))?;
+    let prv_bytes = B64
+        .decode(prv_b64.replace(['\r', '\n', ' '], ""))
+        .map_err(|e| format!("decode key {}: {}", target, e))?;
+    let mut crt_pem = String::from_utf8_lossy(&crt_bytes).to_string();
+    if !caref.is_empty() {
+        if let Some(ca_b64) = cas.get(&caref) {
+            if let Ok(ca_bytes) = B64.decode(ca_b64.replace(['\r', '\n', ' '], "")) {
+                let ca_pem = String::from_utf8_lossy(&ca_bytes);
+                if !crt_pem.ends_with('\n') {
+                    crt_pem.push('\n');
+                }
+                crt_pem.push_str(&ca_pem);
+            }
+        }
+    }
+    let prv_pem = String::from_utf8_lossy(&prv_bytes).to_string();
+    let old_crt = fs::read_to_string(DEFAULT_HYSTERIA_CERT_SYNC).unwrap_or_default();
+    let old_prv = fs::read_to_string(DEFAULT_HYSTERIA_KEY_SYNC).unwrap_or_default();
+    let mut changed = false;
+    if old_crt != crt_pem {
+        write_atomic(DEFAULT_HYSTERIA_CERT_SYNC, &crt_pem, 0o600)?;
+        changed = true;
+    }
+    if old_prv != prv_pem {
+        write_atomic(DEFAULT_HYSTERIA_KEY_SYNC, &prv_pem, 0o600)?;
+        changed = true;
+    }
+    Ok((true, changed))
 }
 
 fn validate_with_stage_file(
@@ -418,10 +467,12 @@ fn apply_reconfigure(
         return Ok(None);
     }
 
+    let mut hy_cert_changed = false;
     if cfg.general.hysteria_enabled && !cfg.general.hysteria_cert_ref.is_empty() {
-        if let Ok(true) = sync_opnsense_cert(config_xml, &cfg.general.hysteria_cert_ref) {
+        if let Ok((true, changed)) = sync_opnsense_cert(config_xml, &cfg.general.hysteria_cert_ref) {
             cfg.general.hysteria_cert_path = DEFAULT_HYSTERIA_CERT_SYNC.to_string();
             cfg.general.hysteria_key_path = DEFAULT_HYSTERIA_KEY_SYNC.to_string();
+            hy_cert_changed = changed;
         }
     }
 
@@ -470,8 +521,10 @@ fn apply_reconfigure(
     if cfg.general.hysteria_enabled {
         validate_hysteria_prereqs(&cfg)?;
         let old_hy = fs::read_to_string(&cfg.general.hysteria_config_path).unwrap_or_default();
-        if old_hy != hy_yaml {
-            write_atomic(&cfg.general.hysteria_config_path, &hy_yaml, 0o600)?;
+        if old_hy != hy_yaml || hy_cert_changed {
+            if old_hy != hy_yaml {
+                write_atomic(&cfg.general.hysteria_config_path, &hy_yaml, 0o600)?;
+            }
             reload_service("service", &["hysteria", "restart"]);
         }
     } else {
@@ -518,11 +571,11 @@ fn cmd_reconfigure(
     if dry_run {
         let mut cfg = load_from_opnsense_xml(config_xml)?;
         if cfg.general.hysteria_enabled && !cfg.general.hysteria_cert_ref.is_empty() {
-        if let Ok(true) = sync_opnsense_cert(config_xml, &cfg.general.hysteria_cert_ref) {
-            cfg.general.hysteria_cert_path = DEFAULT_HYSTERIA_CERT_SYNC.to_string();
-            cfg.general.hysteria_key_path = DEFAULT_HYSTERIA_KEY_SYNC.to_string();
+            if let Ok((true, _)) = sync_opnsense_cert(config_xml, &cfg.general.hysteria_cert_ref) {
+                cfg.general.hysteria_cert_path = DEFAULT_HYSTERIA_CERT_SYNC.to_string();
+                cfg.general.hysteria_key_path = DEFAULT_HYSTERIA_KEY_SYNC.to_string();
+            }
         }
-    }
 
     let health = load_health_state(health_file);
         let usage = load_usage(usage_file);
