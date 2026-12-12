@@ -1,0 +1,1508 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Self-Service VPN Portal</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --bg-elev: #111827;
+      --card: #162033;
+      --card-inner: #0f172a;
+      --border: #26344d;
+      --border-soft: #1e293b;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --secondary: #24324a;
+      --secondary-hover: #334666;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --ok-text: #6ee7b7;
+      --ok-border: rgba(16, 185, 129, 0.35);
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --warn-text: #fcd34d;
+      --warn-border: rgba(245, 158, 11, 0.35);
+      --err-bg: rgba(239, 68, 68, 0.15);
+      --err-text: #fca5a5;
+      --err-border: rgba(239, 68, 68, 0.35);
+      --info-bg: rgba(59, 130, 246, 0.15);
+      --info-text: #93c5fd;
+      --info-border: rgba(59, 130, 246, 0.35);
+      --hy2-bg: rgba(139, 92, 246, 0.16);
+      --hy2-text: #c4b5fd;
+      --code-bg: #070c17;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --bg-elev: #ffffff;
+      --card: #ffffff;
+      --card-inner: #f8fafc;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --secondary: #e2e8f0;
+      --secondary-hover: #cbd5e1;
+      --ok-bg: #dcfce7;
+      --ok-text: #166534;
+      --ok-border: #86efac;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+      --warn-border: #fcd34d;
+      --err-bg: #fee2e2;
+      --err-text: #991b1b;
+      --err-border: #fca5a5;
+      --info-bg: #dbeafe;
+      --info-text: #1e40af;
+      --info-border: #93c5fd;
+      --hy2-bg: #ede9fe;
+      --hy2-text: #5b21b6;
+      --code-bg: #f8fafc;
+      --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 20px 16px 40px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #f97316, #2563eb);
+      color: #fff;
+      font-weight: 800;
+      font-size: 20px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+    }
+    .brand h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand p { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .user-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .dot-ok { width: 8px; height: 8px; border-radius: 50%; background: #10b981; display: inline-block; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .card-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .card-hdr h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .login-wrap { max-width: 460px; margin: 16px auto 24px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    input, select, textarea {
+      background: var(--card-inner);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+    }
+    .input-wrap { position: relative; display: flex; align-items: center; }
+    .input-wrap input { width: 100%; padding-right: 60px; }
+    .input-eye {
+      position: absolute;
+      right: 6px;
+      background: transparent;
+      color: var(--text-muted);
+      border: none;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .input-eye:hover { color: var(--text); background: transparent; }
+    button, .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--primary);
+      color: #fff;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      font-family: inherit;
+      text-decoration: none;
+      transition: background 0.15s, opacity 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    button:hover:not(:disabled), .btn:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.secondary, .btn.secondary {
+      background: var(--secondary);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    button.secondary:hover:not(:disabled), .btn.secondary:hover { background: var(--secondary-hover); }
+    button.ghost {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    button.ghost:hover:not(:disabled) { color: var(--text); background: var(--secondary); }
+    button.danger { background: #dc2626; color: #fff; }
+    button.danger:hover:not(:disabled) { background: #b91c1c; }
+    button.sm, .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .between { justify-content: space-between; }
+    .grid-form {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.3fr) minmax(180px, 1.3fr) auto auto;
+      gap: 12px;
+      align-items: end;
+    }
+    .proto-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .proto-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 11px;
+      border-radius: 8px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .proto-pill input { margin: 0; accent-color: var(--primary); }
+    .proto-pill.disabled { opacity: 0.45; cursor: not-allowed; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--secondary);
+      color: var(--text-muted);
+      border: 1px solid transparent;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+    .badge.err { background: var(--err-bg); color: var(--err-text); border-color: var(--err-border); }
+    .badge.info { background: var(--info-bg); color: var(--info-text); border-color: var(--info-border); }
+    .badge.hy2 { background: var(--hy2-bg); color: var(--hy2-text); }
+    .clients-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .client-card {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .client-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .client-title { font-size: 16px; font-weight: 700; word-break: break-word; }
+    .client-stats { text-align: right; font-size: 12px; color: var(--text-muted); flex-shrink: 0; }
+    .client-stats strong { color: var(--text); font-size: 13px; }
+    .bar-bg {
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+      height: 8px;
+      width: 100%;
+      overflow: hidden;
+    }
+    .bar-fill { background: var(--primary); height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+    .bar-fill.warn { background: #f59e0b; }
+    .bar-fill.err { background: #ef4444; }
+    .sub-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--code-bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .sub-strip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+    .hidden { display: none !important; }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border-soft);
+      color: var(--text);
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-all;
+      margin: 0;
+      max-height: 300px;
+    }
+    .list-row {
+      border-top: 1px solid var(--border-soft);
+      padding: 12px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .list-row:first-child { border-top: none; padding-top: 4px; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 820px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .modal.modal-sm { max-width: 440px; }
+    .modal-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .modal-head h3 { margin: 0; font-size: 16px; }
+    .modal-body { padding: 18px 20px; overflow-y: auto; }
+    .modal-foot {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-soft);
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid transparent;
+      padding: 6px 11px;
+      font-size: 12px;
+      border-radius: 7px;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--secondary); }
+    .tab-btn.active { background: var(--primary); color: #fff; }
+    .export-split { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
+    .qr-box {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      color: #0f172a;
+      font-size: 11px;
+      text-align: center;
+    }
+    .qr-box svg { display: block; max-width: 100%; height: auto; }
+    .alert {
+      padding: 10px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      background: var(--info-bg);
+      color: var(--info-text);
+      margin-bottom: 12px;
+    }
+    .alert.err { background: var(--err-bg); color: var(--err-text); border-color: var(--err-border); }
+    .alert.warn { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+    .toast-stack {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 1200;
+      max-width: 340px;
+    }
+    .toast {
+      background: var(--bg-elev);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      padding: 10px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow);
+    }
+    .toast.ok { border-left-color: #10b981; }
+    .toast.err { border-left-color: #ef4444; }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+    @media (max-width: 820px) {
+      .grid-form { grid-template-columns: 1fr; }
+      .clients-grid { grid-template-columns: 1fr; }
+      .export-split { grid-template-columns: 1fr; }
+      .qr-box { max-width: 220px; margin: 0 auto; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">S</div>
+      <div>
+        <h1>Self-Service VPN</h1>
+        <p>Manage your personal VPN devices, residential exit countries &amp; smart subscriptions</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" id="themeBtn" class="ghost sm" aria-label="Toggle color theme">Theme</button>
+      <div id="userControls" class="topbar-actions hidden">
+        <div class="user-pill">
+          <span class="dot-ok" aria-hidden="true"></span>
+          <span>Signed in as <strong id="meName"></strong></span>
+          <span class="badge info" id="meAuth">OPNsense Auth</span>
+          <span class="badge" id="meQuota"></span>
+        </div>
+        <button type="button" class="secondary sm" id="logoutBtn">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Login View -->
+    <section id="loginCard" class="card login-wrap" aria-label="Sign in">
+      <div class="card-hdr">
+        <h2>Sign In</h2>
+        <span class="badge info">OPNsense Local / TOTP</span>
+      </div>
+      <p class="muted" style="margin-top:-6px">Authenticate with your OPNsense account. If 2FA/TOTP is enabled, append your 6-digit code to your password.</p>
+      <form id="loginForm" autocomplete="on">
+        <div class="field" style="margin-bottom:12px">
+          <label for="u">Username</label>
+          <input id="u" name="username" placeholder="Enter your username" autocomplete="username" required>
+        </div>
+        <div class="field" style="margin-bottom:14px">
+          <label for="p">Password (+TOTP if enabled)</label>
+          <div class="input-wrap">
+            <input id="p" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+            <button type="button" id="togglePwBtn" class="input-eye" aria-label="Show password">Show</button>
+          </div>
+        </div>
+        <div id="loginErr" class="alert err hidden" role="alert"></div>
+        <button type="submit" id="loginBtn" style="width:100%">Sign In</button>
+      </form>
+    </section>
+
+    <!-- Authenticated App -->
+    <div id="app" class="hidden">
+      <div id="disabledBanner" class="alert warn hidden" role="alert">
+        Your self-service portal account is currently disabled by an administrator. Contact your router admin to re-enable access.
+      </div>
+
+      <!-- Create Device Card -->
+      <section id="createCard" class="card" aria-label="Create VPN client">
+        <div class="card-hdr">
+          <h2>Create VPN Client</h2>
+          <span class="muted" id="quotaHint">Instant zero-downtime provisioning</span>
+        </div>
+        <form id="createForm" class="grid-form">
+          <div class="field">
+            <label for="cName">Device Name</label>
+            <input id="cName" placeholder="e.g. macbook-travel" pattern="[A-Za-z0-9._-]{1,64}" title="1-64 letters, numbers, dots, underscores, or hyphens" required>
+          </div>
+          <div class="field" id="cExitField">
+            <label for="cExit">Preferred Exit Country</label>
+            <select id="cExit"><option value="">Direct (Router WAN)</option></select>
+          </div>
+          <div class="field">
+            <label>Enabled Protocols</label>
+            <div class="proto-group" id="cProtoGroup">
+              <label class="proto-pill"><input type="checkbox" value="vless" checked> VLESS+Reality</label>
+              <label class="proto-pill"><input type="checkbox" value="hysteria" checked> Hysteria2</label>
+              <label class="proto-pill"><input type="checkbox" value="awg" checked> AmneziaWG</label>
+            </div>
+          </div>
+          <button type="submit" id="createBtn">+ Mint Device</button>
+        </form>
+        <div id="createErr" class="alert err hidden" role="alert" style="margin-top:10px;margin-bottom:0"></div>
+      </section>
+
+      <!-- Policy disabled notice -->
+      <div id="createDisabledNote" class="alert hidden">
+        Device self-creation is disabled by administrator policy. You can still manage and export your assigned devices below.
+      </div>
+
+      <!-- Combined All-Devices Subscription -->
+      <section id="userSubCard" class="card hidden" aria-label="Combined subscription">
+        <div class="card-hdr" style="margin-bottom:8px">
+          <div>
+            <h2>All-Devices Smart Subscription</h2>
+            <p class="muted" style="margin:2px 0 0">Single subscription URL covering all your enabled devices with automatic client detection.</p>
+          </div>
+          <div class="row">
+            <button type="button" class="secondary sm" id="copyUserSubBtn">Copy URL</button>
+            <button type="button" class="sm" id="qrUserSubBtn">QR Code</button>
+          </div>
+        </div>
+        <div class="sub-strip"><span id="userSubUrl"></span></div>
+      </section>
+
+      <!-- My VPN Clients -->
+      <section class="card" aria-label="My VPN clients">
+        <div class="card-hdr">
+          <div class="row">
+            <h2>My VPN Clients (<span id="clientCount">0</span>)</h2>
+            <span class="badge info">Auto-Failover Enabled</span>
+          </div>
+          <button type="button" class="ghost sm" id="refreshBtn">Refresh</button>
+        </div>
+        <div id="clientsList" class="clients-grid"></div>
+      </section>
+    </div>
+
+    <!-- Preset Rule & GeoIP Lists -->
+    <section class="card" id="listsCard" aria-label="Preset rule and GeoIP lists">
+      <div class="card-hdr">
+        <div>
+          <h2>Preset Rule &amp; GeoIP Lists</h2>
+          <p class="muted" style="margin:2px 0 0">Subscribe or download curated GeoIP, China/GFW split-tunnel, AI, streaming, social, adblock, and cloud rule lists in 10 formats.</p>
+        </div>
+        <span class="badge" id="listsCount">Loading...</span>
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <select id="listCat" aria-label="Filter by category"><option value="">All Categories</option></select>
+        <input id="listSearch" aria-label="Search preset lists" placeholder="Search country or service (e.g. cn, openai, netflix)" style="min-width:200px;flex:1">
+        <select id="listFmt" aria-label="Output format"></select>
+        <select id="listPolicy" aria-label="Quantumult X policy tag" title="Quantumult X policy tag" class="hidden">
+          <option value="">Default Policy</option>
+          <option value="PROXY">PROXY</option>
+          <option value="DIRECT">DIRECT</option>
+          <option value="REJECT">REJECT</option>
+        </select>
+      </div>
+      <div id="listsGrid" class="muted">Loading preset lists...</div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Disabled by default for zero public exposure — bind to <code>127.0.0.1</code> behind TLS when enabled.</span>
+    <span>Powered by <strong>selfservicevpn-daemon</strong> (Rust)</span>
+  </footer>
+</div>
+
+<!-- Export & QR Modal -->
+<div id="exportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="expTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="row">
+        <h3 id="expTitle">Export Device Config</h3>
+        <span id="expRouteBadge" class="badge ok"></span>
+      </div>
+      <button type="button" class="ghost sm" id="expCloseBtn" aria-label="Close export modal">Close</button>
+    </div>
+    <div class="modal-body">
+      <div id="expSubSection" style="margin-bottom:14px">
+        <div class="row between" style="margin-bottom:6px">
+          <label for="expSubInput" class="muted" style="font-weight:700;text-transform:uppercase">Smart Subscription URL (Auto-Detects Client)</label>
+          <div class="row" id="expSubBtns">
+            <button type="button" class="secondary sm" id="expRotateBtn">Rotate Token</button>
+            <button type="button" class="sm" id="expCopySubBtn">Copy URL</button>
+          </div>
+        </div>
+        <input id="expSubInput" readonly style="width:100%;font-family:ui-monospace,monospace;font-size:12px">
+        <div class="row" id="expSubSuffixes" style="margin-top:8px"></div>
+      </div>
+
+      <div class="tabs" id="expTabs" role="tablist"></div>
+      <div id="expTabContent"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="secondary" id="expDoneBtn">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- List Preview Modal -->
+<div id="listPreviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lpTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="lpTitle">List Preview</h3>
+      <button type="button" class="ghost sm" id="lpCloseBtn" aria-label="Close preview">Close</button>
+    </div>
+    <div class="modal-body">
+      <pre id="lpBody">Loading...</pre>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="secondary" id="lpCopyBtn">Copy Content</button>
+      <a id="lpDlBtn" class="btn" href="#" download>Download</a>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div id="confirmDeleteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="delTitle">
+  <div class="modal modal-sm">
+    <div class="modal-head">
+      <h3 id="delTitle">Delete VPN Client</h3>
+      <button type="button" class="ghost sm" id="delCancelTop" aria-label="Cancel">Close</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin:0">Permanently delete <strong id="delClientName"></strong>? Active VPN connections and subscription links for this device will stop immediately.</p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="secondary" id="delCancelBtn">Cancel</button>
+      <button type="button" class="danger" id="delConfirmBtn">Delete Device</button>
+    </div>
+  </div>
+</div>
+
+<!-- Simple QR Preview Modal (for All-Devices Sub) -->
+<div id="simpleQrModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sqTitle">
+  <div class="modal modal-sm">
+    <div class="modal-head">
+      <h3 id="sqTitle">All-Devices Smart Subscription</h3>
+      <button type="button" class="ghost sm" id="sqCloseBtn" aria-label="Close">Close</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;align-items:center;gap:12px">
+      <div class="qr-box" id="sqQr"></div>
+      <pre id="sqText" style="width:100%"></pre>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="secondary" id="sqCopyBtn">Copy URL</button>
+      <button type="button" id="sqDoneBtn">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // --- Theme ---
+  const themeBtn = document.getElementById('themeBtn');
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    themeBtn.textContent = t === 'light' ? 'Dark Mode' : 'Light Mode';
+    try { localStorage.setItem('ssvpn_theme', t); } catch (_) {}
+  }
+  const savedTheme = (() => {
+    try { return localStorage.getItem('ssvpn_theme'); } catch (_) { return null; }
+  })() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  applyTheme(savedTheme);
+  themeBtn.onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+
+  // --- Pure-JS ISO 18004 QR Code SVG Generator (EC Level L, v1-v40) ---
+  const QR_AP = [
+    [],[],[6,18],[6,22],[6,26],[6,30],[6,34],
+    [6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],
+    [6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],
+    [6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],
+    [6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],
+    [6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]
+  ];
+  const QR_ECL = [
+    [0,0],[7,1],[10,1],[15,1],[20,1],[26,1],[18,2],[20,2],[24,2],[30,2],[18,4],
+    [20,4],[24,4],[26,4],[30,4],[22,6],[24,6],[28,6],[30,6],[28,7],[28,8],
+    [28,8],[28,9],[30,9],[30,10],[26,12],[28,12],[30,12],[30,13],[30,14],[30,15],
+    [30,16],[30,17],[30,18],[30,19],[30,19],[30,20],[30,21],[30,22],[30,24],[30,25]
+  ];
+  const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+  for (let x = 1, i = 0; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 256) x ^= 285; }
+  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+  function gfMul(a, b) { return a && b ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0; }
+  function rsRem(data, ecLen) {
+    let g = [1];
+    for (let i = 0; i < ecLen; i++) {
+      const ng = new Array(g.length + 1).fill(0);
+      for (let j = 0; j < g.length; j++) { ng[j] ^= g[j]; ng[j + 1] ^= gfMul(g[j], GF_EXP[i]); }
+      g = ng;
+    }
+    const res = new Uint8Array(data.length + ecLen);
+    res.set(data);
+    for (let i = 0; i < data.length; i++) {
+      const f = res[i];
+      if (f) for (let j = 0; j < g.length; j++) res[i + j] ^= gfMul(g[j], f);
+    }
+    return res.slice(data.length);
+  }
+  function makeQrSvg(text, px) {
+    const bytes = new TextEncoder().encode(text);
+    let ver = 0, n = 0, func = null, totalCW = 0, dataCW = 0, ecPer = 0, nb = 0;
+    for (let v = 1; v <= 40; v++) {
+      n = 17 + 4 * v;
+      const f = Array.from({ length: n }, () => new Uint8Array(n));
+      const mark = (r, c, h, w) => { for (let i = r; i < r + h; i++) for (let j = c; j < c + w; j++) if (i >= 0 && i < n && j >= 0 && j < n) f[i][j] = 1; };
+      mark(0, 0, 9, 9); mark(0, n - 8, 9, 8); mark(n - 8, 0, 8, 9);
+      for (let i = 8; i < n - 8; i++) { f[6][i] = 1; f[i][6] = 1; }
+      for (const r of QR_AP[v]) for (const c of QR_AP[v]) {
+        if ((r === 6 && c === 6) || (r === 6 && c === n - 7) || (r === n - 7 && c === 6)) continue;
+        mark(r - 2, c - 2, 5, 5);
+      }
+      if (v >= 7) { mark(0, n - 11, 6, 3); mark(n - 11, 0, 3, 6); }
+      let free = 0;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (!f[i][j]) free++;
+      totalCW = free >> 3; ecPer = QR_ECL[v][0]; nb = QR_ECL[v][1]; dataCW = totalCW - ecPer * nb;
+      if (bytes.length * 8 + 4 + (v <= 9 ? 8 : 16) <= dataCW * 8) { ver = v; func = f; break; }
+    }
+    if (!ver) return '';
+    const bits = [];
+    const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+    pushBits(4, 4); pushBits(bytes.length, ver <= 9 ? 8 : 16);
+    for (const b of bytes) pushBits(b, 8);
+    for (let i = 0; i < 4 && bits.length < dataCW * 8; i++) bits.push(0);
+    while (bits.length % 8) bits.push(0);
+    const cw = [];
+    for (let i = 0; i < bits.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; cw.push(b); }
+    for (let p = 0; cw.length < dataCW; p++) cw.push(p % 2 ? 17 : 236);
+    const k = Math.floor(dataCW / nb), g2 = dataCW % nb, g1 = nb - g2;
+    const dBlocks = [], eBlocks = [];
+    let off = 0;
+    for (let b = 0; b < nb; b++) { const len = b < g1 ? k : k + 1; const blk = cw.slice(off, off + len); off += len; dBlocks.push(blk); eBlocks.push(rsRem(blk, ecPer)); }
+    const finalCW = [];
+    for (let i = 0; i < k + 1; i++) for (const blk of dBlocks) if (i < blk.length) finalCW.push(blk[i]);
+    for (let i = 0; i < ecPer; i++) for (const blk of eBlocks) finalCW.push(blk[i]);
+    const base = Array.from({ length: n }, () => new Uint8Array(n));
+    const setFinder = (r0, c0) => {
+      for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+        const rr = r0 + r, cc = c0 + c;
+        if (rr < 0 || rr >= n || cc < 0 || cc >= n) continue;
+        base[rr][cc] = (r >= 0 && r <= 6 && c >= 0 && c <= 6 && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4))) ? 1 : 0;
+      }
+    };
+    setFinder(0, 0); setFinder(0, n - 7); setFinder(n - 7, 0);
+    for (let i = 8; i < n - 8; i++) { base[6][i] = (i % 2 === 0) ? 1 : 0; base[i][6] = (i % 2 === 0) ? 1 : 0; }
+    for (const r0 of QR_AP[ver]) for (const c0 of QR_AP[ver]) {
+      if ((r0 === 6 && c0 === 6) || (r0 === 6 && c0 === n - 7) || (r0 === n - 7 && c0 === 6)) continue;
+      for (let r = -2; r <= 2; r++) for (let c = -2; c <= 2; c++) base[r0 + r][c0 + c] = Math.max(Math.abs(r), Math.abs(c)) !== 1 ? 1 : 0;
+    }
+    base[n - 8][8] = 1;
+    if (ver >= 7) {
+      let rem = ver << 12;
+      for (let i = 5; i >= 0; i--) if ((rem >> (i + 12)) & 1) rem ^= 0x1f25 << i;
+      const vb = (ver << 12) | rem;
+      for (let i = 0; i < 18; i++) { const b = (vb >> i) & 1, a = Math.floor(i / 3), c = n - 11 + (i % 3); base[a][c] = b; base[c][a] = b; }
+    }
+    let bitIdx = 0, dir = -1;
+    const totalBits = finalCW.length * 8;
+    for (let col = n - 1; col >= 1; col -= 2) {
+      if (col === 6) col--;
+      for (let i = 0; i < n; i++) {
+        const r = dir === -1 ? n - 1 - i : i;
+        for (let dc = 0; dc < 2; dc++) {
+          const c = col - dc;
+          if (!func[r][c]) {
+            base[r][c] = bitIdx < totalBits ? ((finalCW[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1) : 0;
+            bitIdx++;
+          }
+        }
+      }
+      dir = -dir;
+    }
+    const maskFn = [
+      (r, c) => ((r + c) % 2) === 0, (r, c) => (r % 2) === 0, (r, c) => (c % 3) === 0, (r, c) => ((r + c) % 3) === 0,
+      (r, c) => ((Math.floor(r / 2) + Math.floor(c / 3)) % 2) === 0, (r, c) => (((r * c) % 2) + ((r * c) % 3)) === 0,
+      (r, c) => ((((r * c) % 2) + ((r * c) % 3)) % 2) === 0, (r, c) => ((((r + c) % 2) + ((r * c) % 3)) % 2) === 0
+    ];
+    let bestPen = 1e9, bestMat = null;
+    for (let m = 0; m < 8; m++) {
+      const mat = base.map((row, r) => row.map((v, c) => func[r][c] ? v : (v ^ (maskFn[m](r, c) ? 1 : 0))));
+      const fb = (1 << 3) | m;
+      let rem = fb << 10;
+      for (let i = 4; i >= 0; i--) if ((rem >> (i + 10)) & 1) rem ^= 0x537 << i;
+      const fmt = ((fb << 10) | rem) ^ 0x5412;
+      for (let i = 0; i < 15; i++) {
+        const b = (fmt >> i) & 1;
+        if (i < 6) mat[i][8] = b;
+        else if (i < 8) mat[i + 1][8] = b;
+        else if (i === 8) mat[8][7] = b;
+        else mat[8][14 - i] = b;
+        if (i < 8) mat[8][n - 1 - i] = b;
+        else mat[n - 15 + i][8] = b;
+      }
+      let pen = 0, dark = 0;
+      for (let r = 0; r < n; r++) {
+        let rl = 1, cl = 1;
+        for (let c = 0; c < n; c++) {
+          dark += mat[r][c];
+          if (c > 0) {
+            if (mat[r][c] === mat[r][c - 1]) rl++; else { if (rl >= 5) pen += rl - 2; rl = 1; }
+            if (mat[c][r] === mat[c - 1][r]) cl++; else { if (cl >= 5) pen += cl - 2; cl = 1; }
+          }
+          if (r < n - 1 && c < n - 1 && mat[r][c] === mat[r + 1][c] && mat[r][c] === mat[r][c + 1] && mat[r][c] === mat[r + 1][c + 1]) pen += 3;
+        }
+        if (rl >= 5) pen += rl - 2;
+        if (cl >= 5) pen += cl - 2;
+      }
+      pen += Math.floor(Math.abs(dark * 20 - n * n * 10) / n / n) * 10;
+      if (pen < bestPen) { bestPen = pen; bestMat = mat; }
+    }
+    let path = '';
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (bestMat[r][c]) path += 'M' + (c + 4) + ',' + (r + 4) + 'h1v1h-1z';
+      }
+    }
+    const vb = n + 8;
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + vb + ' ' + vb + '" width="' + px + '" height="' + px + '" shape-rendering="crispEdges" role="img" aria-label="QR Code"><rect width="100%" height="100%" fill="#ffffff"/><path d="' + path + '" fill="#0f172a"/></svg>';
+  }
+
+  // --- Helpers ---
+  let EXIT_NODES = [];
+  let POLICY = { allow_client_create: true, allow_exit_node_pick: true, allow_backup_servers: false, max_clients: 5, used_clients: 0 };
+  let CURRENT_EXP_UUID = '';
+  let PENDING_DEL_UUID = '';
+
+  function toast(msg, kind) {
+    const stack = document.getElementById('toastStack');
+    const item = el('div', { class: 'toast ' + (kind || 'ok') }, msg);
+    stack.appendChild(item);
+    setTimeout(() => item.remove(), 3200);
+  }
+
+  async function copyText(txt, btn) {
+    if (!txt) return;
+    let ok = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(txt); ok = true; } catch (_) {}
+    }
+    if (!ok) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch (_) {}
+      ta.remove();
+    }
+    if (ok) {
+      toast('Copied to clipboard', 'ok');
+      if (btn) {
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      }
+    } else {
+      toast('Copy blocked by browser — select text manually', 'err');
+    }
+  }
+
+  function downloadText(filename, content, mime) {
+    const blob = new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  async function api(path, opts) {
+    try {
+      const r = await fetch(path, opts || {});
+      const data = await r.json().catch(() => ({}));
+      return { ok: r.ok, status: r.status, data };
+    } catch (err) {
+      return { ok: false, status: 0, data: { status: 'error', message: 'Network error — check connection to router' } };
+    }
+  }
+
+  function fmtBytes(b) {
+    b = Number(b || 0);
+    if (!b) return '0 B';
+    const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0;
+    while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+    return b.toFixed(i >= 2 ? 2 : 0) + ' ' + u[i];
+  }
+
+  function el(tag, attrs, text) {
+    const n = document.createElement(tag);
+    if (attrs) Object.entries(attrs).forEach(([k, v]) => {
+      if (v !== undefined && v !== null) n.setAttribute(k, v);
+    });
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+
+  function formatExitLabel(n) {
+    const cc = n.country_code ? ('[' + n.country_code + '] ') : '';
+    const city = n.city ? (' (' + n.city + ')') : '';
+    const rtt = n.healthy && n.latency_ms ? (' · ' + n.latency_ms + ' ms') : '';
+    const state = !n.healthy ? ' · Down' : (n.congested ? ' · Busy' : '');
+    return cc + n.name + city + rtt + state;
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.add('hidden');
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      ['exportModal', 'listPreviewModal', 'confirmDeleteModal', 'simpleQrModal'].forEach(closeModal);
+    }
+  });
+  ['exportModal', 'listPreviewModal', 'confirmDeleteModal', 'simpleQrModal'].forEach((id) => {
+    const node = document.getElementById(id);
+    node.addEventListener('click', (e) => { if (e.target === node) closeModal(id); });
+  });
+
+  // --- Auth & Boot ---
+  document.getElementById('togglePwBtn').onclick = () => {
+    const p = document.getElementById('p');
+    const btn = document.getElementById('togglePwBtn');
+    const show = p.type === 'password';
+    p.type = show ? 'text' : 'password';
+    btn.textContent = show ? 'Hide' : 'Show';
+  };
+
+  document.getElementById('loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('loginErr');
+    const btn = document.getElementById('loginBtn');
+    errEl.classList.add('hidden');
+    btn.disabled = true;
+    btn.textContent = 'Signing in...';
+    const res = await api('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('u').value.trim(),
+        password: document.getElementById('p').value
+      })
+    });
+    btn.disabled = false;
+    btn.textContent = 'Sign In';
+    if (res.ok && res.data.status === 'ok') {
+      await boot();
+    } else {
+      errEl.textContent = res.data.message || 'Invalid credentials';
+      errEl.classList.remove('hidden');
+    }
+  };
+
+  document.getElementById('logoutBtn').onclick = async () => {
+    await api('/api/logout', { method: 'POST' });
+    document.getElementById('app').classList.add('hidden');
+    document.getElementById('userControls').classList.add('hidden');
+    document.getElementById('loginCard').classList.remove('hidden');
+    document.getElementById('p').value = '';
+    toast('Signed out', 'ok');
+  };
+
+  document.getElementById('refreshBtn').onclick = () => boot();
+
+  async function boot() {
+    const res = await api('/api/me');
+    if (!res.ok || !res.data.authenticated) return;
+
+    const d = res.data;
+    document.getElementById('loginCard').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    document.getElementById('userControls').classList.remove('hidden');
+    document.getElementById('meName').textContent = d.display_name || d.username;
+    document.getElementById('meAuth').textContent = d.auth_server || 'OPNsense Auth';
+
+    POLICY = d.policy || POLICY;
+    EXIT_NODES = d.exit_nodes || [];
+
+    const rem = Math.max(0, (POLICY.max_clients || 0) - (POLICY.used_clients || 0));
+    document.getElementById('meQuota').textContent = (POLICY.used_clients || 0) + ' / ' + (POLICY.max_clients || 0) + ' devices';
+    document.getElementById('quotaHint').textContent = 'Quota remaining: ' + rem + ' of ' + (POLICY.max_clients || 0) + ' devices · Instant zero-downtime provisioning';
+
+    const disabledBanner = document.getElementById('disabledBanner');
+    const createCard = document.getElementById('createCard');
+    const createNote = document.getElementById('createDisabledNote');
+
+    if (d.account_disabled) {
+      disabledBanner.classList.remove('hidden');
+      createCard.classList.add('hidden');
+      createNote.classList.add('hidden');
+    } else {
+      disabledBanner.classList.add('hidden');
+      createCard.classList.toggle('hidden', !POLICY.allow_client_create);
+      createNote.classList.toggle('hidden', !!POLICY.allow_client_create);
+      document.getElementById('createBtn').disabled = rem <= 0;
+      if (rem <= 0) document.getElementById('createBtn').textContent = 'Device Limit Reached';
+      else document.getElementById('createBtn').textContent = '+ Mint Device';
+    }
+
+    document.getElementById('cExitField').classList.toggle('hidden', !POLICY.allow_exit_node_pick || !EXIT_NODES.length);
+    loadExitNodes(EXIT_NODES);
+
+    const sp = d.server_protocols || { vless: true, hysteria: true, awg: true };
+    document.querySelectorAll('#cProtoGroup .proto-pill').forEach((pill) => {
+      const cb = pill.querySelector('input');
+      const avail = !!sp[cb.value];
+      cb.disabled = !avail;
+      cb.checked = avail;
+      pill.classList.toggle('disabled', !avail);
+    });
+
+    const userSubCard = document.getElementById('userSubCard');
+    if (d.user_sub_url && (d.clients || []).length > 0) {
+      const fullSub = d.user_sub_url.startsWith('http') ? d.user_sub_url : (location.origin + d.user_sub_url);
+      document.getElementById('userSubUrl').textContent = fullSub;
+      document.getElementById('copyUserSubBtn').onclick = (ev) => copyText(fullSub, ev.currentTarget);
+      document.getElementById('qrUserSubBtn').onclick = () => openSimpleQr('All-Devices Smart Subscription', fullSub);
+      userSubCard.classList.remove('hidden');
+    } else {
+      userSubCard.classList.add('hidden');
+    }
+
+    renderClients(d.clients || []);
+  }
+
+  function loadExitNodes(nodes) {
+    const sel = document.getElementById('cExit');
+    sel.innerHTML = '';
+    sel.appendChild(el('option', { value: '' }, 'Direct (Router WAN)'));
+    nodes.forEach((n) => sel.appendChild(el('option', { value: n.uuid }, formatExitLabel(n))));
+  }
+
+  function renderClients(clients) {
+    const box = document.getElementById('clientsList');
+    document.getElementById('clientCount').textContent = String(clients.length);
+    box.innerHTML = '';
+    if (!clients.length) {
+      const empty = el('div', { class: 'muted', style: 'grid-column:1/-1;padding:12px 0' },
+        POLICY.allow_client_create ? 'No VPN devices yet. Mint your first device above to get started.' : 'No VPN devices assigned to your account.');
+      box.appendChild(empty);
+      return;
+    }
+
+    clients.forEach((c) => {
+      const card = el('article', { class: 'client-card' });
+
+      // Header
+      const head = el('div', { class: 'client-head' });
+      const left = el('div');
+      left.appendChild(el('div', { class: 'client-title' }, c.name));
+      const badges = el('div', { class: 'row', style: 'gap:6px;margin-top:6px' });
+      badges.appendChild(el('span', { class: 'badge ' + (c.online ? 'ok' : '') }, c.online ? 'Online' : 'Idle'));
+      if (c.enable_vless) badges.appendChild(el('span', { class: 'badge info' }, 'VLESS'));
+      if (c.enable_hysteria) badges.appendChild(el('span', { class: 'badge hy2' }, 'Hy2'));
+      if (c.enable_awg) badges.appendChild(el('span', { class: 'badge ok' }, 'AWG'));
+      if (c.failed_over) badges.appendChild(el('span', { class: 'badge warn' }, 'Failover: ' + c.route_label));
+      if (c.blocked_reason) badges.appendChild(el('span', { class: 'badge err' }, 'Blocked: ' + c.blocked_reason));
+      left.appendChild(badges);
+
+      const total = (c.tx_bytes || 0) + (c.rx_bytes || 0);
+      const stats = el('div', { class: 'client-stats' });
+      const pct = c.quota_gb > 0 ? Math.min(100, Math.round((total / (c.quota_gb * 1073741824)) * 100)) : 0;
+      const quotaText = c.quota_gb > 0 ? (fmtBytes(total) + ' / ' + c.quota_gb + ' GB (' + pct + '%)') : (fmtBytes(total) + ' / Unlimited');
+      stats.appendChild(el('strong', null, quotaText));
+      if (c.expiry_date) stats.appendChild(el('div', null, 'Expires ' + c.expiry_date));
+      if (c.awg_address) stats.appendChild(el('div', null, 'IP ' + c.awg_address.split('/')[0]));
+
+      head.appendChild(left);
+      head.appendChild(stats);
+      card.appendChild(head);
+
+      // Quota progressbar
+      if (c.quota_gb > 0) {
+        const bg = el('div', {
+          class: 'bar-bg',
+          role: 'progressbar',
+          'aria-label': 'Traffic quota usage',
+          'aria-valuemin': '0',
+          'aria-valuemax': '100',
+          'aria-valuenow': String(pct)
+        });
+        const fillCls = 'bar-fill' + (pct >= 95 ? ' err' : pct >= 75 ? ' warn' : '');
+        bg.appendChild(el('div', { class: fillCls, style: 'width:' + pct + '%' }));
+        card.appendChild(bg);
+      }
+
+      // Routing & Backup controls
+      if ((POLICY.allow_exit_node_pick && EXIT_NODES.length) || POLICY.allow_backup_servers) {
+        const ctrlRow = el('div', { class: 'row between' });
+        if (POLICY.allow_exit_node_pick && EXIT_NODES.length) {
+          const sel = el('select', { 'aria-label': 'Exit node for ' + c.name, style: 'flex:1;min-width:160px' });
+          sel.appendChild(el('option', { value: '' }, 'Direct (Router WAN)'));
+          EXIT_NODES.forEach((n) => {
+            const opt = el('option', { value: n.uuid }, formatExitLabel(n));
+            if (n.uuid === c.exit_node_uuid) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          let prev = c.exit_node_uuid || '';
+          sel.onchange = async () => {
+            sel.disabled = true;
+            const res = await api('/api/clients/' + encodeURIComponent(c.uuid) + '/exit', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ exit_node: sel.value })
+            });
+            sel.disabled = false;
+            if (res.ok && res.data.status === 'ok') {
+              toast('Updated exit route for ' + c.name, 'ok');
+              boot();
+            } else {
+              sel.value = prev;
+              toast(res.data.message || 'Failed to update exit node', 'err');
+            }
+          };
+          ctrlRow.appendChild(sel);
+        } else {
+          ctrlRow.appendChild(el('span', { class: 'badge ' + (c.route_label.includes('Direct') ? 'warn' : 'ok') }, c.route_label));
+        }
+        if (POLICY.allow_backup_servers) {
+          const bLbl = el('label', { class: 'muted', style: 'display:inline-flex;align-items:center;gap:6px;cursor:pointer' });
+          const bChk = el('input', { type: 'checkbox' });
+          bChk.checked = !!c.enable_backup_servers;
+          bChk.onchange = async () => {
+            const nextVal = bChk.checked;
+            bChk.disabled = true;
+            const res = await api('/api/clients/' + encodeURIComponent(c.uuid) + '/backup', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ enabled: nextVal })
+            });
+            bChk.disabled = false;
+            if (res.ok && res.data.status === 'ok') {
+              toast((nextVal ? 'Enabled' : 'Disabled') + ' emergency backups for ' + c.name, 'ok');
+            } else {
+              bChk.checked = !nextVal;
+              toast(res.data.message || 'Failed to update backup setting', 'err');
+            }
+          };
+          bLbl.appendChild(bChk);
+          bLbl.appendChild(document.createTextNode('Emergency Backup'));
+          ctrlRow.appendChild(bLbl);
+        }
+        card.appendChild(ctrlRow);
+      } else {
+        card.appendChild(el('div', { class: 'muted' }, 'Route: ' + c.route_label));
+      }
+
+      // Subscription URL strip
+      const subFull = c.sub_url || (c.sub_path ? (location.origin + c.sub_path) : '');
+      if (subFull) {
+        const strip = el('div', { class: 'sub-strip' });
+        strip.appendChild(el('span', { title: subFull }, subFull));
+        const cp = el('button', { type: 'button', class: 'secondary sm' }, 'Copy');
+        cp.onclick = () => copyText(subFull, cp);
+        strip.appendChild(cp);
+        card.appendChild(strip);
+      }
+
+      // Action buttons
+      const acts = el('div', { class: 'row between' });
+      const actLeft = el('div', { class: 'row', style: 'gap:6px' });
+      const expBtn = el('button', { type: 'button', class: 'sm' }, 'QR & Configs');
+      expBtn.onclick = () => openExportModal(c);
+      actLeft.appendChild(expBtn);
+
+      if (subFull) {
+        const clashBtn = el('button', { type: 'button', class: 'secondary sm' }, 'Clash');
+        clashBtn.onclick = () => copyText(subFull + '/clash', clashBtn);
+        const sbBtn = el('button', { type: 'button', class: 'secondary sm' }, 'Sing-Box');
+        sbBtn.onclick = () => copyText(subFull + '/singbox', sbBtn);
+        actLeft.appendChild(clashBtn);
+        actLeft.appendChild(sbBtn);
+      }
+
+      const delBtn = el('button', { type: 'button', class: 'danger sm' }, 'Delete');
+      delBtn.onclick = () => promptDelete(c.uuid, c.name);
+      acts.appendChild(actLeft);
+      acts.appendChild(delBtn);
+      card.appendChild(acts);
+
+      box.appendChild(card);
+    });
+  }
+
+  // --- Create Device ---
+  document.getElementById('createForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('createErr');
+    const btn = document.getElementById('createBtn');
+    errEl.classList.add('hidden');
+    const protos = Array.from(document.querySelectorAll('#cProtoGroup input:checked')).map((i) => i.value);
+    if (!protos.length) {
+      errEl.textContent = 'Select at least one VPN protocol.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Provisioning...';
+    const res = await api('/api/clients', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('cName').value.trim(),
+        exit_node: document.getElementById('cExit').value,
+        protocols: protos
+      })
+    });
+    btn.disabled = false;
+    btn.textContent = '+ Mint Device';
+    if (res.ok && res.data.status === 'ok') {
+      document.getElementById('cName').value = '';
+      toast('Device provisioned and active', 'ok');
+      boot();
+    } else {
+      errEl.textContent = res.data.message || 'Failed to create device';
+      errEl.classList.remove('hidden');
+    }
+  };
+
+  // --- Delete Modal ---
+  function promptDelete(uuid, name) {
+    PENDING_DEL_UUID = uuid;
+    document.getElementById('delClientName').textContent = name;
+    document.getElementById('confirmDeleteModal').classList.remove('hidden');
+  }
+  document.getElementById('delCancelBtn').onclick = () => closeModal('confirmDeleteModal');
+  document.getElementById('delCancelTop').onclick = () => closeModal('confirmDeleteModal');
+  document.getElementById('delConfirmBtn').onclick = async () => {
+    const btn = document.getElementById('delConfirmBtn');
+    btn.disabled = true;
+    btn.textContent = 'Deleting...';
+    const res = await api('/api/clients/' + encodeURIComponent(PENDING_DEL_UUID), { method: 'DELETE' });
+    btn.disabled = false;
+    btn.textContent = 'Delete Device';
+    closeModal('confirmDeleteModal');
+    if (res.ok && res.data.status === 'ok') {
+      toast('Device deleted', 'ok');
+      boot();
+    } else {
+      toast(res.data.message || 'Failed to delete device', 'err');
+    }
+  };
+
+  // --- Simple QR Modal ---
+  function openSimpleQr(title, text) {
+    document.getElementById('sqTitle').textContent = title;
+    const svg = makeQrSvg(text, 200);
+    document.getElementById('sqQr').innerHTML = svg || '<span class="muted">Text too long for QR</span>';
+    document.getElementById('sqText').textContent = text;
+    document.getElementById('sqCopyBtn').onclick = (ev) => copyText(text, ev.currentTarget);
+    document.getElementById('simpleQrModal').classList.remove('hidden');
+  }
+  document.getElementById('sqCloseBtn').onclick = () => closeModal('simpleQrModal');
+  document.getElementById('sqDoneBtn').onclick = () => closeModal('simpleQrModal');
+
+  // --- Rich Export & QR Modal ---
+  document.getElementById('expCloseBtn').onclick = () => closeModal('exportModal');
+  document.getElementById('expDoneBtn').onclick = () => closeModal('exportModal');
+
+  async function openExportModal(client) {
+    CURRENT_EXP_UUID = client.uuid;
+    document.getElementById('expTitle').textContent = 'Export Config: ' + client.name;
+    document.getElementById('expRouteBadge').textContent = client.route_label || 'Direct';
+    document.getElementById('expTabs').innerHTML = '';
+    document.getElementById('expTabContent').innerHTML = '<p class="muted">Loading configs...</p>';
+    document.getElementById('exportModal').classList.remove('hidden');
+
+    const res = await api('/api/clients/' + encodeURIComponent(client.uuid) + '/export');
+    if (!res.ok) {
+      document.getElementById('expTabContent').innerHTML = '<div class="alert err">Failed to load export bundle.</div>';
+      return;
+    }
+    const d = res.data;
+    const subUrl = d.sub_url || (d.sub_path ? (location.origin + d.sub_path) : '');
+    const subSection = document.getElementById('expSubSection');
+    const subInput = document.getElementById('expSubInput');
+    const suffixRow = document.getElementById('expSubSuffixes');
+    suffixRow.innerHTML = '';
+
+    if (subUrl) {
+      subSection.classList.remove('hidden');
+      subInput.value = subUrl;
+      document.getElementById('expCopySubBtn').onclick = (ev) => copyText(subUrl, ev.currentTarget);
+      document.getElementById('expRotateBtn').onclick = async () => {
+        const btn = document.getElementById('expRotateBtn');
+        btn.disabled = true;
+        btn.textContent = 'Rotating...';
+        const rr = await api('/api/clients/' + encodeURIComponent(client.uuid) + '/rotate_token', { method: 'POST' });
+        btn.disabled = false;
+        btn.textContent = 'Rotate Token';
+        if (rr.ok && rr.data.status === 'ok') {
+          toast('Subscription token rotated', 'ok');
+          await boot();
+          openExportModal(client);
+        } else {
+          toast(rr.data.message || 'Failed to rotate token', 'err');
+        }
+      };
+      [['Clash', '/clash'], ['Sing-Box', '/singbox'], ['Surge', '/surge'], ['QX', '/qx'], ['Loon', '/loon'], ['Base64', '/base64']].forEach(([lbl, sfx]) => {
+        const b = el('button', { type: 'button', class: 'ghost sm' }, lbl + ' (' + sfx + ')');
+        b.onclick = () => copyText(subUrl + sfx, b);
+        suffixRow.appendChild(b);
+      });
+    } else {
+      subSection.classList.add('hidden');
+    }
+
+    const tabs = [
+      { id: 'vless', label: 'VLESS + Reality', text: d.vless_uri, qr: true, hint: 'Scan with Shadowrocket, v2rayNG, Hiddify, or Nekoray' },
+      { id: 'hy2', label: 'Hysteria2', text: d.hysteria2_uri, qr: true, hint: 'QUIC + Salamander obfuscation' },
+      { id: 'awg', label: 'AmneziaWG (.conf)', text: d.awg_conf, qr: true, dl: client.name + '-awg.conf', hint: 'Import into AmneziaWG app' },
+      { id: 'amnezia', label: 'AmneziaVPN (vpn://)', text: d.amnezia_vpn_uri, qr: true, hint: 'Deep-link for AmneziaVPN client' },
+      { id: 'clash', label: 'Clash / Mihomo', text: d.clash_yaml, dl: client.name + '-clash.yaml' },
+      { id: 'singbox', label: 'Sing-Box JSON', text: d.singbox_json, dl: client.name + '-singbox.json' },
+      { id: 'surge', label: 'Surge', text: d.surge_conf, dl: client.name + '-surge.conf' },
+      { id: 'qx', label: 'Quantumult X', text: d.qx_conf, dl: client.name + '-qx.conf' },
+      { id: 'loon', label: 'Loon', text: d.loon_conf, dl: client.name + '-loon.conf' },
+      { id: 'backups', label: 'Backup URIs', text: (d.backup_uris || []).join('\n') }
+    ];
+    if (subUrl) {
+      tabs.unshift({ id: 'sub', label: 'Smart Sub QR', text: subUrl, qr: true, hint: 'Universal URL — auto-detects client User-Agent' });
+    }
+
+    const tabBar = document.getElementById('expTabs');
+    const contentBox = document.getElementById('expTabContent');
+    const available = tabs.filter((t) => t.text && String(t.text).trim() !== '');
+    if (!available.length) {
+      contentBox.innerHTML = '<p class="muted">No protocols enabled for this device.</p>';
+      return;
+    }
+
+    function showTab(t) {
+      Array.from(tabBar.children).forEach((b) => b.classList.toggle('active', b.dataset.id === t.id));
+      contentBox.innerHTML = '';
+      const actions = el('div', { class: 'row between', style: 'margin-bottom:10px' });
+      actions.appendChild(el('strong', null, t.label));
+      const btns = el('div', { class: 'row' });
+      const cp = el('button', { type: 'button', class: 'secondary sm' }, 'Copy');
+      cp.onclick = () => copyText(t.text, cp);
+      btns.appendChild(cp);
+      if (t.dl) {
+        const dl = el('button', { type: 'button', class: 'sm' }, 'Download ' + t.dl.split('.').pop());
+        dl.onclick = () => downloadText(t.dl, t.text);
+        btns.appendChild(dl);
+      }
+      actions.appendChild(btns);
+      contentBox.appendChild(actions);
+
+      if (t.qr) {
+        const split = el('div', { class: 'export-split' });
+        const qrBox = el('div', { class: 'qr-box' });
+        const svg = makeQrSvg(t.text, 188);
+        qrBox.innerHTML = svg || '<span class="muted">Config exceeds QR size — use Copy or Download</span>';
+        if (t.hint) qrBox.appendChild(el('span', null, t.hint));
+        split.appendChild(qrBox);
+        split.appendChild(el('pre', null, t.text));
+        contentBox.appendChild(split);
+      } else {
+        contentBox.appendChild(el('pre', null, t.text));
+      }
+    }
+
+    available.forEach((t, idx) => {
+      const btn = el('button', { type: 'button', class: 'tab-btn' + (idx === 0 ? ' active' : ''), 'data-id': t.id }, t.label);
+      btn.onclick = () => showTab(t);
+      tabBar.appendChild(btn);
+    });
+    showTab(available[0]);
+  }
+
+  // --- Preset Rule & GeoIP Lists ---
+  let PRESET_LISTS = { categories: [], formats: [], lists: [] };
+
+  async function loadPresetLists() {
+    const grid = document.getElementById('listsGrid');
+    const res = await api('/api/lists');
+    if (!res.ok) {
+      grid.innerHTML = '';
+      const err = el('div', { class: 'row between' });
+      err.appendChild(el('span', { class: 'muted' }, 'Could not load preset lists.'));
+      const retry = el('button', { type: 'button', class: 'secondary sm' }, 'Retry');
+      retry.onclick = loadPresetLists;
+      err.appendChild(retry);
+      grid.appendChild(err);
+      document.getElementById('listsCount').textContent = 'Unavailable';
+      return;
+    }
+    PRESET_LISTS = res.data;
+    const catSel = document.getElementById('listCat');
+    catSel.innerHTML = '';
+    catSel.appendChild(el('option', { value: '' }, 'All Categories'));
+    (PRESET_LISTS.categories || []).forEach((c) => catSel.appendChild(el('option', { value: c.id }, c.name)));
+
+    const fmtSel = document.getElementById('listFmt');
+    fmtSel.innerHTML = '';
+    (PRESET_LISTS.formats || []).forEach((f) => fmtSel.appendChild(el('option', { value: f.id }, f.label)));
+
+    renderLists();
+  }
+
+  function listUrl(item, fmt, policy, download) {
+    const qs = ['format=' + encodeURIComponent(fmt)];
+    if (fmt === 'qx' && policy) qs.push('policy=' + encodeURIComponent(policy));
+    if (download) qs.push('download=1');
+    return '/lists/' + encodeURIComponent(item.category) + '/' + encodeURIComponent(item.id) + '?' + qs.join('&');
+  }
+
+  async function openListPreview(item, fmt, policy) {
+    document.getElementById('lpTitle').textContent = item.name + ' (' + fmt + ')';
+    const bodyEl = document.getElementById('lpBody');
+    bodyEl.textContent = 'Loading preview...';
+    const url = listUrl(item, fmt, policy, false);
+    const dl = listUrl(item, fmt, policy, true);
+    document.getElementById('lpDlBtn').href = dl;
+    document.getElementById('listPreviewModal').classList.remove('hidden');
+    try {
+      const r = await fetch(url);
+      const txt = await r.text();
+      const lines = txt.split('\n');
+      const truncated = lines.length > 200 ? (lines.slice(0, 200).join('\n') + '\n... (' + (lines.length - 200) + ' more lines; use Download)') : txt;
+      bodyEl.textContent = truncated;
+      document.getElementById('lpCopyBtn').onclick = (ev) => copyText(txt, ev.currentTarget);
+    } catch (_) {
+      bodyEl.textContent = 'Failed to fetch list preview.';
+    }
+  }
+  document.getElementById('lpCloseBtn').onclick = () => closeModal('listPreviewModal');
+
+  function renderLists() {
+    const cat = document.getElementById('listCat').value;
+    const q = (document.getElementById('listSearch').value || '').trim().toLowerCase();
+    const fmt = document.getElementById('listFmt').value || 'plain';
+    const policy = document.getElementById('listPolicy').value || '';
+    document.getElementById('listPolicy').classList.toggle('hidden', fmt !== 'qx');
+
+    const box = document.getElementById('listsGrid');
+    box.innerHTML = '';
+    const all = PRESET_LISTS.lists || [];
+    const items = all.filter((it) => {
+      if (cat && it.category !== cat) return false;
+      if (q && !(it.id + ' ' + it.name + ' ' + it.description + ' ' + it.category).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    document.getElementById('listsCount').textContent = items.length + ' of ' + all.length + ' lists';
+
+    if (!items.length) {
+      box.appendChild(el('p', { class: 'muted' }, 'No matching lists.'));
+      return;
+    }
+    items.forEach((it) => {
+      const row = el('div', { class: 'list-row' });
+      const left = el('div', { style: 'flex:1;min-width:240px' });
+      const title = el('div', { class: 'row', style: 'gap:6px;margin-bottom:3px' });
+      title.appendChild(el('strong', null, it.name));
+      title.appendChild(el('span', { class: 'badge' }, it.category));
+      title.appendChild(el('span', { class: 'badge ' + (it.default_policy === 'DIRECT' ? 'ok' : it.default_policy === 'REJECT' ? 'err' : 'warn') }, it.default_policy));
+      title.appendChild(el('span', { class: 'muted' }, it.local_available ? (it.entry_count + ' entries') : 'GitHub mirror'));
+      left.appendChild(title);
+      left.appendChild(el('div', { class: 'muted' }, it.description));
+
+      const right = el('div', { class: 'row', style: 'gap:6px' });
+      if (it.local_available) {
+        const prevBtn = el('button', { type: 'button', class: 'ghost sm' }, 'Preview');
+        prevBtn.onclick = () => openListPreview(it, fmt, policy);
+        right.appendChild(prevBtn);
+      }
+      const subUrl = location.origin + listUrl(it, fmt, policy, false);
+      const copyBtn = el('button', { type: 'button', class: 'secondary sm' }, 'Copy URL');
+      copyBtn.onclick = () => copyText(subUrl, copyBtn);
+      right.appendChild(copyBtn);
+
+      const dlLink = el('a', { href: listUrl(it, fmt, policy, true), class: 'btn sm', download: '' }, 'Download');
+      right.appendChild(dlLink);
+
+      row.appendChild(left);
+      row.appendChild(right);
+      box.appendChild(row);
+    });
+  }
+
+  document.getElementById('listCat').onchange = renderLists;
+  document.getElementById('listSearch').oninput = renderLists;
+  document.getElementById('listFmt').onchange = renderLists;
+  document.getElementById('listPolicy').onchange = renderLists;
+
+  boot();
+  loadPresetLists();
+})();
+</script>
+</body>
+</html>

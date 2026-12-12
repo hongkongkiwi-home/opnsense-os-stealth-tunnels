@@ -53,17 +53,16 @@ if [ "$FORCE" -eq 1 ] || [ ! -x "$XRAY_BIN" ]; then
   log "Installing latest Xray-core for FreeBSD amd64..."
   XRAY_URL="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-freebsd-64.zip"
   if fetch_file "$XRAY_URL" "$TMPDIR/xray.zip"; then
+    mkdir -p "$TMPDIR/xray_extract"
     if command -v unzip >/dev/null 2>&1; then
-      unzip -oq "$TMPDIR/xray.zip" -d "$TMPDIR/xray"
+      unzip -oq "$TMPDIR/xray.zip" -d "$TMPDIR/xray_extract"
     else
-      tar -xf "$TMPDIR/xray.zip" -C "$TMPDIR"
-      mkdir -p "$TMPDIR/xray"
-      mv "$TMPDIR/xray" "$TMPDIR/xray_bin" 2>/dev/null || true
+      tar -xf "$TMPDIR/xray.zip" -C "$TMPDIR/xray_extract"
     fi
-    if [ -f "$TMPDIR/xray/xray" ]; then
-      install -m 0755 "$TMPDIR/xray/xray" "$XRAY_BIN"
-      [ -f "$TMPDIR/xray/geoip.dat" ] && install -m 0644 "$TMPDIR/xray/geoip.dat" "$XRAY_DAT_DIR/geoip.dat"
-      [ -f "$TMPDIR/xray/geosite.dat" ] && install -m 0644 "$TMPDIR/xray/geosite.dat" "$XRAY_DAT_DIR/geosite.dat"
+    if [ -f "$TMPDIR/xray_extract/xray" ]; then
+      install -m 0755 "$TMPDIR/xray_extract/xray" "$XRAY_BIN"
+      [ -f "$TMPDIR/xray_extract/geoip.dat" ] && install -m 0644 "$TMPDIR/xray_extract/geoip.dat" "$XRAY_DAT_DIR/geoip.dat"
+      [ -f "$TMPDIR/xray_extract/geosite.dat" ] && install -m 0644 "$TMPDIR/xray_extract/geosite.dat" "$XRAY_DAT_DIR/geosite.dat"
       XRAY_STATUS="installed"
     else
       XRAY_STATUS="failed"

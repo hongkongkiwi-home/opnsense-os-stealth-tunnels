@@ -23,7 +23,7 @@ function selfservicevpn_services()
             'configd' => [
                 'restart' => ['selfservicevpn portal.restart'],
                 'start' => ['selfservicevpn portal.restart'],
-                'stop' => ['selfservicevpn reconfigure'],
+                'stop' => ['selfservicevpn stop'],
             ],
             'name' => 'selfservicevpn',
             'pidfile' => '/var/run/selfservicevpn-daemon.pid',

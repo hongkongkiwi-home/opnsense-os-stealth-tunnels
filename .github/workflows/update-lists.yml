@@ -1,0 +1,47 @@
+name: Update Preset Lists
+
+on:
+  schedule:
+    - cron: '0 4 * * 1' # Weekly on Mondays at 04:00 UTC
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'lists/catalog.json'
+      - 'scripts/generate-lists.py'
+      - '.github/workflows/update-lists.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  publish-lists:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate preset lists
+        run: python3 scripts/generate-lists.py --catalog lists/catalog.json --out /tmp/generated-lists
+
+      - name: Publish to orphan lists branch
+        run: |
+          set -eu
+          WORK=/tmp/lists-publish
+          rm -rf "$WORK"
+          mkdir -p "$WORK"
+          cp -R /tmp/generated-lists/. "$WORK/"
+          cd "$WORK"
+          git init -b lists
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(lists): update preset GeoIP & rule lists ($(date -u +%Y-%m-%d))"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push --force origin lists

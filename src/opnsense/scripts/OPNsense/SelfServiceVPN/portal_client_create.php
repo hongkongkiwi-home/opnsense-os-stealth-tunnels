@@ -18,9 +18,10 @@ use OPNsense\SelfServiceVPN\User;
 $username = trim((string)($argv[1] ?? ''));
 $clientName = trim((string)($argv[2] ?? ''));
 $exitNodeUuid = trim((string)($argv[3] ?? ''));
+$protocolsCsv = strtolower(trim((string)($argv[4] ?? '')));
 
 if ($username === '' || $clientName === '' || !preg_match('/^[a-zA-Z0-9._-]{1,64}$/', $clientName)) {
-    echo json_encode(['status' => 'error', 'message' => 'Invalid client name']);
+    echo json_encode(['status' => 'error', 'message' => 'Invalid client name (use 1-64 letters, numbers, ., _, -)']);
     exit(0);
 }
 
@@ -30,8 +31,39 @@ if ((string)$general->portal_allow_client_create !== '1') {
     exit(0);
 }
 
+$enableVless = '1';
+$enableHy2 = '1';
+$enableAwg = '1';
+if ($protocolsCsv !== '') {
+    $picked = array_filter(array_map('trim', explode(',', $protocolsCsv)));
+    $enableVless = in_array('vless', $picked, true) ? '1' : '0';
+    $enableHy2 = in_array('hysteria', $picked, true) ? '1' : '0';
+    $enableAwg = in_array('awg', $picked, true) ? '1' : '0';
+    if ($enableVless === '0' && $enableHy2 === '0' && $enableAwg === '0') {
+        echo json_encode(['status' => 'error', 'message' => 'Select at least one VPN protocol']);
+        exit(0);
+    }
+}
+
 $userModel = new User();
 $userEntry = $userModel->getUserByUsername($username);
+if ($userEntry !== null && (string)$userEntry['node']->enabled !== '1') {
+    echo json_encode(['status' => 'error', 'message' => 'Your portal account is disabled']);
+    exit(0);
+}
+if ($userEntry === null) {
+    $newUser = $userModel->users->user->Add();
+    $newUser->enabled = '1';
+    $newUser->username = $username;
+    $newUser->opnsense_user = $username;
+    $newUser->max_clients = (string)((int)($general->portal_default_max_clients ?: 5));
+    $newUser->allow_exit_nodes = (string)$general->portal_allow_exit_node_pick === '1' ? '1' : '0';
+    $newUser->allow_backup_servers = '0';
+    $newUser->subscription_token = ConfigExporter::generateToken(24);
+    $userModel->serializeToConfig();
+    Config::getInstance()->save();
+    $userEntry = $userModel->getUserByUsername($username);
+}
 $userUuid = $userEntry['uuid'] ?? '';
 $maxClients = (int)($general->portal_default_max_clients ?: 5);
 if ($userEntry !== null) {
@@ -65,9 +97,9 @@ $node->name = $clientName;
 if ($userUuid !== '') {
     $node->owner_user = $userUuid;
 }
-$node->enable_vless = '1';
-$node->enable_hysteria = '1';
-$node->enable_awg = '1';
+$node->enable_vless = $enableVless;
+$node->enable_hysteria = $enableHy2;
+$node->enable_awg = $enableAwg;
 $node->vless_uuid = ConfigExporter::generateUuidV4();
 $node->hysteria_username = strtolower(preg_replace('/[^a-zA-Z0-9_-]/', '', $clientName)) . '-' . substr(ConfigExporter::generateToken(4), 0, 6);
 $node->hysteria_password = ConfigExporter::generatePassword(24);

@@ -30,7 +30,11 @@ if ($username === '' || $clientUuid === '') {
 $general = new General();
 $userModel = new User();
 $userEntry = $userModel->getUserByUsername($username);
-$userUuid = $userEntry !== null ? $userEntry['uuid'] : '';
+if ($userEntry === null || (string)$userEntry['node']->enabled !== '1') {
+    echo json_encode(['status' => 'error', 'message' => 'Access denied: portal account not active']);
+    exit(0);
+}
+$userUuid = $userEntry['uuid'];
 
 $clientModel = new Client();
 $clientNode = $clientModel->clients->client->$clientUuid ?? null;
@@ -39,8 +43,8 @@ if ($clientNode === null) {
     exit(0);
 }
 
-// Enforce ownership when a portal user record exists
-if ($userUuid !== '' && (string)$clientNode->owner_user !== $userUuid) {
+// Strictly enforce ownership: user must own this client
+if ((string)$clientNode->owner_user !== $userUuid) {
     echo json_encode(['status' => 'error', 'message' => 'Access denied: client belongs to another user']);
     exit(0);
 }
@@ -78,6 +82,15 @@ if ($action === 'set_backup') {
     $clientModel->serializeToConfig();
     Config::getInstance()->save();
     echo json_encode(['status' => 'ok', 'uuid' => $clientUuid, 'enable_backup_servers' => $enabledFlag]);
+    exit(0);
+}
+
+if ($action === 'rotate_token') {
+    $newTok = \OPNsense\SelfServiceVPN\ConfigExporter::generateToken(24);
+    $clientNode->subscription_token = $newTok;
+    $clientModel->serializeToConfig();
+    Config::getInstance()->save();
+    echo json_encode(['status' => 'ok', 'uuid' => $clientUuid, 'subscription_token' => $newTok]);
     exit(0);
 }
 

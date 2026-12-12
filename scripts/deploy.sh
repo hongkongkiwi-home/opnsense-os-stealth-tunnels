@@ -13,19 +13,24 @@ if [ ! -f "$BIN" ]; then
     "$SCRIPT_DIR/build-freebsd.sh"
 fi
 
+CTL_SOCK="/tmp/ssvpn-deploy-$$.sock"
+SSH_OPTS="-o ControlMaster=auto -o ControlPath=$CTL_SOCK -o ControlPersist=60"
+trap 'ssh -o ControlPath="$CTL_SOCK" -O exit "$HOST" >/dev/null 2>&1 || true; rm -f "$CTL_SOCK"' EXIT
+
 echo "==> Syncing OPNsense PHP/XML/Volt plugin files to $HOST:/usr/local/ ..."
-rsync -av --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r \
-    "$REPO_ROOT/src/" "$HOST:/usr/local/"
+COPYFILE_DISABLE=1 tar -C "$REPO_ROOT/src" -cf - . | \
+    ssh $SSH_OPTS "$HOST" "tar --no-same-owner --no-same-permissions -C /usr/local -xf -"
 
 echo "==> Installing executable scripts & Rust daemon binary..."
-scp "$BIN" "$HOST:/usr/local/bin/selfservicevpn-daemon"
-ssh "$HOST" "chmod 0755 \
-    /usr/local/bin/selfservicevpn-daemon \
+scp -o ControlPath="$CTL_SOCK" "$BIN" "$HOST:/usr/local/bin/selfservicevpn-daemon.new"
+ssh $SSH_OPTS "$HOST" "chmod 0755 \
+    /usr/local/bin/selfservicevpn-daemon.new \
     /usr/local/etc/rc.syshook.d/start/90-selfservicevpn \
-    /usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/*.php"
+    /usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/* && \
+    mv -f /usr/local/bin/selfservicevpn-daemon.new /usr/local/bin/selfservicevpn-daemon"
 
 echo "==> Reloading OPNsense configd, menu/ACL caches, and starting daemon..."
-ssh "$HOST" "service configd restart && \
+ssh $SSH_OPTS "$HOST" "service configd restart && \
     /usr/local/opnsense/mvc/script/run_migrations.php && \
     configctl webgui restart && \
     /usr/local/etc/rc.syshook.d/start/90-selfservicevpn"

@@ -181,38 +181,6 @@
         <advanced>true</advanced>
     </field>
     <field>
-        <type>header</type>
-        <label>IPv6 &amp; Dual-Stack</label>
-    </field>
-    <field>
-        <id>general.ipv6_enabled</id>
-        <label>Enable IPv6 Dual-Stack</label>
-        <type>checkbox</type>
-        <help>Keep unchecked if IPv6 is not configured or unreliable on WAN. When enabled, binds IPv4+IPv6 listeners (Xray/Hysteria2) and enables dual-stack AmneziaWG + PF rules.</help>
-    </field>
-    <field>
-        <id>general.ipv6_egress_mode</id>
-        <label>Outbound IPv4/IPv6 Egress Mode</label>
-        <type>dropdown</type>
-        <help>Controls Xray freedom domainStrategy and Hysteria2 direct mode. IPv4 Only prevents timeouts when WAN IPv6 is broken or unconfigured.</help>
-    </field>
-    <field>
-        <type>header</type>
-        <label>GFW Anti-Censorship &amp; Subscription Routing</label>
-    </field>
-    <field>
-        <id>general.sub_routing_profile</id>
-        <label>Subscription Routing Profile</label>
-        <type>dropdown</type>
-        <help>CN Whitelist emits GEOIP/GEOSITE CN direct rules + split-horizon encrypted DoH/Fake-IP DNS in Clash &amp; Sing-Box profiles.</help>
-    </field>
-    <field>
-        <id>general.sub_block_quic</id>
-        <label>Block Direct QUIC (UDP/443) in Subscriptions</label>
-        <type>checkbox</type>
-        <help>Rejects unproxied UDP/443 QUIC in Clash/Sing-Box subscriptions to prevent QUIC SNI leaks and force reliable TLS/TCP fallback.</help>
-    </field>
-    <field>
         <id>general.awg_dns</id>
         <label>Client DNS Servers</label>
         <type>text</type>
@@ -282,6 +250,38 @@
         <label>AmneziaWG Config Path</label>
         <type>text</type>
         <advanced>true</advanced>
+    </field>
+    <field>
+        <type>header</type>
+        <label>IPv6 &amp; Dual-Stack</label>
+    </field>
+    <field>
+        <id>general.ipv6_enabled</id>
+        <label>Enable IPv6 Dual-Stack</label>
+        <type>checkbox</type>
+        <help>Keep unchecked if IPv6 is not configured or unreliable on WAN. When enabled, binds IPv4+IPv6 listeners (Xray/Hysteria2) and enables dual-stack AmneziaWG + PF rules.</help>
+    </field>
+    <field>
+        <id>general.ipv6_egress_mode</id>
+        <label>Outbound IPv4/IPv6 Egress Mode</label>
+        <type>dropdown</type>
+        <help>Controls Xray freedom domainStrategy and Hysteria2 direct mode. IPv4 Only prevents timeouts when WAN IPv6 is broken or unconfigured.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>GFW Anti-Censorship &amp; Subscription Routing</label>
+    </field>
+    <field>
+        <id>general.sub_routing_profile</id>
+        <label>Subscription Routing Profile</label>
+        <type>dropdown</type>
+        <help>CN Whitelist emits GEOIP/GEOSITE CN direct rules + split-horizon encrypted DoH/Fake-IP DNS in Clash &amp; Sing-Box profiles.</help>
+    </field>
+    <field>
+        <id>general.sub_block_quic</id>
+        <label>Block Direct QUIC (UDP/443) in Subscriptions</label>
+        <type>checkbox</type>
+        <help>Rejects unproxied UDP/443 QUIC in Clash/Sing-Box subscriptions to prevent QUIC SNI leaks and force reliable TLS/TCP fallback.</help>
     </field>
 
     <field>

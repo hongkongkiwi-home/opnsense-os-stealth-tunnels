@@ -3,7 +3,9 @@
 namespace OPNsense\SelfServiceVPN\Api;
 
 use OPNsense\Base\ApiMutableModelControllerBase;
+use OPNsense\Core\Config;
 use OPNsense\SelfServiceVPN\ConfigExporter;
+use OPNsense\SelfServiceVPN\General;
 
 class UserController extends ApiMutableModelControllerBase
 {
@@ -52,5 +54,30 @@ class UserController extends ApiMutableModelControllerBase
     public function toggleAction($uuid, $enabled = null)
     {
         return $this->toggleBase('users.user', $uuid, $enabled);
+    }
+
+    public function exportAction($uuid)
+    {
+        $model = $this->getModel();
+        $node = $model->users->user->$uuid ?? null;
+        if ($node === null) {
+            return ['status' => 'not_found'];
+        }
+        $tok = trim((string)$node->subscription_token);
+        if ($tok === '') {
+            $tok = ConfigExporter::generateToken(24);
+            $node->subscription_token = $tok;
+            $model->serializeToConfig();
+            Config::getInstance()->save();
+        }
+        $general = (new General())->getNodes();
+        $pubUrl = rtrim(trim((string)($general['portal_public_url'] ?? '')), '/');
+        return [
+            'status' => 'ok',
+            'username' => (string)$node->username,
+            'subscription_token' => $tok,
+            'sub_path' => '/sub/' . $tok,
+            'sub_url' => $pubUrl !== '' ? ($pubUrl . '/sub/' . $tok) : '',
+        ];
     }
 }

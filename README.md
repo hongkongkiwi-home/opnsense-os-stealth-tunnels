@@ -4,12 +4,12 @@
 
 # OPNsense Self-Service VPN (`os-selfservicevpn`)
 
-**A unified 3x-ui style OPNsense plugin & lightweight Rust daemon for VLESS+Reality, Hysteria2, AmneziaWG, residential exit-node failover, anti-censorship subscriptions, and self-service client management.**
+**Unified OPNsense plugin & lightweight Rust daemon for VLESS+Reality, Hysteria2, AmneziaWG, residential exit-node failover, anti-censorship subscriptions, and self-service client management.**
 
 <p>
   <a href="https://github.com/hongkongkiwi/opnsense-selfservice-vpn/actions/workflows/release.yml"><img src="https://github.com/hongkongkiwi/opnsense-selfservice-vpn/actions/workflows/release.yml/badge.svg" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--2--Clause-blue.svg" alt="License: BSD-2-Clause" /></a>
-  <img src="https://img.shields.io/badge/OPNsense-24%20%2F%2025-D94F00.svg" alt="OPNsense" />
+  <img src="https://img.shields.io/badge/OPNsense-24%20%2F%2025%20%2F%2026-D94F00.svg" alt="OPNsense 24 / 25 / 26" />
   <img src="https://img.shields.io/badge/FreeBSD-14%20amd64-AB2B28.svg" alt="FreeBSD 14 amd64" />
   <img src="https://img.shields.io/badge/daemon-Rust%20(~2--4%20MB%20RSS)-000000.svg?logo=rust" alt="Rust Daemon" />
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" /></a>
@@ -20,8 +20,10 @@
   <a href="#features">Features</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#supported-protocols--smart-subscriptions">Subscriptions</a> ·
+  <a href="#preset-rule--geoip-lists">Preset Lists</a> ·
   <a href="#quick-start--installation">Quick Start</a> ·
-  <a href="#contributing">Contributing</a>
+  <a href="#self-service-portal--tls-setup">Portal &amp; TLS</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
 </div>
@@ -32,34 +34,36 @@
 
 Running modern anti-censorship VPN stacks on OPNsense usually means juggling scattered config files across Xray, Hysteria2, and AmneziaWG, writing brittle failover scripts, and manually exporting client configs.
 
-**`os-selfservicevpn`** brings them together in a single, native OPNsense plugin backed by a tiny **Rust daemon (~2–4 MB RSS)**:
+**`os-selfservicevpn`** unifies everything inside a native OPNsense plugin backed by a compact **Rust daemon (~2–4 MB RSS)**:
 
-- **Native OPNsense citizen**: Lives under **VPN → Self-Service VPN**, persists cleanly in `/conf/config.xml` (included in OPNsense backups), and respects RBAC ACLs.
+- **Native OPNsense citizen**: Lives under **VPN → Self-Service VPN**, persists cleanly in `/conf/config.xml` (automatically included in OPNsense backups), and respects OPNsense RBAC ACLs.
 - **One client, three protocols**: Enable VLESS+Reality, Hysteria2, and AmneziaWG on a single client record with shared quotas, expiry dates, and exit-node routing.
-- **Built for real-world resilience**: Non-443 Reality fallback, Hysteria2 Salamander + UDP port hopping, AmneziaWG anti-DPI randomization, residential exit-node failover with 90% spillover, and a 1-click GFW 2026 Audit.
-- **Safe by default**: Self-Service Portal, Residential Router Mesh, IPv6 Dual-Stack, and Emergency Backup Cloudflare servers are all off or opt-in until you explicitly enable them.
+- **Resilient anti-censorship defaults**: Non-443 Reality fallback (`2053`), Hysteria2 Salamander + UDP port hopping (`mport`), AmneziaWG anti-DPI randomization, residential exit-node failover with 90% spillover, and a 1-click **GFW 2026 Audit**.
+- **Safe by default**: The End-User Self-Service Portal, Residential Router Mesh, IPv6 Dual-Stack, and Emergency Backup Cloudflare servers are all disabled or opt-in until explicitly enabled.
 
 ---
 
 ## Screenshots
 
+> The showcase visuals below illustrate the control plane, export modal, and self-service portal layout.
+
 ### OPNsense Admin Dashboard
-> Native **VPN → Self-Service VPN** control plane with live service cards, 6 management tabs, per-client protocol badges, traffic quota bars, active residential exit routes, and instant QR/Edit/Reset actions.
+Native **VPN → Self-Service VPN** control plane with live service status cards, 7 management tabs (`Clients`, `Exit Nodes (Residential)`, `Mesh Network`, `Emergency Backup Servers`, `Portal Users`, `Preset Rule Lists`, `Server & Portal Settings`), protocol badges, traffic quota bars, active residential exit routes, and instant QR/Reset/Token-Rotate actions.
 
 ![OPNsense Admin Dashboard](docs/images/admin-dashboard.png)
 
 ### Multi-Protocol Export & QR Modal
-> One-click export across 9 formats (`VLESS + Reality`, `Hysteria2`, `AmneziaWG`, `AmneziaVPN`, `Clash / Mihomo`, `Sing-Box`, `Surge`, `Quantumult X`, `Loon`) with QR codes and a User-Agent-aware smart `/sub/<token>` URL.
+One-click export across **10 formats** (`VLESS + Reality`, `Hysteria2`, `AmneziaWG (.conf)`, `AmneziaVPN (vpn://)`, `Clash / Mihomo`, `Sing-Box JSON`, `Surge`, `Quantumult X`, `Loon`, `Backup URIs`) with built-in offline SVG QR codes, direct config file downloads, token rotation, and a User-Agent-aware smart `/sub/<token>` URL.
 
 ![Multi-Protocol Export and QR Modal](docs/images/export-modal.png)
 
 ### Toggleable End-User Self-Service Portal
-> Disabled by default (zero public listener). When enabled behind TLS, users sign in with their OPNsense Local/TOTP account to mint/delete devices, switch allowed country Exit Nodes, and grab QR codes or subscriptions.
+Disabled by default (zero public listener). When enabled behind TLS, users sign in with their OPNsense Local/TOTP account to mint/delete their own devices, pick allowed protocols and country Exit Nodes, toggle emergency backups (if permitted), browse/preview Preset Rule Lists, and grab offline SVG QR codes or smart subscriptions.
 
 ![End-User Self-Service Portal](docs/images/self-service-portal.png)
 
 ### GFW 2026 Audit, Residential Exit Nodes & Router Mesh
-> Real-time anti-censorship checks alongside upstream residential exit-node health/RTT probes, graceful 90% connection-cap spillover, strict kill-switch policy, and optional HMAC-signed Router Mesh pairing.
+Real-time anti-censorship posture checks alongside upstream residential exit-node health/RTT probes, graceful 90% connection/bandwidth spillover, strict kill-switch policy, and optional HMAC-SHA256 signed Router Mesh pairing.
 
 ![GFW 2026 Audit, Exit Nodes and Router Mesh](docs/images/gfw-audit-and-mesh.png)
 
@@ -67,16 +71,16 @@ Running modern anti-censorship VPN stacks on OPNsense usually means juggling sca
 
 ## Features
 
-- **VLESS + Reality (Xray-core)** — XTLS-Vision with a **non-443 TCP fallback port** (e.g., `2053`) to survive TCP/443 disruptions.
+- **VLESS + Reality (Xray-core)** — XTLS-Vision with a **non-443 TCP fallback port** (default `2053`) to survive TCP/443 disruptions.
 - **Hysteria2 (QUIC)** — **Salamander** obfuscation, masquerade, and **UDP port hopping (`mport`)** via FreeBSD PF redirect anchors.
-- **AmneziaWG (Anti-DPI WireGuard)** — 1-click randomizer for `Jc/Jmin/Jmax/S1/S2/H1`–`H4` with zero-downtime `awg syncconf`.
-- **Residential / Country Exit Nodes** — SOCKS5/HTTP upstreams with per-client routing, IPv4-only / IPv6-only / Dual-Stack family-aware routing, connection & bandwidth caps with **90% graceful spillover + PF state caps**, hysteresis health checks, automatic failover chains, and strict kill-switch + UDP leak guard + router DNS fix (`fallback_then_direct` / `fallback_then_block` / `direct_only`).
+- **AmneziaWG (Anti-DPI WireGuard)** — 1-click randomizer for `Jc/Jmin/Jmax/S1/S2/H1`–`H4` with zero-downtime `awg syncconf` and optional Xray transparent exit-node bridge.
+- **Residential / Country Exit Nodes** — SOCKS5/HTTP upstreams with per-client routing, IPv4-only / IPv6-only / Dual-Stack family-aware routing, connection & bandwidth caps with **90% graceful spillover + PF state caps**, hysteresis health checks, automatic failover chains, and strict kill-switch + UDP leak guard (`fallback_then_block` / `fallback_then_direct` / `direct_only`).
 - **IPv4 + IPv6 Dual-Stack** — Safe IPv4-only default when a router lacks IPv6, with a 1-checkbox Dual-Stack upgrade and RFC 3986 IPv6 URI bracketing.
 - **Residential Router Mesh** *(opt-in)* — Off by default; 1-click invite/pair via `ssvpn-mesh://` tokens, HMAC-SHA256 signed heartbeats with anti-replay protection, and strict anti-loop Xray routing so inbound mesh peers always exit via WAN.
 - **Emergency Backup Cloudflare Servers** *(opt-in)* — Fallback tier across VLESS+WS+TLS, VLESS+gRPC+TLS, Trojan+WS+TLS, or custom URIs, isolated in `Emergency-Backup` so they are never preferred over primary nodes in `Auto-Fastest`.
-- **GFW 2023–2026 Anti-Censorship & Smart Subscriptions** — `/sub/:token` & `/sub` with User-Agent auto-detection, `Auto-Failover` (`fallback`) + `Auto-Fastest` (`url-test`) groups, **CN-Whitelist + split-horizon encrypted DoH**, **direct QUIC (UDP/443) blocking**, `Subscription-Userinfo` headers, and a **1-click GFW 2026 Audit** panel.
+- **GFW 2023–2026 Anti-Censorship & Smart Subscriptions** — `/sub/<token>` & `/sub?token=<token>` with User-Agent auto-detection, `Auto-Failover` (`fallback`) + `Auto-Fastest` (`url-test`) groups, **CN-Whitelist + split-horizon encrypted DoH**, **direct QUIC (UDP/443) blocking**, `Subscription-Userinfo` headers, and a **1-click GFW 2026 Audit** panel.
 - **Quota & Expiry Enforcement + Live Stats** — Per-client traffic accounting across Xray, Hysteria2, and AmneziaWG with online/idle status, progress bars, automatic enforcement, and 1-click counter reset.
-- **1-Line Installer & Core Bootstrapper** — Non-destructively installs the plugin, Rust daemon, Xray-core (`geoip.dat`/`geosite.dat`), Hysteria2, and AmneziaWG (`amnezia-tools`), or emits a native FreeBSD `.pkg`.
+- **Self-Service Portal** *(opt-in)* — Dark/light theme toggle, strict per-user client ownership isolation, per-user device limits & exit-node allowlists, all-devices subscription URL + QR, offline SVG QR codes (zero external CDN), and built-in Preset Rule List browser.
 
 <details>
 <summary><strong>Deep Dive: GFW 2023–2026 Anti-Censorship Checks</strong></summary>
@@ -95,9 +99,9 @@ The built-in **GFW 2026 Audit** (`daemon/src/audit.rs`) verifies:
 <details>
 <summary><strong>Deep Dive: Residential Exit Nodes & Graceful Spillover</strong></summary>
 
-- Supports upstream **SOCKS5** and **HTTP** proxies per client with optional country labels.
-- Optional **connection and bandwidth caps** per node: when utilization hits **90%**, new traffic gracefully spills over to the configured failover target, reinforced by FreeBSD PF state caps.
-- **Family-aware routing**: choose IPv4-only, IPv6-only, or Dual-Stack per exit node.
+- Supports upstream **SOCKS5** and **HTTP** proxies per client with optional country/city labels.
+- Optional **connection and bandwidth caps** per node: when utilization hits **90%**, new traffic gracefully spills over to the configured failover target (clearing below 75% via hysteresis), reinforced by FreeBSD PF state caps.
+- **Family-aware routing**: choose `ipv4_only`, `ipv6_only`, or `dual_stack` per exit node.
 - **Hysteresis health probes** prevent flapping when a residential ISP briefly drops packets.
 - **Kill-switch policies**: `fallback_then_block`, `fallback_then_direct`, or `direct_only`.
 
@@ -151,60 +155,128 @@ flowchart LR
 
 | Component | Language | Responsibility |
 | --- | --- | --- |
-| **OPNsense Admin UI & Models** (`src/opnsense/mvc/...`) | PHP / XML / Volt | Native sidebar menu, `/conf/config.xml` persistence (backed up with OPNsense), RBAC ACLs, 3x-ui dashboard, and QR export modal |
-| **`selfservicevpn-daemon`** (`daemon/`) | **Rust** (~2–4 MB RSS) | Renders Xray JSON, Hysteria2 YAML, AmneziaWG `.conf`, and PF anchor rules; runs SOCKS5/HTTP health probes & failover; enforces quotas/expiry; serves `/sub/:token`, Mesh API, and the toggleable Self-Service Portal; scans live configs for 1-click import |
+| **OPNsense Admin UI & Models** (`src/opnsense/mvc/...`) | PHP / XML / Volt | Native sidebar menu, `/conf/config.xml` persistence (backed up with OPNsense), RBAC ACLs, 7-tab dashboard, preset catalog browser, and 10-format QR export modal |
+| **`selfservicevpn-daemon`** (`daemon/`) | **Rust** (~2–4 MB RSS) | Renders Xray JSON, Hysteria2 YAML, AmneziaWG `.conf`, and PF anchor rules; runs SOCKS5/HTTP health probes & failover; enforces quotas/expiry; serves `/sub/:token`, Mesh API, Preset Lists, and the toggleable Self-Service Portal; scans live configs for 1-click import |
 
 ---
 
 ## Supported Protocols & Smart Subscriptions
 
-Point any supported client to `/sub/<token>` (or `/sub` with token query) and `selfservicevpn-daemon` automatically detects the client's `User-Agent` — or append an explicit suffix or `?format=` parameter:
+Point any supported client to `/sub/<token>` or `/sub?token=<token>`, and `selfservicevpn-daemon` automatically detects the client's `User-Agent` — or append an explicit suffix or `?format=` parameter:
 
 | Client / Format | Explicit Suffix | Query Param | Notes |
 | --- | --- | --- | --- |
-| **Clash / Mihomo** | `/clash` | `?format=clash` / `mihomo` | `Auto-Failover` + `Auto-Fastest`, CN-Whitelist, DoH, QUIC block |
+| **Clash / Mihomo / Stash** | `/clash` | `?format=clash` / `mihomo` | `Auto-Failover` + `Auto-Fastest`, CN-Whitelist, DoH, QUIC block |
 | **Sing-Box / Hiddify / Karing** | `/singbox` | `?format=singbox` | Full JSON ruleset & DNS split-horizon config |
 | **Surge** | `/surge` | `?format=surge` | Managed profile with proxy groups & rules |
 | **Quantumult X** | `/qx` | `?format=qx` | Server & policy configuration |
 | **Loon** | `/loon` | `?format=loon` | Optimized Loon subscription output |
-| **Shadowrocket / V2RayN / Base64** | `/base64` | `?format=base64` | Standard Base64 URI bundle (`VLESS` + `Hysteria2`) |
-| **AmneziaWG / AmneziaVPN** | QR / Modal | — | Native `.conf` and `vpn://` deep-link export |
+| **Shadowrocket / V2RayN / Base64** | `/base64` | `?format=base64` | Standard Base64 URI bundle (`VLESS` + `Hysteria2` + backups) |
+| **AmneziaWG / AmneziaVPN** | QR / Modal / Portal | — | Native `.conf` download and `vpn://` deep-link export |
 
-All subscription responses include `Subscription-Userinfo` headers so clients automatically display used traffic, quota, and expiry.
+All subscription responses include `Subscription-Userinfo`, `Profile-Update-Interval`, and `Profile-Title` headers so clients automatically display used traffic, quota, and expiry.
+
+- **Per-device subscription**: uses the Client's `subscription_token`.
+- **All-devices user subscription**: uses the Portal User's `subscription_token` to bundle all enabled devices owned by that user.
+
+---
+
+## Preset Rule & GeoIP Lists
+
+Download or subscribe to curated GeoIP and split-tunnel rule lists aggregated from upstream sources (`MetaCubeX/meta-rules-dat`, `blackmatrix7/ios_rule_script`, `ipverse/rir-ip`, `felixonmars/dnsmasq-china-list`, `Loyalsoldier/v2ray-rules-dat`, `hagezi/dns-blocklists`, `oisd.nl`) across **7 categories** and **10 formats** (`plain`, `clash`, `singbox`, `surge`, `qx`, `loon`, `shadowrocket`, `amnezia`, `wireguard`, `xray`).
+
+| Category | Highlights |
+| --- | --- |
+| **Major Countries (`countries`)** | 32 countries IPv4/IPv6 collapsed (`cn`, `us`, `hk`, `tw`, `jp`, `sg`, `kr`, `gb`, `de`, `fr`, `au`, `ru`, `ir`, ...) + `eu`, `asia-east` |
+| **China & GFW Split-Tunnel (`split-tunnel`)** | `lan-private`, `china-direct-ip`, `china-direct-domains`, `gfw-proxy-domains`, `china-apple-direct` |
+| **AI & Dev Services (`ai`)** | `ai-all`, `openai`, `anthropic`, `google-ai`, `github-copilot`, `cursor-codeium`, `perplexity-xai` |
+| **Streaming & Media (`streaming`)** | `streaming-all`, `netflix`, `youtube`, `disney-plus`, `spotify`, `tiktok`, `twitch`, `bbc-iplayer`, `hbo-max`, `bilibili` |
+| **Social & Gaming (`social-gaming`)** | `telegram` (CIDRs + domains), `discord`, `whatsapp`, `x-twitter`, `meta-instagram`, `reddit`, `steam`, `gaming-consoles` |
+| **Ad-Blocking & Privacy (`adblock-privacy`)** | `ads-hagezi-light`, `ads-oisd-small`, `ads-adguard`, `malware-phishing`, `trackers-telemetry` |
+| **Cloud & Tech Giants (`cloud-dev`)** | `github`, `google`, `apple`, `microsoft`, `cloudflare` (CIDRs + domains), `aws` |
+
+- **GitHub Raw Mirror** (updated weekly via GitHub Actions on the `lists` branch):
+  `https://raw.githubusercontent.com/hongkongkiwi/opnsense-selfservice-vpn/lists/<format>/<category>/<id>.<ext>`
+- **Self-Service Portal / Daemon API**:
+  `GET /api/lists` and `GET /lists/<category>/<id>?format=<fmt>&policy=<POL>&download=1`
+
+See **[docs/PRESET_LISTS.md](docs/PRESET_LISTS.md)** for full URLs and copy-pasteable configs for OPNsense Aliases, Clash/Mihomo, sing-box, Surge, Quantumult X, Loon, Shadowrocket, AmneziaVPN, and WireGuard.
 
 ---
 
 ## Quick Start & Installation
 
-### Option A — 1-Line Self-Contained Installer *(run on OPNsense as root)*
+Choose the method that matches your workflow:
 
-```sh
-fetch -o - https://raw.githubusercontent.com/hongkongkiwi/opnsense-selfservice-vpn/main/scripts/install.sh | sh
-```
+### Option A — Deploy from macOS / Linux over SSH *(recommended; zero Rust toolchain needed on router)*
 
-Installs the plugin, `selfservicevpn-daemon`, and non-destructively bootstraps `xray`, `hysteria`, and `amneziawg` if missing.
-
-### Option B — Deploy from macOS / Linux over SSH
+Cross-compiles `selfservicevpn-daemon` for FreeBSD 14 amd64 (using `rustup` + `rust-lld` + a cached minimal FreeBSD sysroot), syncs `src/` to `/usr/local/`, restarts `configd`/`webgui`, and starts the daemon:
 
 ```sh
 ./scripts/deploy.sh root@192.168.30.1
 ```
 
-### Option C — Build Native FreeBSD `.pkg` (`os-selfservicevpn-1.0.0.pkg`)
+Then bootstrap core VPN binaries on the router (non-destructive; preserves existing `/usr/local/etc` configs):
 
 ```sh
+ssh root@192.168.30.1 'sh -s' < scripts/install-cores.sh
+```
+
+*(You can also trigger core installation from **Server & Portal Settings → Install / Update Core Binaries** in the OPNsense GUI.)*
+
+### Option B — 1-Line Installer *(run directly on OPNsense as root)*
+
+```sh
+fetch -o - https://raw.githubusercontent.com/hongkongkiwi/opnsense-selfservice-vpn/main/scripts/install.sh | sh
+```
+
+> **Note:** `dist/` is gitignored, so GitHub's `main.tar.gz` source archive does not contain a prebuilt binary. If `dist/selfservicevpn-daemon-freebsd-amd64` is absent, `install.sh` falls back to `cargo build --release` on the OPNsense host (requires `pkg install -y rust`), or you can copy the `selfservicevpn-daemon-freebsd-amd64` artifact from [GitHub Actions](https://github.com/hongkongkiwi/opnsense-selfservice-vpn/actions/workflows/release.yml) into `/usr/local/bin/selfservicevpn-daemon`.
+
+### Option C — Build a Native FreeBSD `.pkg` (`os-selfservicevpn-1.0.0.pkg`)
+
+First build the FreeBSD binary (`./scripts/build-freebsd.sh`), then run `build-pkg.sh`:
+
+```sh
+./scripts/build-freebsd.sh
 ./scripts/build-pkg.sh
 ```
+
+Running `build-pkg.sh` on FreeBSD emits `dist/os-selfservicevpn-1.0.0.pkg`; running it on macOS/Linux stages the manifest and file tree under `dist/pkg-stage`.
 
 ### Post-Install Setup
 
 Open **OPNsense GUI → VPN → Self-Service VPN**:
 
-1. **Import existing configs (optional):** Go to **Server & Portal Settings** and click **1-Click Import Live Router Config (`/usr/local/etc`)** to pull existing Xray, Hysteria2, and AmneziaWG settings into OPNsense `config.xml`.
-2. **Add Exit Nodes (optional):** Add upstream residential SOCKS5/HTTP proxies under **Exit Nodes (Residential)** with failover targets and optional connection/bandwidth caps.
-3. **Create Clients:** Add a client record — toggle VLESS+Reality, Hysteria2, and AmneziaWG on one entry, auto-generate UUIDs/keys, and assign an optional Exit Node + kill-switch policy.
-4. **Export & Connect:** Click **QR** on any client to copy/scan URIs, `.conf`, `vpn://`, Clash/Mihomo YAML, Sing-Box JSON, or the smart `/sub/<token>` link.
-5. **Run the Audit:** Trigger the **GFW 2026 Audit** to verify obfuscation, fallback ports, QUIC blocking, and listener safety. Enable the **Self-Service Portal** only if you want end-user self-management (recommended behind Caddy/HAProxy TLS).
+1. **Bootstrap or import existing configs:** Under **Server & Portal Settings**, click **Install / Update Core Binaries** if Xray/Hysteria2/AmneziaWG aren't installed yet, or **Import Live Config (`/usr/local/etc`)** to pull existing configs into OPNsense `config.xml`.
+2. **Generate keys & obfuscation:** Use the **Key & Anti-DPI Generators** toolbar (`Reality Keypair + ShortID`, `Salamander Password`, `AWG Server Keypair`, `Randomize AWG Obfuscation`), enter your **Public Host**, and click **Save General Settings & Apply**.
+3. **Add Exit Nodes (optional):** Add upstream residential SOCKS5/HTTP proxies under **Exit Nodes (Residential)** with failover targets and optional connection/bandwidth caps.
+4. **Create Clients:** Under **Clients**, add a client record — toggle VLESS+Reality, Hysteria2, and AmneziaWG on one entry, set optional quotas/expiry, and assign an Exit Node + kill-switch policy.
+5. **Export & Connect:** Click the **QR** button on any client to scan offline QR codes, download `.conf`/`.yaml`/`.json`, or copy the smart `/sub/<token>` link.
+6. **Run the Audit:** Click **GFW 2026 Audit** to verify obfuscation, fallback ports, QUIC blocking, and listener safety.
+
+---
+
+## Self-Service Portal & TLS Setup
+
+The Self-Service Portal is **disabled by default**. To let end users sign in and manage their own devices safely:
+
+1. In **Server & Portal Settings → Self-Service User Portal**:
+   - Check **Enable Public Self-Service Portal**.
+   - Keep **Portal Listen Host** set to `127.0.0.1` and **Portal Listen Port** to `8444` (or another unused local port).
+   - Set **Portal Public Base URL** to your external HTTPS URL (e.g., `https://vpn.example.com`) so generated `/sub/<token>` links resolve externally.
+   - Set **OPNsense Auth Server** to `Local Database` (or your configured Local + TOTP server name).
+2. Configure **Caddy** (OPNsense `os-caddy` plugin) or **HAProxy** to terminate TLS and forward to `127.0.0.1:8444` with `X-Forwarded-Proto` and `X-Forwarded-For`:
+
+```caddyfile
+vpn.example.com {
+    reverse_proxy 127.0.0.1:8444 {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-For {remote_host}
+    }
+}
+```
+
+3. Optionally pre-create accounts under **Portal Users** to customize per-user device limits (`max_clients`), allowed exit nodes, and emergency backup permissions. OPNsense Local/TOTP users without a pre-created record are automatically bound to their own isolated user profile on first device creation.
 
 ---
 
@@ -213,12 +285,41 @@ Open **OPNsense GUI → VPN → Self-Service VPN**:
 | Setting | Default | Why |
 | --- | --- | --- |
 | **Self-Service Portal** | **Disabled** | Zero public HTTP listener until explicitly enabled |
-| **Residential Router Mesh** | **Disabled** | Minimal attack surface; uses HMAC-SHA256 + anti-replay when on |
+| **Portal Client Isolation** | **Strict Owner Match** | Users can only view, export, modify, or delete clients bound to their own UUID; disabled accounts are blocked |
+| **Residential Router Mesh** | **Disabled** | Minimal attack surface; uses HMAC-SHA256 + anti-replay when enabled |
 | **IPv6 Dual-Stack** | **Off (IPv4-only)** | Prevents broken IPv6/leak issues on IPv4-only routers |
 | **Emergency Backup Servers** | **Opt-in / Isolated** | Never preferred over primary nodes in `Auto-Fastest` |
 | **Exit Node Failover** | **Configurable Kill-Switch** | Choose `fallback_then_block`, `fallback_then_direct`, or `direct_only` |
 
 See [SECURITY.md](SECURITY.md) for responsible disclosure instructions.
+
+---
+
+## Troubleshooting
+
+Run these diagnostics directly on the OPNsense host over SSH:
+
+```sh
+# Run the full GFW 2026 & core binary audit
+selfservicevpn-daemon audit
+
+# Check live daemon stats (running cores, online clients, exit node health)
+selfservicevpn-daemon stats
+
+# Probe all configured upstream exit nodes immediately
+selfservicevpn-daemon healthcheck
+
+# Dry-run config rendering without writing /usr/local/etc files
+selfservicevpn-daemon reconfigure --dry-run
+
+# Inspect PF anchor rules (Hysteria2 mport redirects, state caps, leak guards)
+pfctl -a selfservicevpn -sr
+pfctl -a selfservicevpn -sn
+
+# Check daemon process & syslog messages
+pgrep -fl selfservicevpn-daemon
+grep selfservicevpn /var/log/system/latest.log
+```
 
 ---
 
@@ -228,11 +329,11 @@ See [SECURITY.md](SECURITY.md) for responsible disclosure instructions.
 # Rust daemon unit tests
 cd daemon && cargo test
 
-# PHP syntax check & unit tests
+# PHP syntax check & unit tests (including MVC route resolution)
 find src -name '*.php' -print0 | xargs -0 -n1 php -l
 php tests/php_unit_test.php
 
-# Cross-compile stripped FreeBSD amd64 daemon (~730 KB ELF, zero Docker / zero Zig)
+# Cross-compile stripped FreeBSD amd64 daemon (~930 KB ELF, zero Docker / zero Zig)
 ./scripts/build-freebsd.sh
 # Produces: dist/selfservicevpn-daemon-freebsd-amd64
 ```
@@ -244,7 +345,7 @@ php tests/php_unit_test.php
 Contributions are warmly welcomed! Whether you are fixing a FreeBSD `pf` edge case, adding a new subscription format, improving OPNsense UI polish, or tightening docs:
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, commit conventions, and our PR checklist.
-- Check [good first issues](https://github.com/hongkongkiwi/opnsense-selfservice-vpn/issues) or open a feature request using our issue templates.
+- Check [open issues](https://github.com/hongkongkiwi/opnsense-selfservice-vpn/issues) or open a bug report / feature request.
 - Review our [Code of Conduct](CODE_OF_CONDUCT.md) and [Changelog](CHANGELOG.md).
 
 <p align="center">

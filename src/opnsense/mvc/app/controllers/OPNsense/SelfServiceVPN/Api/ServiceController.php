@@ -89,4 +89,15 @@ class ServiceController extends ApiMutableServiceControllerBase
         }
         return ['status' => 'ok', 'output' => $raw];
     }
+
+    public function listsAction()
+    {
+        $backend = new Backend();
+        $raw = trim((string)$backend->configdRun('selfservicevpn listpresets'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return ['status' => 'error', 'raw' => $raw];
+    }
 }

@@ -1,0 +1,2203 @@
+{
+  "version": 1,
+  "github_raw_base": "https://raw.githubusercontent.com/hongkongkiwi/opnsense-selfservice-vpn/lists",
+  "categories": [
+    {
+      "id": "countries",
+      "name": "Major Countries (GeoIP)",
+      "description": "Collapsed IPv4 & IPv6 CIDR blocks for 32 major countries plus regional aggregates."
+    },
+    {
+      "id": "split-tunnel",
+      "name": "China & GFW Split-Tunnel",
+      "description": "Direct LAN/private, China IP/domain bypass lists, Apple China CDN, and GFW proxy domains."
+    },
+    {
+      "id": "ai",
+      "name": "AI & Developer Services",
+      "description": "OpenAI/ChatGPT, Anthropic/Claude, Google Gemini, Copilot, Cursor/Windsurf, Perplexity, xAI, and more."
+    },
+    {
+      "id": "streaming",
+      "name": "Streaming & Media",
+      "description": "Netflix, YouTube, Disney+, Spotify, TikTok, Twitch, BBC iPlayer, HBO Max, and Bilibili."
+    },
+    {
+      "id": "social-gaming",
+      "name": "Social, Messaging & Gaming",
+      "description": "Telegram (CIDRs + domains), Discord, WhatsApp, X/Twitter, Meta/Instagram, Reddit, Steam, and consoles."
+    },
+    {
+      "id": "adblock-privacy",
+      "name": "Ad-Blocking, Privacy & Malware",
+      "description": "Curated DNS blocklists (HaGeZi, OISD, AdGuard), malware/phishing feeds, and OS/app trackers."
+    },
+    {
+      "id": "cloud-dev",
+      "name": "Cloud & Tech Giants",
+      "description": "GitHub, Google, Apple, Microsoft, Cloudflare (CIDRs + domains), and AWS."
+    }
+  ],
+  "lists": [
+    {
+      "id": "cn",
+      "category": "countries",
+      "name": "China (CN)",
+      "description": "All China IPv4 & IPv6 CIDR blocks (ideal for direct bypass).",
+      "kind": "cidr",
+      "default_policy": "DIRECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/cn/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/cn/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/cn.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "us",
+      "category": "countries",
+      "name": "United States (US)",
+      "description": "All United States IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/us/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/us/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/us.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/us.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "hk",
+      "category": "countries",
+      "name": "Hong Kong (HK)",
+      "description": "All Hong Kong IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/hk/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/hk/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/hk.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/hk.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "tw",
+      "category": "countries",
+      "name": "Taiwan (TW)",
+      "description": "All Taiwan IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/tw/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/tw/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/tw.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/tw.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "jp",
+      "category": "countries",
+      "name": "Japan (JP)",
+      "description": "All Japan IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/jp/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/jp/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/jp.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/jp.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "sg",
+      "category": "countries",
+      "name": "Singapore (SG)",
+      "description": "All Singapore IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/sg/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/sg/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/sg.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/sg.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "kr",
+      "category": "countries",
+      "name": "South Korea (KR)",
+      "description": "All South Korea IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/kr/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/kr/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/kr.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/kr.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "gb",
+      "category": "countries",
+      "name": "United Kingdom (GB)",
+      "description": "All United Kingdom IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/gb/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/gb/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/gb.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/gb.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "de",
+      "category": "countries",
+      "name": "Germany (DE)",
+      "description": "All Germany IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/de/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/de/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/de.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/de.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "fr",
+      "category": "countries",
+      "name": "France (FR)",
+      "description": "All France IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/fr/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/fr/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/fr.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/fr.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "nl",
+      "category": "countries",
+      "name": "Netherlands (NL)",
+      "description": "All Netherlands IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/nl/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/nl/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/nl.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/nl.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "ca",
+      "category": "countries",
+      "name": "Canada (CA)",
+      "description": "All Canada IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ca/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ca/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ca.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/ca.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "au",
+      "category": "countries",
+      "name": "Australia (AU)",
+      "description": "All Australia IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/au/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/au/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/au.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/au.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "nz",
+      "category": "countries",
+      "name": "New Zealand (NZ)",
+      "description": "All New Zealand IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/nz/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/nz/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/nz.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/nz.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "in",
+      "category": "countries",
+      "name": "India (IN)",
+      "description": "All India IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/in/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/in/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/in.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/in.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "ru",
+      "category": "countries",
+      "name": "Russia (RU)",
+      "description": "All Russia IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ru/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ru/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ru.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/ru.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "ir",
+      "category": "countries",
+      "name": "Iran (IR)",
+      "description": "All Iran IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ir/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ir/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ir.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/ir.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "br",
+      "category": "countries",
+      "name": "Brazil (BR)",
+      "description": "All Brazil IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/br/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/br/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/br.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/br.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "mx",
+      "category": "countries",
+      "name": "Mexico (MX)",
+      "description": "All Mexico IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/mx/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/mx/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/mx.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/mx.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "id",
+      "category": "countries",
+      "name": "Indonesia (ID)",
+      "description": "All Indonesia IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/id/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/id/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/id.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/id.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "vn",
+      "category": "countries",
+      "name": "Vietnam (VN)",
+      "description": "All Vietnam IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/vn/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/vn/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/vn.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/vn.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "th",
+      "category": "countries",
+      "name": "Thailand (TH)",
+      "description": "All Thailand IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/th/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/th/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/th.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/th.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "my",
+      "category": "countries",
+      "name": "Malaysia (MY)",
+      "description": "All Malaysia IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/my/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/my/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/my.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/my.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "ph",
+      "category": "countries",
+      "name": "Philippines (PH)",
+      "description": "All Philippines IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ph/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ph/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ph.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/ph.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "ae",
+      "category": "countries",
+      "name": "United Arab Emirates (AE)",
+      "description": "All UAE IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ae/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ae/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ae.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/ae.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "tr",
+      "category": "countries",
+      "name": "Turkey (TR)",
+      "description": "All Turkey IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/tr/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/tr/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/tr.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/tr.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "ch",
+      "category": "countries",
+      "name": "Switzerland (CH)",
+      "description": "All Switzerland IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ch/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ch/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ch.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/ch.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "se",
+      "category": "countries",
+      "name": "Sweden (SE)",
+      "description": "All Sweden IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/se/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/se/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/se.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/se.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "pl",
+      "category": "countries",
+      "name": "Poland (PL)",
+      "description": "All Poland IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/pl/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/pl/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/pl.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/pl.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "ua",
+      "category": "countries",
+      "name": "Ukraine (UA)",
+      "description": "All Ukraine IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ua/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/ua/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ua.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/ua.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "za",
+      "category": "countries",
+      "name": "South Africa (ZA)",
+      "description": "All South Africa IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/za/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/za/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/za.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/za.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "it",
+      "category": "countries",
+      "name": "Italy (IT)",
+      "description": "All Italy IPv4 & IPv6 CIDR blocks.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/it/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/it/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/it.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/it.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "eu",
+      "category": "countries",
+      "name": "EU Core Aggregate",
+      "description": "Aggregated CIDR blocks for DE, FR, NL, IT, PL, and SE.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "include": [
+        "de",
+        "fr",
+        "nl",
+        "it",
+        "pl",
+        "se"
+      ],
+      "sources": [],
+      "builtin": []
+    },
+    {
+      "id": "asia-east",
+      "category": "countries",
+      "name": "East Asia Aggregate",
+      "description": "Aggregated CIDR blocks for JP, KR, TW, HK, and SG.",
+      "kind": "cidr",
+      "default_policy": "PROXY",
+      "include": [
+        "jp",
+        "kr",
+        "tw",
+        "hk",
+        "sg"
+      ],
+      "sources": [],
+      "builtin": []
+    },
+    {
+      "id": "lan-private",
+      "category": "split-tunnel",
+      "name": "LAN & Private Networks",
+      "description": "RFC1918, CGNAT, loopback, link-local, IPv6 ULA/link-local CIDRs and local domains.",
+      "kind": "mixed",
+      "default_policy": "DIRECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/private.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "0.0.0.0/8",
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "172.16.0.0/12",
+        "192.0.0.0/24",
+        "192.168.0.0/16",
+        "198.18.0.0/15",
+        "224.0.0.0/4",
+        "240.0.0.0/4",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+        "ff00::/8",
+        "home.arpa",
+        "lan",
+        "local",
+        "localhost"
+      ]
+    },
+    {
+      "id": "china-direct-ip",
+      "category": "split-tunnel",
+      "name": "China Direct IPs",
+      "description": "All China IPv4 & IPv6 CIDRs for direct bypass split-tunneling.",
+      "kind": "cidr",
+      "default_policy": "DIRECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/cn/ipv4-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/ipverse/rir-ip/master/country/cn/ipv6-aggregated.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.list",
+          "parser": "ruleset"
+        }
+      ],
+      "fallback_sources": [
+        {
+          "url": "https://raw.githubusercontent.com/herrbischoff/country-ip-blocks/master/ipv4/cn.cidr",
+          "parser": "plain"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "china-direct-domains",
+      "category": "split-tunnel",
+      "name": "China Direct Domains",
+      "description": "Accelerated mainland China domains from dnsmasq-china-list.",
+      "kind": "domain",
+      "default_policy": "DIRECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf",
+          "parser": "dnsmasq"
+        }
+      ],
+      "builtin": [
+        "163.com",
+        "alibaba.com",
+        "alicdn.com",
+        "alipay.com",
+        "aliyun.com",
+        "baidu.com",
+        "bdstatic.com",
+        "bilibili.com",
+        "cn",
+        "ctrip.com",
+        "douban.com",
+        "douyin.com",
+        "jd.com",
+        "meituan.com",
+        "mi.com",
+        "netease.com",
+        "qq.com",
+        "sina.com.cn",
+        "sohu.com",
+        "taobao.com",
+        "tencent.com",
+        "tmall.com",
+        "weibo.com",
+        "weixin.qq.com",
+        "xiaomi.com",
+        "zhihu.com"
+      ]
+    },
+    {
+      "id": "gfw-proxy-domains",
+      "category": "split-tunnel",
+      "name": "GFW Proxy Domains",
+      "description": "Commonly blocked domains via Loyalsoldier v2ray-rules-dat gfw.txt.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/gfw.txt",
+          "parser": "v2ray"
+        }
+      ],
+      "builtin": [
+        "bbc.co.uk",
+        "discord.com",
+        "facebook.com",
+        "github.com",
+        "google.com",
+        "instagram.com",
+        "medium.com",
+        "netflix.com",
+        "nytimes.com",
+        "openai.com",
+        "reddit.com",
+        "spotify.com",
+        "t.me",
+        "telegram.org",
+        "twitter.com",
+        "whatsapp.com",
+        "wikipedia.org",
+        "x.com",
+        "youtube.com"
+      ]
+    },
+    {
+      "id": "china-apple-direct",
+      "category": "split-tunnel",
+      "name": "Apple China CDN Direct",
+      "description": "Apple China-accelerated domains for direct local CDN speed.",
+      "kind": "domain",
+      "default_policy": "DIRECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/apple.china.conf",
+          "parser": "dnsmasq"
+        }
+      ],
+      "builtin": [
+        "aaplimg.com",
+        "apple.com.cn",
+        "cdn-apple.com",
+        "icloud.com.cn",
+        "mzstatic.com"
+      ]
+    },
+    {
+      "id": "ai-all",
+      "category": "ai",
+      "name": "All AI Services",
+      "description": "Combined rule list for OpenAI, Anthropic, Google AI, Copilot, Cursor/Codeium, Perplexity, xAI, and more.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "include": [
+        "openai",
+        "anthropic",
+        "google-ai",
+        "github-copilot",
+        "cursor-codeium",
+        "perplexity-xai"
+      ],
+      "sources": [],
+      "builtin": []
+    },
+    {
+      "id": "openai",
+      "category": "ai",
+      "name": "OpenAI / ChatGPT",
+      "description": "OpenAI, ChatGPT, Sora, API, and CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/openai.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/OpenAI/OpenAI.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "ai.com",
+        "chat.com",
+        "chatgpt.com",
+        "oaistatic.com",
+        "oaiusercontent.com",
+        "openai.com",
+        "openaiapi-site.azureedge.net",
+        "openaicom.imgix.net",
+        "sora.com"
+      ]
+    },
+    {
+      "id": "anthropic",
+      "category": "ai",
+      "name": "Anthropic / Claude",
+      "description": "Anthropic, Claude.ai, Claude API, and asset domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/anthropic.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Claude/Claude.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "anthropic.com",
+        "claude.ai",
+        "claude.com",
+        "claudeusercontent.com"
+      ]
+    },
+    {
+      "id": "google-ai",
+      "category": "ai",
+      "name": "Google Gemini & AI",
+      "description": "Gemini, AI Studio, DeepMind, NotebookLM, Bard, and Google Labs.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google-gemini.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Gemini/Gemini.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "ai.google.dev",
+        "aistudio.google.com",
+        "bard.google.com",
+        "deepmind.com",
+        "deepmind.google",
+        "gemini.google.com",
+        "generativeai.google",
+        "generativelanguage.googleapis.com",
+        "jules.google.com",
+        "labs.google",
+        "makersuite.google.com",
+        "notebooklm.google",
+        "notebooklm.google.com",
+        "proactivebackend-pa.googleapis.com"
+      ]
+    },
+    {
+      "id": "github-copilot",
+      "category": "ai",
+      "name": "GitHub Copilot",
+      "description": "GitHub Copilot API, proxy, and telemetry endpoints.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Copilot/Copilot.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "api.githubcopilot.com",
+        "copilot-proxy.githubusercontent.com",
+        "copilot-telemetry.githubusercontent.com",
+        "copilot.github.com",
+        "githubcopilot.com",
+        "origin-tracker.githubusercontent.com"
+      ]
+    },
+    {
+      "id": "cursor-codeium",
+      "category": "ai",
+      "name": "Cursor, Windsurf & AI IDEs",
+      "description": "Cursor, Codeium/Windsurf, Devin/Cognition, Augment, and Tabnine.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [],
+      "builtin": [
+        "anysphere.co",
+        "augmentcode.com",
+        "codeium.com",
+        "cognition.ai",
+        "cursor-cdn.com",
+        "cursor.com",
+        "cursor.sh",
+        "cursorapi.com",
+        "devin.ai",
+        "tabnine.com",
+        "windsurf.com"
+      ]
+    },
+    {
+      "id": "perplexity-xai",
+      "category": "ai",
+      "name": "Perplexity, xAI & More AI",
+      "description": "Perplexity, xAI/Grok, Mistral, Cohere, Meta AI, Midjourney, HuggingFace, Groq, Together, Replicate, ElevenLabs, Suno, Runway, Poe, Character.AI, DeepSeek.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ai-!cn.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "character.ai",
+        "cohere.ai",
+        "cohere.com",
+        "deepseek.com",
+        "elevenlabs.io",
+        "grok.com",
+        "groq.com",
+        "hf.co",
+        "hf.space",
+        "huggingface.co",
+        "meta.ai",
+        "midjourney.com",
+        "mistral.ai",
+        "openrouter.ai",
+        "perplexity.ai",
+        "poe.com",
+        "pplx.ai",
+        "replicate.com",
+        "runwayml.com",
+        "suno.ai",
+        "suno.com",
+        "together.ai",
+        "together.xyz",
+        "x.ai"
+      ]
+    },
+    {
+      "id": "streaming-all",
+      "category": "streaming",
+      "name": "All International Streaming",
+      "description": "Combined list for Netflix, YouTube, Disney+, Spotify, TikTok, Twitch, BBC iPlayer, and HBO Max.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "include": [
+        "netflix",
+        "youtube",
+        "disney-plus",
+        "spotify",
+        "tiktok",
+        "twitch",
+        "bbc-iplayer",
+        "hbo-max"
+      ],
+      "sources": [],
+      "builtin": []
+    },
+    {
+      "id": "netflix",
+      "category": "streaming",
+      "name": "Netflix",
+      "description": "Netflix streaming, API, and Fast.com domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/netflix.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Netflix/Netflix.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "fast.com",
+        "netflix.com",
+        "netflix.net",
+        "nflxext.com",
+        "nflximg.com",
+        "nflximg.net",
+        "nflxso.net",
+        "nflxvideo.net"
+      ]
+    },
+    {
+      "id": "youtube",
+      "category": "streaming",
+      "name": "YouTube",
+      "description": "YouTube video, CDN, short links, and static asset domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/youtube.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/YouTube/YouTube.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "ggpht.com",
+        "googlevideo.com",
+        "youtu.be",
+        "youtube-nocookie.com",
+        "youtube.com",
+        "youtubei.googleapis.com",
+        "ytimg.com"
+      ]
+    },
+    {
+      "id": "disney-plus",
+      "category": "streaming",
+      "name": "Disney+",
+      "description": "Disney+, BAMGrid, and Disney streaming CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/disney.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Disney/Disney.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "bamgrid.com",
+        "disney-plus.net",
+        "disneyplus.com",
+        "dssott.com",
+        "starott.com"
+      ]
+    },
+    {
+      "id": "spotify",
+      "category": "streaming",
+      "name": "Spotify",
+      "description": "Spotify streaming, CDN, and shortlink domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/spotify.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Spotify/Spotify.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "pscdn.co",
+        "scdn.co",
+        "spoti.fi",
+        "spotify.com",
+        "spotifycdn.com",
+        "spotifycdn.net"
+      ]
+    },
+    {
+      "id": "tiktok",
+      "category": "streaming",
+      "name": "TikTok",
+      "description": "TikTok international video and CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/tiktok.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/TikTok/TikTok.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "byteoversea.com",
+        "ibytedtos.com",
+        "muscdn.com",
+        "musical.ly",
+        "tik-tokapi.com",
+        "tiktok.com",
+        "tiktokcdn.com",
+        "tiktokv.com"
+      ]
+    },
+    {
+      "id": "twitch",
+      "category": "streaming",
+      "name": "Twitch",
+      "description": "Twitch live video, JTV, and CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/twitch.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Twitch/Twitch.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "ext-twitch.tv",
+        "jtvnw.net",
+        "ttvnw.net",
+        "twitch.tv",
+        "twitchcdn.net"
+      ]
+    },
+    {
+      "id": "bbc-iplayer",
+      "category": "streaming",
+      "name": "BBC iPlayer",
+      "description": "BBC and BBC iPlayer UK streaming domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/bbc.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/BBC/BBC.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "bbc.co.uk",
+        "bbc.com",
+        "bbci.co.uk",
+        "bbctvapps.co.uk",
+        "iplayer.bbc.co.uk"
+      ]
+    },
+    {
+      "id": "hbo-max",
+      "category": "streaming",
+      "name": "Max / HBO Max",
+      "description": "Max and HBO Max streaming domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/hbo.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/HBO/HBO.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "hbomax.com",
+        "hbomaxcdn.com",
+        "hbo.com",
+        "max.com",
+        "warnermediacdn.com"
+      ]
+    },
+    {
+      "id": "bilibili",
+      "category": "streaming",
+      "name": "Bilibili (Direct)",
+      "description": "Bilibili video and CDN domains (default DIRECT for China split-tunnel).",
+      "kind": "domain",
+      "default_policy": "DIRECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/bilibili.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/BiliBili/BiliBili.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "acgvideo.com",
+        "b23.tv",
+        "biliapi.com",
+        "biliapi.net",
+        "bilibili.com",
+        "bilibili.tv",
+        "bilivideo.cn",
+        "bilivideo.com",
+        "hdslb.com"
+      ]
+    },
+    {
+      "id": "telegram",
+      "category": "social-gaming",
+      "name": "Telegram",
+      "description": "Official Telegram IPv4/IPv6 CIDR blocks and domains.",
+      "kind": "mixed",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://core.telegram.org/resources/cidr.txt",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/telegram.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Telegram/Telegram.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "91.105.192.0/23",
+        "91.108.4.0/22",
+        "91.108.8.0/22",
+        "91.108.12.0/22",
+        "91.108.16.0/22",
+        "91.108.20.0/22",
+        "91.108.56.0/22",
+        "149.154.160.0/20",
+        "185.76.151.0/24",
+        "2001:67c:4e8::/48",
+        "2001:b28:f23c::/48",
+        "2001:b28:f23d::/48",
+        "2001:b28:f23f::/48",
+        "2a0a:f280::/32",
+        "t.me",
+        "tdesktop.com",
+        "telegra.ph",
+        "telegram.me",
+        "telegram.org",
+        "telesco.pe"
+      ]
+    },
+    {
+      "id": "discord",
+      "category": "social-gaming",
+      "name": "Discord",
+      "description": "Discord messaging, voice, and media CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/discord.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Discord/Discord.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "dis.gd",
+        "discord.co",
+        "discord.com",
+        "discord.gg",
+        "discord.media",
+        "discordapp.com",
+        "discordapp.net",
+        "discordcdn.com",
+        "discordstatus.com"
+      ]
+    },
+    {
+      "id": "whatsapp",
+      "category": "social-gaming",
+      "name": "WhatsApp",
+      "description": "WhatsApp messaging, calling, and CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/whatsapp.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Whatsapp/Whatsapp.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "wa.me",
+        "whatsapp.com",
+        "whatsapp.net"
+      ]
+    },
+    {
+      "id": "x-twitter",
+      "category": "social-gaming",
+      "name": "X / Twitter",
+      "description": "X (Twitter), shortlinks, and media CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/twitter.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Twitter/Twitter.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "periscope.tv",
+        "pscp.tv",
+        "t.co",
+        "twimg.com",
+        "twitter.com",
+        "x.com"
+      ]
+    },
+    {
+      "id": "meta-instagram",
+      "category": "social-gaming",
+      "name": "Meta / Instagram / Facebook",
+      "description": "Facebook, Instagram, Threads, and Meta CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/meta.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "cdninstagram.com",
+        "facebook.com",
+        "facebook.net",
+        "fb.com",
+        "fb.me",
+        "fbcdn.net",
+        "fbsbx.com",
+        "instagram.com",
+        "messenger.com",
+        "meta.com",
+        "threads.net"
+      ]
+    },
+    {
+      "id": "reddit",
+      "category": "social-gaming",
+      "name": "Reddit",
+      "description": "Reddit web, API, and media CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/reddit.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Reddit/Reddit.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "redd.it",
+        "reddit.com",
+        "redditmedia.com",
+        "redditstatic.com"
+      ]
+    },
+    {
+      "id": "steam",
+      "category": "social-gaming",
+      "name": "Steam",
+      "description": "Steam store, community, and download CDN domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/steam.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Steam/Steam.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "steam-chat.com",
+        "steamcommunity.com",
+        "steamcontent.com",
+        "steamgames.com",
+        "steampowered.com",
+        "steamstatic.com",
+        "steamusercontent.com"
+      ]
+    },
+    {
+      "id": "gaming-consoles",
+      "category": "social-gaming",
+      "name": "Gaming Consoles & Riot/Epic",
+      "description": "PlayStation, Xbox, Nintendo, Riot Games, and Epic Games domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/playstation.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/xbox.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/nintendo.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/riot.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/epicgames.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "epicgames.com",
+        "leagueoflegends.com",
+        "nintendo.com",
+        "nintendo.net",
+        "playstation.com",
+        "playstation.net",
+        "riotcdn.net",
+        "riotgames.com",
+        "sonyentertainmentnetwork.com",
+        "unrealengine.com",
+        "valorant.com",
+        "xbox.com",
+        "xboxlive.com"
+      ]
+    },
+    {
+      "id": "ads-hagezi-light",
+      "category": "adblock-privacy",
+      "name": "HaGeZi Light Adblock",
+      "description": "Lightweight DNS ad/tracker blocklist from HaGeZi.",
+      "kind": "domain",
+      "default_policy": "REJECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt",
+          "parser": "domains"
+        }
+      ],
+      "builtin": [
+        "2mdn.net",
+        "adnxs.com",
+        "adservice.google.com",
+        "advertising.com",
+        "criteo.com",
+        "doubleclick.net",
+        "googleadservices.com",
+        "googlesyndication.com",
+        "moatads.com",
+        "outbrain.com",
+        "pubmatic.com",
+        "rubiconproject.com",
+        "taboola.com"
+      ]
+    },
+    {
+      "id": "ads-oisd-small",
+      "category": "adblock-privacy",
+      "name": "OISD Small Blocklist",
+      "description": "Compact low-false-positive ad & tracker blocklist from OISD.",
+      "kind": "domain",
+      "default_policy": "REJECT",
+      "sources": [
+        {
+          "url": "https://small.oisd.nl/domainswild2",
+          "parser": "domains"
+        }
+      ],
+      "builtin": [
+        "adcolony.com",
+        "admob.com",
+        "adsrvr.org",
+        "applovin.com",
+        "chartboost.com",
+        "doubleclick.net",
+        "inmobi.com",
+        "ironsrc.com",
+        "mopub.com",
+        "unityads.unity3d.com",
+        "vungle.com"
+      ]
+    },
+    {
+      "id": "ads-adguard",
+      "category": "adblock-privacy",
+      "name": "AdGuard / Reject List",
+      "description": "Comprehensive reject domains from Loyalsoldier v2ray-rules-dat.",
+      "kind": "domain",
+      "default_policy": "REJECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/reject-list.txt",
+          "parser": "v2ray"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ads-all.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "ad.doubleclick.net",
+        "ads.google.com",
+        "ads.yahoo.com",
+        "analytics.google.com",
+        "doubleclick.net",
+        "google-analytics.com",
+        "googlesyndication.com",
+        "googletagmanager.com",
+        "pagead2.googlesyndication.com"
+      ]
+    },
+    {
+      "id": "malware-phishing",
+      "category": "adblock-privacy",
+      "name": "Malware & Phishing (HaGeZi TIF Mini)",
+      "description": "Threat Intelligence Feeds mini list for malware, phishing, and C2 domains.",
+      "kind": "domain",
+      "default_policy": "REJECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/tif.mini.txt",
+          "parser": "domains"
+        }
+      ],
+      "builtin": []
+    },
+    {
+      "id": "trackers-telemetry",
+      "category": "adblock-privacy",
+      "name": "OS & App Trackers / Telemetry",
+      "description": "Common OS, mobile, and analytics telemetry domains.",
+      "kind": "domain",
+      "default_policy": "REJECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Privacy/Privacy.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "adjust.com",
+        "amplitude.com",
+        "app-measurement.com",
+        "appsflyer.com",
+        "branch.io",
+        "braze.com",
+        "bugsnag.com",
+        "crashlytics.com",
+        "events.data.microsoft.com",
+        "firebase-settings.crashlytics.com",
+        "hotjar.com",
+        "metrics.icloud.com",
+        "mixpanel.com",
+        "onesignal.com",
+        "scorecardresearch.com",
+        "segment.io",
+        "sentry.io",
+        "telemetry.microsoft.com",
+        "vortex.data.microsoft.com"
+      ]
+    },
+    {
+      "id": "github",
+      "category": "cloud-dev",
+      "name": "GitHub",
+      "description": "GitHub web, API, git, assets, and container registry domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/github.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/GitHub/GitHub.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "ghcr.io",
+        "github.blog",
+        "github.com",
+        "github.io",
+        "githubapp.com",
+        "githubassets.com",
+        "githubusercontent.com",
+        "githubstatus.com"
+      ]
+    },
+    {
+      "id": "google",
+      "category": "cloud-dev",
+      "name": "Google Services",
+      "description": "Google search, APIs, cloud, static assets, and Gmail domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Google/Google.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "1e100.net",
+        "gmail.com",
+        "goo.gl",
+        "google.com",
+        "googleapis.com",
+        "googlecode.com",
+        "googleusercontent.com",
+        "googlevideo.com",
+        "gstatic.com",
+        "withgoogle.com"
+      ]
+    },
+    {
+      "id": "apple",
+      "category": "cloud-dev",
+      "name": "Apple Services",
+      "description": "Apple, iCloud, App Store, and CDN domains.",
+      "kind": "domain",
+      "default_policy": "DIRECT",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/apple.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Apple/Apple.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "aaplimg.com",
+        "apple-cloudkit.com",
+        "apple-dns.net",
+        "apple.com",
+        "apple.news",
+        "cdn-apple.com",
+        "icloud-content.com",
+        "icloud.com",
+        "itunes.apple.com",
+        "me.com",
+        "mzstatic.com"
+      ]
+    },
+    {
+      "id": "microsoft",
+      "category": "cloud-dev",
+      "name": "Microsoft & Azure",
+      "description": "Microsoft, Office 365, OneDrive, Live, and Azure domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/microsoft.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Microsoft/Microsoft.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "azure.com",
+        "azureedge.net",
+        "live.com",
+        "microsoft.com",
+        "microsoftonline.com",
+        "msn.com",
+        "office.com",
+        "office.net",
+        "onedrive.com",
+        "outlook.com",
+        "sharepoint.com",
+        "windows.com",
+        "windowsupdate.com"
+      ]
+    },
+    {
+      "id": "cloudflare",
+      "category": "cloud-dev",
+      "name": "Cloudflare",
+      "description": "Official Cloudflare IPv4/IPv6 CIDR blocks and domains.",
+      "kind": "mixed",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://www.cloudflare.com/ips-v4",
+          "parser": "plain"
+        },
+        {
+          "url": "https://www.cloudflare.com/ips-v6",
+          "parser": "plain"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cloudflare.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Cloudflare/Cloudflare.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "1.1.1.1/32",
+        "1.0.0.1/32",
+        "103.21.244.0/22",
+        "103.22.200.0/22",
+        "103.31.4.0/22",
+        "104.16.0.0/13",
+        "104.24.0.0/14",
+        "108.162.192.0/18",
+        "131.0.72.0/22",
+        "141.101.64.0/18",
+        "162.158.0.0/15",
+        "172.64.0.0/13",
+        "173.245.48.0/20",
+        "188.114.96.0/20",
+        "190.93.240.0/20",
+        "197.234.240.0/22",
+        "198.41.128.0/17",
+        "2400:cb00::/32",
+        "2606:4700::/32",
+        "2803:f800::/32",
+        "2405:b500::/32",
+        "2405:8100::/32",
+        "2a06:98c0::/29",
+        "2c0f:f248::/32",
+        "cloudflare-dns.com",
+        "cloudflare.com",
+        "cloudflareclient.com",
+        "cloudflareinsights.com",
+        "workers.dev"
+      ]
+    },
+    {
+      "id": "aws",
+      "category": "cloud-dev",
+      "name": "Amazon Web Services (AWS)",
+      "description": "AWS console, CloudFront, S3, and Amazon domains.",
+      "kind": "domain",
+      "default_policy": "PROXY",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/aws.list",
+          "parser": "ruleset"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Amazon/Amazon.list",
+          "parser": "ruleset"
+        }
+      ],
+      "builtin": [
+        "amazon.com",
+        "amazonaws.com",
+        "aws.amazon.com",
+        "awsstatic.com",
+        "cloudfront.net"
+      ]
+    }
+  ]
+}

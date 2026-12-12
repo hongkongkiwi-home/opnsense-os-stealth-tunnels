@@ -3,6 +3,7 @@ mod config;
 mod exitnode;
 mod exporter;
 mod import_live;
+mod lists;
 mod mesh;
 mod portal;
 mod render;
@@ -345,9 +346,13 @@ fn main() {
             mesh::cmd_mesh_pair(&config_xml, &health_file, &usage_file, tok)
         }
         "mesh-sync" => mesh::cmd_mesh_sync(&config_xml, &health_file, &usage_file, false),
+        "list-presets" => {
+            println!("{}", serde_json::to_string_pretty(&lists::catalog_json(lists::DEFAULT_LISTS_DIR)).unwrap_or_default());
+            Ok(())
+        }
         "serve" => cmd_serve(&config_xml, &health_file, &usage_file),
         _ => {
-            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--dry-run]");
+            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|list-presets|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--dry-run]");
             exit(2);
         }
     };
