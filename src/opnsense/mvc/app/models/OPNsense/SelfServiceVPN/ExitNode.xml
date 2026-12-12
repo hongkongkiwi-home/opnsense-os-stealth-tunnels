@@ -39,6 +39,7 @@
                         <isp>Static ISP</isp>
                         <datacenter>Datacenter</datacenter>
                         <mobile>Mobile</mobile>
+                        <warp>Cloudflare WARP</warp>
                     </OptionValues>
                 </provider_type>
                 <protocol type="OptionField">
@@ -48,6 +49,7 @@
                         <socks5>SOCKS5</socks5>
                         <http>HTTP / HTTPS CONNECT</http>
                         <vless_reality>VLESS + Reality (Mesh Peer)</vless_reality>
+                        <warp>Cloudflare WARP (WireGuard)</warp>
                     </OptionValues>
                 </protocol>
                 <host type="TextField">
@@ -154,6 +156,29 @@
                     <Default>0</Default>
                     <Required>N</Required>
                 </vless_fallback_port>
+                <!-- Cloudflare WARP (WireGuard) Fields -->
+                <warp_private_key type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </warp_private_key>
+                <warp_peer_public_key type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </warp_peer_public_key>
+                <warp_local_address type="TextField">
+                    <Default>172.16.0.2/32</Default>
+                    <Required>N</Required>
+                </warp_local_address>
+                <warp_reserved type="TextField">
+                    <Default>0,0,0</Default>
+                    <Required>N</Required>
+                </warp_reserved>
+                <warp_mtu type="IntegerField">
+                    <Default>1280</Default>
+                    <MinimumValue>1200</MinimumValue>
+                    <MaximumValue>1500</MaximumValue>
+                    <Required>N</Required>
+                </warp_mtu>
                 <notes type="TextField">
                     <Default></Default>
                     <Required>N</Required>

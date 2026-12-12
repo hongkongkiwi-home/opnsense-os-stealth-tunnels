@@ -32,6 +32,8 @@ pub struct ClientUsage {
     pub last_seen: u64,
     #[serde(default)]
     pub online: bool,
+    #[serde(default)]
+    pub last_reset_ts: u64,
 }
 
 impl ClientUsage {
@@ -95,6 +97,107 @@ pub fn expiry_to_epoch(s: &str) -> Option<u64> {
         return None;
     }
     Some((days as u64) * 86400 + 86399)
+}
+
+fn ymd_to_epoch_start(y: i64, m: u32, d: u32) -> Option<u64> {
+    let y_adj = if m <= 2 { y - 1 } else { y };
+    let era = if y_adj >= 0 { y_adj } else { y_adj - 399 } / 400;
+    let yoe = (y_adj - era * 400) as u64;
+    let m_adj = if m > 2 { m - 3 } else { m + 9 } as u64;
+    let doy = (153 * m_adj + 2) / 5 + (d as u64) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + (doe as i64) - 719_468;
+    if days < 0 {
+        return None;
+    }
+    Some((days as u64) * 86400)
+}
+
+fn days_in_month(y: i64, m: u32) -> u32 {
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0) {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 30,
+    }
+}
+
+/// Compute the UTC 00:00:00 epoch of the most recent scheduled reset boundary <= `now`.
+/// `reset_day` is 1..=7 (ISO weekday, 1=Mon..7=Sun) for `weekly`, and 1..=31 for `monthly`.
+pub fn latest_reset_boundary(period: &str, reset_day: u32, now: u64) -> Option<u64> {
+    let day_start = (now / 86400) * 86400;
+    match period.trim().to_lowercase().as_str() {
+        "" | "none" => None,
+        "daily" => Some(day_start),
+        "weekly" => {
+            // 1970-01-01 was Thursday (ISO weekday 4).
+            let days_since_epoch = now / 86400;
+            let iso_wd = (((days_since_epoch + 3) % 7) + 1) as u32; // 1=Mon..7=Sun
+            let target = reset_day.clamp(1, 7);
+            let back = (iso_wd + 7 - target) % 7;
+            Some(day_start.saturating_sub((back as u64) * 86400))
+        }
+        "monthly" => {
+            let (y, m, d) = epoch_to_ymd(now);
+            let target_this = reset_day.clamp(1, 31).min(days_in_month(y, m));
+            if d >= target_this {
+                ymd_to_epoch_start(y, m, target_this)
+            } else {
+                let (py, pm) = if m == 1 { (y - 1, 12) } else { (y, m - 1) };
+                let target_prev = reset_day.clamp(1, 31).min(days_in_month(py, pm));
+                ymd_to_epoch_start(py, pm, target_prev)
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Apply scheduled quota resets to clients whose period boundary has passed since `last_reset_ts`.
+/// Deliberately preserves `last_xray_*`, `last_hy2_*`, `last_awg_*` baselines so running services'
+/// cumulative counters are NOT re-counted after a reset.
+pub fn apply_scheduled_resets(
+    cfg: &PluginConfig,
+    usage: &mut BTreeMap<String, ClientUsage>,
+    now: u64,
+) -> Vec<String> {
+    let mut reset_uuids = Vec::new();
+    for (uuid, client) in &cfg.clients {
+        let (period, day) = if !client.quota_reset_period.is_empty()
+            && client.quota_reset_period != "none"
+        {
+            (client.quota_reset_period.as_str(), client.quota_reset_day)
+        } else if let Some(user) = cfg.users.get(&client.owner_user).or_else(|| {
+            cfg.users
+                .values()
+                .find(|u| !client.owner_user.is_empty() && u.username == client.owner_user)
+        }) {
+            (user.quota_reset_period.as_str(), user.quota_reset_day)
+        } else {
+            continue;
+        };
+        let Some(boundary) = latest_reset_boundary(period, day, now) else {
+            continue;
+        };
+        let entry = usage.entry(uuid.clone()).or_default();
+        if entry.last_reset_ts == 0 {
+            // Initialize baseline on first observation without wiping existing accumulated usage.
+            entry.last_reset_ts = now;
+            continue;
+        }
+        if entry.last_reset_ts < boundary {
+            entry.tx_bytes = 0;
+            entry.rx_bytes = 0;
+            entry.last_reset_ts = now;
+            reset_uuids.push(uuid.clone());
+        }
+    }
+    reset_uuids
 }
 
 /// Returns true if the client's expiry_date is strictly before today (UTC).
@@ -497,5 +600,66 @@ mod tests {
             client_block_reason_for_cfg(&cfg, &c1, &usage, 1_700_000_000),
             Some("user_disabled")
         );
+    }
+
+    #[test]
+    fn test_latest_reset_boundary_and_apply() {
+        // 2024-03-15 12:00:00 UTC (Friday, ISO weekday 5)
+        let now = ymd_to_epoch_start(2024, 3, 15).unwrap() + 12 * 3600;
+        assert_eq!(latest_reset_boundary("none", 1, now), None);
+        assert_eq!(
+            latest_reset_boundary("daily", 1, now),
+            ymd_to_epoch_start(2024, 3, 15)
+        );
+        // Weekly reset on Monday (1) -> 2024-03-11
+        assert_eq!(
+            latest_reset_boundary("weekly", 1, now),
+            ymd_to_epoch_start(2024, 3, 11)
+        );
+        // Monthly reset on 1st -> 2024-03-01
+        assert_eq!(
+            latest_reset_boundary("monthly", 1, now),
+            ymd_to_epoch_start(2024, 3, 1)
+        );
+        // Monthly reset on 31st -> Feb 2024 (leap year) clamped to Feb 29
+        assert_eq!(
+            latest_reset_boundary("monthly", 31, now),
+            ymd_to_epoch_start(2024, 2, 29)
+        );
+
+        let mut cfg = PluginConfig::default();
+        cfg.clients.insert(
+            "c1".into(),
+            ClientConfig {
+                uuid: "c1".into(),
+                enabled: true,
+                quota_reset_period: "daily".into(),
+                quota_reset_day: 1,
+                ..Default::default()
+            },
+        );
+        let mut usage = BTreeMap::new();
+        usage.insert(
+            "c1".into(),
+            ClientUsage {
+                tx_bytes: 500,
+                rx_bytes: 900,
+                last_xray_tx: 500,
+                last_hy2_tx: 200,
+                last_awg_tx: 100,
+                last_reset_ts: ymd_to_epoch_start(2024, 3, 14).unwrap(),
+                ..Default::default()
+            },
+        );
+        let reset = apply_scheduled_resets(&cfg, &mut usage, now);
+        assert_eq!(reset, vec!["c1".to_string()]);
+        let u = usage.get("c1").unwrap();
+        assert_eq!(u.tx_bytes, 0);
+        assert_eq!(u.rx_bytes, 0);
+        // Raw daemon baselines MUST be preserved so running counters are not double-counted
+        assert_eq!(u.last_xray_tx, 500);
+        assert_eq!(u.last_hy2_tx, 200);
+        assert_eq!(u.last_awg_tx, 100);
+        assert_eq!(u.last_reset_ts, now);
     }
 }

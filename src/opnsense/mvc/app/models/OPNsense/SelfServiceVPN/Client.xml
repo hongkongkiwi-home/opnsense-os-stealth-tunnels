@@ -135,6 +135,28 @@
                     <MaximumValue>1000000</MaximumValue>
                     <Required>Y</Required>
                 </quota_gb>
+                <quota_reset_period type="OptionField">
+                    <Default>none</Default>
+                    <Required>N</Required>
+                    <OptionValues>
+                        <none>Inherit / Never</none>
+                        <daily>Daily (UTC 00:00)</daily>
+                        <weekly>Weekly (Day 1=Mon..7=Sun)</weekly>
+                        <monthly>Monthly (Day of Month)</monthly>
+                    </OptionValues>
+                </quota_reset_period>
+                <quota_reset_day type="IntegerField">
+                    <Default>1</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>31</MaximumValue>
+                    <Required>N</Required>
+                </quota_reset_day>
+                <max_sub_devices type="IntegerField">
+                    <Default>0</Default>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>100</MaximumValue>
+                    <Required>N</Required>
+                </max_sub_devices>
                 <expiry_date type="TextField">
                     <Default></Default>
                     <Required>N</Required>

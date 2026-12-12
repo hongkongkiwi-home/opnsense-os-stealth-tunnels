@@ -185,6 +185,41 @@
         <advanced>true</advanced>
     </field>
     <field>
+        <type>header</type>
+        <label>Cloudflare WARP (WireGuard) Settings</label>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.warp_private_key</id>
+        <label>WARP Private Key</label>
+        <type>password</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.warp_peer_public_key</id>
+        <label>WARP Peer Public Key</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.warp_local_address</id>
+        <label>WARP Local Address(es) (comma-separated CIDR)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.warp_reserved</id>
+        <label>WARP Reserved Bytes (e.g. 0,0,0)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>exitnode.warp_mtu</id>
+        <label>WARP MTU</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
         <id>exitnode.notes</id>
         <label>Notes</label>
         <type>text</type>

@@ -165,7 +165,7 @@ class ServiceController extends ApiMutableServiceControllerBase
         ];
         $snapshot = [
             'plugin' => 'os-selfservicevpn',
-            'version' => '1.1.0',
+            'version' => '1.0.0',
             'exported_at' => gmdate('c'),
             'data' => [],
         ];
@@ -176,7 +176,8 @@ class ServiceController extends ApiMutableServiceControllerBase
     }
 
     /**
-     * Restore General settings from a previously exported plugin JSON snapshot.
+     * Restore all plugin models from a previously exported plugin JSON snapshot.
+     * Validates every included model before writing to config.xml.
      */
     public function importConfigAction()
     {
@@ -188,21 +189,105 @@ class ServiceController extends ApiMutableServiceControllerBase
             return ['status' => 'error', 'message' => 'Missing snapshot payload'];
         }
         $decoded = json_decode($rawJson, true);
-        if (!is_array($decoded) || !isset($decoded['data']['general']) || !is_array($decoded['data']['general'])) {
+        if (!is_array($decoded) || !isset($decoded['data']) || !is_array($decoded['data'])) {
             return ['status' => 'error', 'message' => 'Invalid snapshot format'];
         }
-        $general = new \OPNsense\SelfServiceVPN\General();
-        $general->setNodes($decoded['data']['general']);
-        $valMessages = $general->performValidation();
-        if (count($valMessages) > 0) {
-            $errs = [];
-            foreach ($valMessages as $msg) {
-                $errs[] = $msg->getField() . ': ' . $msg->getMessage();
-            }
-            return ['status' => 'error', 'message' => implode('; ', $errs)];
+        $ver = (string)($decoded['version'] ?? '1.0.0');
+        if (!in_array($ver, ['1.0.0', '1.1.0'], true)) {
+            return ['status' => 'error', 'message' => 'Unsupported snapshot version: ' . $ver];
         }
-        $general->serializeToConfig();
+
+        // Order matters so relation targets (ExitNode, BackupServer, User) exist before Client.
+        $modelMap = [
+            'general' => [\OPNsense\SelfServiceVPN\General::class, null],
+            'exit_nodes' => [\OPNsense\SelfServiceVPN\ExitNode::class, 'exitnodes.exitnode'],
+            'backup_servers' => [\OPNsense\SelfServiceVPN\BackupServer::class, 'backupservers.backupserver'],
+            'mesh_peers' => [\OPNsense\SelfServiceVPN\MeshPeer::class, 'meshpeers.peer'],
+            'users' => [\OPNsense\SelfServiceVPN\User::class, 'users.user'],
+            'clients' => [\OPNsense\SelfServiceVPN\Client::class, 'clients.client'],
+        ];
+
+        $toSave = [];
+        $allValidations = [];
+        $importedCounts = [];
+
+        foreach ($modelMap as $key => [$cls, $itemsPath]) {
+            if (!isset($decoded['data'][$key]) || !is_array($decoded['data'][$key])) {
+                continue;
+            }
+            $model = new $cls();
+            $model->setNodes($decoded['data'][$key]);
+            $valMessages = $model->performValidation();
+            if (count($valMessages) > 0) {
+                foreach ($valMessages as $msg) {
+                    $allValidations[$key . '.' . $msg->getField()] = $msg->getMessage();
+                }
+            }
+            $toSave[$key] = $model;
+            if ($itemsPath === null) {
+                $importedCounts[$key] = 1;
+            } else {
+                $parts = explode('.', $itemsPath);
+                $node = $decoded['data'][$key];
+                foreach ($parts as $p) {
+                    $node = is_array($node) && isset($node[$p]) ? $node[$p] : [];
+                }
+                $importedCounts[$key] = is_array($node) ? count($node) : 0;
+            }
+        }
+
+        if (empty($toSave)) {
+            return ['status' => 'error', 'message' => 'Snapshot contained no recognized model data'];
+        }
+        if (!empty($allValidations)) {
+            return [
+                'status' => 'error',
+                'result' => 'failed',
+                'validations' => $allValidations,
+                'message' => 'Validation failed; no changes were saved.',
+            ];
+        }
+
+        foreach ($toSave as $model) {
+            $model->serializeToConfig();
+        }
         \OPNsense\Core\Config::getInstance()->save();
-        return ['status' => 'ok', 'message' => 'General settings imported. Click Apply & Reload Services to activate.'];
+        return [
+            'status' => 'ok',
+            'result' => 'saved',
+            'imported' => $importedCounts,
+            'message' => 'Configuration snapshot imported. Click Apply & Reload Services to activate.',
+        ];
+    }
+
+    /**
+     * Send a test notification via configured Webhook/Telegram channels.
+     */
+    public function testNotifyAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'error', 'message' => 'POST required'];
+        }
+        $backend = new Backend();
+        $raw = trim((string)$backend->configdRun('selfservicevpn testnotify'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return ['status' => 'error', 'message' => $raw !== '' ? $raw : 'Failed to send test notification'];
+    }
+
+    /**
+     * Probe the configured Reality dest SNI target for TLS 1.3 + HTTP/2 and handshake latency.
+     */
+    public function testRealityAction()
+    {
+        $backend = new Backend();
+        $raw = trim((string)$backend->configdRun('selfservicevpn testreality'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return ['ok' => false, 'error' => $raw !== '' ? $raw : 'Reality probe failed'];
     }
 }

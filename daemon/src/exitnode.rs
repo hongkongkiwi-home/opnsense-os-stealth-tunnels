@@ -378,6 +378,65 @@ pub fn probe_exit_node(node: &ExitNodeConfig, timeout: Duration) -> ExitNodeHeal
         };
     }
     let start = Instant::now();
+    // For Cloudflare WARP (WireGuard UDP), validate required config and verify endpoint resolution/UDP bind.
+    if node.protocol == "warp" {
+        let missing = if node.host.trim().is_empty() || node.port == 0 {
+            Some("missing WARP endpoint host/port")
+        } else if node.warp_private_key.trim().is_empty() {
+            Some("missing WARP private key")
+        } else if node.warp_peer_public_key.trim().is_empty() {
+            Some("missing WARP peer public key")
+        } else {
+            None
+        };
+        if let Some(msg) = missing {
+            return ExitNodeHealth {
+                healthy: false,
+                checked_at,
+                error: msg.into(),
+                consecutive_fails: 1,
+                ..Default::default()
+            };
+        }
+        let target = format!("{}:{}", node.host.trim(), node.port);
+        use std::net::{ToSocketAddrs, UdpSocket};
+        return match target.to_socket_addrs().ok().and_then(|mut it| it.next()) {
+            Some(addr) => {
+                let bind = if addr.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
+                match UdpSocket::bind(bind).and_then(|s| s.connect(addr)) {
+                    Ok(()) => ExitNodeHealth {
+                        healthy: true,
+                        latency_ms: Some(start.elapsed().as_millis() as u64),
+                        exit_ip: addr.ip().to_string(),
+                        exit_ip_v4: if addr.is_ipv4() { addr.ip().to_string() } else { String::new() },
+                        exit_ip_v6: if addr.is_ipv6() { addr.ip().to_string() } else { String::new() },
+                        checked_at,
+                        error: String::new(),
+                        consecutive_fails: 0,
+                        consecutive_passes: 1,
+                        active_connections: count_active_connections(node),
+                        current_mbps: 0.0,
+                        congested: false,
+                        using_fallback_port: false,
+                    },
+                    Err(e) => ExitNodeHealth {
+                        healthy: false,
+                        checked_at,
+                        error: format!("WARP UDP connect failed: {}", e),
+                        consecutive_fails: 1,
+                        ..Default::default()
+                    },
+                }
+            }
+            None => ExitNodeHealth {
+                healthy: false,
+                checked_at,
+                error: format!("WARP endpoint DNS resolution failed: {}", target),
+                consecutive_fails: 1,
+                ..Default::default()
+            },
+        };
+    }
     // For VLESS+Reality mesh peers, verify TCP reachability directly (heartbeat sync provides
     // full authenticated status & congestion metrics). Fall back to `vless_fallback_port` when configured.
     if node.protocol == "vless_reality" {

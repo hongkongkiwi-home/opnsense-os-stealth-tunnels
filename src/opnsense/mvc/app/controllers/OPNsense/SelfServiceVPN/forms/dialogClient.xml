@@ -85,6 +85,23 @@
         <type>text</type>
     </field>
     <field>
+        <id>client.quota_reset_period</id>
+        <label>Quota Reset Period</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <id>client.quota_reset_day</id>
+        <label>Quota Reset Day (1-7 weekly, 1-31 monthly)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>client.max_sub_devices</id>
+        <label>Max Subscription Devices (HWID, 0 = inherit/unlimited)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
         <id>client.expiry_date</id>
         <label>Expiry Date (YYYY-MM-DD, optional)</label>
         <type>text</type>

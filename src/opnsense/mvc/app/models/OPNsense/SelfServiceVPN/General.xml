@@ -330,6 +330,15 @@
             <MaximumValue>50</MaximumValue>
             <Required>Y</Required>
         </portal_default_max_clients>
+        <portal_forward_auth_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>N</Required>
+        </portal_forward_auth_enabled>
+        <portal_forward_auth_header type="TextField">
+            <Default>Remote-User</Default>
+            <Required>N</Required>
+            <mask>/^[A-Za-z0-9-]{1,64}$/</mask>
+        </portal_forward_auth_header>
 
         <!-- Residential Router Mesh REST API (Disabled by Default) -->
         <mesh_enabled type="BooleanField">
@@ -387,5 +396,35 @@
             <MaximumValue>3600</MaximumValue>
             <Required>Y</Required>
         </mesh_sync_interval>
+
+        <!-- Notifications & Observability -->
+        <notify_webhook_url type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </notify_webhook_url>
+        <notify_telegram_bot_token type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </notify_telegram_bot_token>
+        <notify_telegram_chat_id type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </notify_telegram_chat_id>
+        <notify_on_failover type="BooleanField">
+            <Default>1</Default>
+            <Required>N</Required>
+        </notify_on_failover>
+        <notify_on_quota type="BooleanField">
+            <Default>1</Default>
+            <Required>N</Required>
+        </notify_on_quota>
+        <notify_on_auth_alert type="BooleanField">
+            <Default>1</Default>
+            <Required>N</Required>
+        </notify_on_auth_alert>
+        <metrics_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>N</Required>
+        </metrics_enabled>
     </items>
 </model>

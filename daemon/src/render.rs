@@ -87,6 +87,21 @@ pub fn render_xray_config(
         }));
     }
 
+    // Anti-lockout rule: loopback, LAN, and link-local destinations always bypass external/WARP exit nodes
+    routing_rules.push(json!({
+        "type": "field",
+        "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+        ],
+        "outboundTag": "direct"
+    }));
+
     let mut xhttp_clients: Vec<Value> = Vec::new();
     for client in cfg.clients.values() {
         if client_block_reason_for_cfg(cfg, client, usage, now_secs).is_some() {
@@ -390,6 +405,28 @@ pub fn render_xray_config(
         outbounds.push(render_xray_exit_outbound(node, health.get(&node.uuid)));
     }
 
+    // Loopback SOCKS5 bridges so Hysteria2 can route clients through Xray-only exit nodes
+    // (vless_reality mesh peers and Cloudflare WARP WireGuard outbounds).
+    if g.hysteria_enabled {
+        for (tag, port, ob_tag) in hy2_xray_bridge_entries(cfg) {
+            inbounds.push(json!({
+                "tag": tag,
+                "listen": "127.0.0.1",
+                "port": port,
+                "protocol": "socks",
+                "settings": { "auth": "noauth", "udp": true }
+            }));
+            routing_rules.insert(
+                0,
+                json!({
+                    "type": "field",
+                    "inboundTag": [tag],
+                    "outboundTag": ob_tag
+                }),
+            );
+        }
+    }
+
     routing_rules.insert(
         0,
         json!({
@@ -404,7 +441,7 @@ pub fn render_xray_config(
         "stats": {},
         "api": {
             "tag": "api",
-            "services": ["StatsService"]
+            "services": ["StatsService", "HandlerService"]
         },
         "policy": {
             "levels": {
@@ -430,8 +467,68 @@ pub fn render_xray_config(
     })
 }
 
+/// Deterministic loopback SOCKS5 bridge entries for exit nodes that Hysteria2 cannot speak directly
+/// (`vless_reality` mesh peers and `warp` WireGuard outbounds).
+pub fn hy2_xray_bridge_entries(cfg: &PluginConfig) -> Vec<(String, u16, String)> {
+    let mut entries = Vec::new();
+    let mut idx: u16 = 0;
+    for node in cfg.exit_nodes.values() {
+        if !node.enabled || node.host.is_empty() {
+            continue;
+        }
+        if node.protocol == "vless_reality" || node.protocol == "warp" {
+            let tag = format!("hy2-bridge-{}", node.tag);
+            let port = 10900u16.saturating_add(idx);
+            let ob_tag = outbound_tag(&node.tag);
+            entries.push((tag, port, ob_tag));
+            idx = idx.saturating_add(1);
+        }
+    }
+    entries
+}
+
 fn render_xray_exit_outbound(node: &ExitNodeConfig, health: Option<&ExitNodeHealth>) -> Value {
     let tag = outbound_tag(&node.tag);
+    if node.protocol == "warp" {
+        let addresses: Vec<String> = node
+            .warp_local_address
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let addr_list = if addresses.is_empty() {
+            vec!["172.16.0.2/32".to_string()]
+        } else {
+            addresses
+        };
+        let mtu = if node.warp_mtu >= 1200 && node.warp_mtu <= 1500 {
+            node.warp_mtu
+        } else {
+            1280
+        };
+        let mut settings = json!({
+            "secretKey": node.warp_private_key,
+            "address": addr_list,
+            "peers": [{
+                "publicKey": node.warp_peer_public_key,
+                "endpoint": format_host_port(&node.host, node.port)
+            }],
+            "mtu": mtu
+        });
+        let reserved: Vec<u8> = node
+            .warp_reserved
+            .split(',')
+            .filter_map(|s| s.trim().parse::<u8>().ok())
+            .collect();
+        if reserved.len() == 3 {
+            settings["reserved"] = json!(reserved);
+        }
+        return json!({
+            "tag": tag,
+            "protocol": "wireguard",
+            "settings": settings
+        });
+    }
     if node.protocol == "vless_reality" {
         let port = if health.map(|h| h.using_fallback_port).unwrap_or(false) && node.vless_fallback_port > 0 {
             node.vless_fallback_port
@@ -593,9 +690,12 @@ pub fn render_hysteria_yaml(
                 .active_exit_uuid
                 .as_ref()
                 .and_then(|u| cfg.exit_nodes.get(u));
-            // Hysteria2 does not natively speak VLESS+Reality outbounds; keep Hysteria2 direct when
-            // the client's active exit node is a vless_reality mesh peer so config stays valid.
-            if active_node.map(|n| n.protocol.as_str()) != Some("vless_reality") {
+            let is_xray_only = matches!(
+                active_node.map(|n| n.protocol.as_str()),
+                Some("vless_reality") | Some("warp")
+            );
+            // When Xray is enabled, vless_reality/warp nodes are bridged over loopback SOCKS5.
+            if !is_xray_only || g.xray_enabled {
                 let safe_user = client.hysteria_username.replace('\'', "");
                 let active_family = active_node
                     .map(|n| n.ip_family.as_str())
@@ -634,11 +734,28 @@ pub fn render_hysteria_yaml(
     out.push_str("    type: direct\n");
     out.push_str("    direct:\n");
     out.push_str(&format!("      mode: {}\n", hysteria_direct_mode(&g.ipv6_egress_mode)));
+    let bridge_ports: std::collections::BTreeMap<String, u16> = if g.xray_enabled {
+        hy2_xray_bridge_entries(cfg)
+            .into_iter()
+            .map(|(_, port, ob_tag)| (ob_tag, port))
+            .collect()
+    } else {
+        std::collections::BTreeMap::new()
+    };
     for node in cfg.exit_nodes.values() {
-        if !node.enabled || node.host.is_empty() || node.protocol == "vless_reality" {
+        if !node.enabled || node.host.is_empty() {
             continue;
         }
         let tag = outbound_tag(&node.tag);
+        if node.protocol == "vless_reality" || node.protocol == "warp" {
+            if let Some(bport) = bridge_ports.get(&tag) {
+                out.push_str(&format!("  - name: {}\n", yaml_quote(&tag)));
+                out.push_str("    type: socks5\n");
+                out.push_str("    socks5:\n");
+                out.push_str(&format!("      addr: {}\n", yaml_quote(&format!("127.0.0.1:{}", bport))));
+            }
+            continue;
+        }
         let hp = format_host_port(&node.host, node.port);
         out.push_str(&format!("  - name: {}\n", yaml_quote(&tag)));
         if node.protocol == "http" {

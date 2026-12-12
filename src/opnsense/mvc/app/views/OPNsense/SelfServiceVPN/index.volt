@@ -965,6 +965,43 @@ $(document).ready(function () {
 
     $('#btn-run-audit').on('click', function () { runAudit($(this)); });
 
+    $('#btn-test-reality').on('click', function () {
+        const btn = $(this);
+        const box = $('#audit-results-box');
+        btn.prop('disabled', true);
+        box.html('<div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Probing Reality target over TLS 1.3 + HTTP/2...</div>');
+        ajaxGet('/api/selfservicevpn/service/test_reality', {}, function (res) {
+            btn.prop('disabled', false);
+            if (res && res.ok) {
+                box.html('<div class="alert alert-success" style="margin:0;"><strong>Reality target OK:</strong> '
+                    + escHtml(res.dest || '') + ' (HTTP ' + escHtml(res.http_code || '')
+                    + ' / v' + escHtml(res.http_version || '')
+                    + ', connect ' + escHtml(String(res.connect_ms || 0))
+                    + 'ms, TLS ' + escHtml(String(res.tls_ms || 0)) + 'ms)</div>');
+            } else {
+                box.html('<div class="alert alert-warning" style="margin:0;"><strong>Reality target probe failed:</strong> '
+                    + escHtml((res && res.error) ? res.error : 'Unknown error') + '</div>');
+            }
+        });
+    });
+
+    $('#btn-test-notify').on('click', function () {
+        const btn = $(this);
+        const box = $('#audit-results-box');
+        btn.prop('disabled', true);
+        box.html('<div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Sending test notification...</div>');
+        ajaxCall('/api/selfservicevpn/service/test_notify', {}, function (res) {
+            btn.prop('disabled', false);
+            if (res && res.status === 'ok') {
+                box.html('<div class="alert alert-success" style="margin:0;"><strong>Notification sent:</strong> '
+                    + escHtml(res.message || 'OK') + '</div>');
+            } else {
+                box.html('<div class="alert alert-danger" style="margin:0;"><strong>Notification failed:</strong> '
+                    + escHtml((res && res.message) ? res.message : 'Check Webhook / Telegram settings') + '</div>');
+            }
+        });
+    });
+
     // --- First-Run Onboarding Banner ---
     function checkOnboarding() {
         if (sessionStorage.getItem('ssvpn_onb_dismissed') === '1') return;
@@ -1240,9 +1277,17 @@ $(document).ready(function () {
                 <div class="panel panel-default" style="margin-bottom: 16px;">
                     <div class="panel-heading" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
                         <strong><i class="fa fa-shield"></i> {{ lang._('Censorship Audit') }}</strong>
-                        <button id="btn-run-audit" type="button" class="btn btn-xs btn-info">
-                            <i class="fa fa-shield"></i> {{ lang._('Run Censorship Audit') }}
-                        </button>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button id="btn-test-reality" type="button" class="btn btn-xs btn-default">
+                                <i class="fa fa-lock"></i> {{ lang._('Test Reality Target') }}
+                            </button>
+                            <button id="btn-test-notify" type="button" class="btn btn-xs btn-default">
+                                <i class="fa fa-bell"></i> {{ lang._('Test Notification') }}
+                            </button>
+                            <button id="btn-run-audit" type="button" class="btn btn-xs btn-info">
+                                <i class="fa fa-shield"></i> {{ lang._('Run Censorship Audit') }}
+                            </button>
+                        </div>
                     </div>
                     <div class="panel-body">
                         <div id="audit-results-box">

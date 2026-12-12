@@ -474,6 +474,19 @@
         <type>text</type>
         <advanced>true</advanced>
     </field>
+    <field>
+        <id>general.portal_forward_auth_enabled</id>
+        <label>Enable Trusted Forward-Auth SSO</label>
+        <type>checkbox</type>
+        <advanced>true</advanced>
+        <help>Accept authenticated username from reverse proxy header (loopback peer only, e.g., Caddy + Authelia/Authentik/Cloudflare Access).</help>
+    </field>
+    <field>
+        <id>general.portal_forward_auth_header</id>
+        <label>Forward-Auth Username Header</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
 
     <field>
         <type>header</type>
@@ -549,5 +562,48 @@
         <label>Mesh Heartbeat Sync Interval (sec)</label>
         <type>text</type>
         <advanced>true</advanced>
+    </field>
+
+    <field>
+        <type>header</type>
+        <label>Notifications &amp; Observability</label>
+    </field>
+    <field>
+        <id>general.notify_webhook_url</id>
+        <label>Webhook URL (JSON POST)</label>
+        <type>text</type>
+        <help>Optional HTTP(S) webhook URL for Discord/Slack/ntfy/Gotify/Home Assistant alerts.</help>
+    </field>
+    <field>
+        <id>general.notify_telegram_bot_token</id>
+        <label>Telegram Bot Token</label>
+        <type>password</type>
+    </field>
+    <field>
+        <id>general.notify_telegram_chat_id</id>
+        <label>Telegram Chat ID</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.notify_on_failover</id>
+        <label>Alert on Exit-Node Failover / Recovery</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>general.notify_on_quota</id>
+        <label>Alert on Quota Exhaustion / Expiry</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>general.notify_on_auth_alert</id>
+        <label>Alert on Login Lockout</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>general.metrics_enabled</id>
+        <label>Enable Loopback Prometheus /metrics</label>
+        <type>checkbox</type>
+        <advanced>true</advanced>
+        <help>Exposes /metrics on the portal listener for loopback scrapers only.</help>
     </field>
 </form>

@@ -24,13 +24,174 @@ const MAX_CONCURRENT_CONNS: usize = 64;
 const MAX_REQUEST_BYTES: usize = 65_536;
 const LOGIN_MAX_FAILS: u32 = 5;
 const LOGIN_WINDOW_SECS: u64 = 300;
+const SUB_MAX_HITS: u32 = 60;
+const SUB_WINDOW_SECS: u64 = 60;
+const DEFAULT_HWID_FILE: &str = "/var/db/selfservicevpn_hwid.json";
+const PORTAL_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
 
 const PORTAL_HTML: &str = include_str!("portal.html");
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct HwidRecord {
+    hwid: String,
+    #[serde(default)]
+    device_os: String,
+    #[serde(default)]
+    device_model: String,
+    #[serde(default)]
+    last_ip: String,
+    #[serde(default)]
+    last_seen: u64,
+}
+
+fn load_hwid_store(path: &str) -> BTreeMap<String, Vec<HwidRecord>> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_hwid_store(path: &str, store: &BTreeMap<String, Vec<HwidRecord>>) -> Result<(), String> {
+    let data = serde_json::to_string(store).map_err(|e| e.to_string())?;
+    let tmp = format!("{}.tmp.{}", path, std::process::id());
+    std::fs::write(&tmp, &data).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// Pure HWID enforcement helper: records/updates `hwid` for `token` and enforces `max_devices` (0 = unlimited).
+fn check_and_record_hwid(
+    store: &mut BTreeMap<String, Vec<HwidRecord>>,
+    token: &str,
+    hwid: &str,
+    device_os: &str,
+    device_model: &str,
+    client_ip: &str,
+    max_devices: u32,
+    now: u64,
+) -> Result<bool, &'static str> {
+    let h = hwid.trim();
+    if h.is_empty() || h.len() > 128 {
+        return Ok(false);
+    }
+    let list = store.entry(token.to_string()).or_default();
+    if let Some(rec) = list.iter_mut().find(|r| r.hwid == h) {
+        rec.device_os = device_os.chars().take(64).collect();
+        rec.device_model = device_model.chars().take(64).collect();
+        rec.last_ip = client_ip.chars().take(64).collect();
+        rec.last_seen = now;
+        return Ok(true);
+    }
+    if max_devices > 0 && list.len() >= max_devices as usize {
+        return Err("Subscription device limit reached");
+    }
+    list.push(HwidRecord {
+        hwid: h.to_string(),
+        device_os: device_os.chars().take(64).collect(),
+        device_model: device_model.chars().take(64).collect(),
+        last_ip: client_ip.chars().take(64).collect(),
+        last_seen: now,
+    });
+    Ok(true)
+}
+
+fn is_valid_forward_auth_user(u: &str) -> bool {
+    !u.is_empty()
+        && u.len() <= 64
+        && u.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'@' | b'-'))
+}
+
+fn check_same_origin(
+    method: &str,
+    path: &str,
+    sec_fetch_site: &str,
+    origin: &str,
+    effective_host: &str,
+) -> bool {
+    if !matches!(method, "POST" | "PUT" | "DELETE") || path == "/api/login" {
+        return true;
+    }
+    if sec_fetch_site.eq_ignore_ascii_case("cross-site") {
+        return false;
+    }
+    if !origin.is_empty() && !effective_host.is_empty() {
+        let origin_host = origin
+            .strip_prefix("https://")
+            .or_else(|| origin.strip_prefix("http://"))
+            .unwrap_or(origin)
+            .split('/')
+            .next()
+            .unwrap_or("");
+        if !origin_host.eq_ignore_ascii_case(effective_host) {
+            return false;
+        }
+    }
+    true
+}
+
+fn render_prometheus_metrics(
+    cfg: &PluginConfig,
+    health: &BTreeMap<String, ExitNodeHealth>,
+    usage: &BTreeMap<String, ClientUsage>,
+) -> String {
+    let mut out = String::new();
+    let online = usage.values().filter(|u| u.online).count();
+    let healthy_nodes = health.values().filter(|h| h.healthy).count();
+    out.push_str("# HELP ssvpn_clients_total Total configured VPN clients.\n");
+    out.push_str("# TYPE ssvpn_clients_total gauge\n");
+    out.push_str(&format!("ssvpn_clients_total {}\n", cfg.clients.len()));
+    out.push_str("# HELP ssvpn_clients_online Currently online VPN clients.\n");
+    out.push_str("# TYPE ssvpn_clients_online gauge\n");
+    out.push_str(&format!("ssvpn_clients_online {}\n", online));
+    out.push_str("# HELP ssvpn_exitnodes_healthy Healthy upstream exit nodes.\n");
+    out.push_str("# TYPE ssvpn_exitnodes_healthy gauge\n");
+    out.push_str(&format!("ssvpn_exitnodes_healthy {}\n", healthy_nodes));
+    out.push_str("# TYPE ssvpn_client_tx_bytes counter\n");
+    out.push_str("# TYPE ssvpn_client_rx_bytes counter\n");
+    for (uuid, cl) in &cfg.clients {
+        let name = cl.name.replace('"', "");
+        let u = usage.get(uuid);
+        let tx = u.map(|x| x.tx_bytes).unwrap_or(0);
+        let rx = u.map(|x| x.rx_bytes).unwrap_or(0);
+        out.push_str(&format!(
+            "ssvpn_client_tx_bytes{{uuid=\"{}\",name=\"{}\"}} {}\n",
+            uuid, name, tx
+        ));
+        out.push_str(&format!(
+            "ssvpn_client_rx_bytes{{uuid=\"{}\",name=\"{}\"}} {}\n",
+            uuid, name, rx
+        ));
+    }
+    out.push_str("# TYPE ssvpn_exitnode_healthy gauge\n");
+    out.push_str("# TYPE ssvpn_exitnode_rtt_ms gauge\n");
+    out.push_str("# TYPE ssvpn_exitnode_mbps gauge\n");
+    out.push_str("# TYPE ssvpn_exitnode_connections gauge\n");
+    for (uuid, node) in &cfg.exit_nodes {
+        let tag = node.tag.replace('"', "");
+        let h = health.get(uuid);
+        let ok = if h.map(|x| x.healthy).unwrap_or(false) { 1 } else { 0 };
+        let rtt = h.and_then(|x| x.latency_ms).unwrap_or(0);
+        let mbps = h.map(|x| x.current_mbps).unwrap_or(0.0);
+        let conns = h.map(|x| x.active_connections).unwrap_or(0);
+        out.push_str(&format!("ssvpn_exitnode_healthy{{tag=\"{}\"}} {}\n", tag, ok));
+        out.push_str(&format!("ssvpn_exitnode_rtt_ms{{tag=\"{}\"}} {}\n", tag, rtt));
+        out.push_str(&format!("ssvpn_exitnode_mbps{{tag=\"{}\"}} {:.2}\n", tag, mbps));
+        out.push_str(&format!("ssvpn_exitnode_connections{{tag=\"{}\"}} {}\n", tag, conns));
+    }
+    out
+}
 
 #[derive(Clone)]
 struct SessionStore {
     tokens: Arc<Mutex<HashMap<String, (String, u64)>>>,
     rate_limit: Arc<Mutex<HashMap<String, (u32, u64)>>>,
+    user_rate_limit: Arc<Mutex<HashMap<String, (u32, u64)>>>,
+    sub_hits: Arc<Mutex<HashMap<String, (u32, u64)>>>,
 }
 
 impl SessionStore {
@@ -38,6 +199,8 @@ impl SessionStore {
         Self {
             tokens: Arc::new(Mutex::new(HashMap::new())),
             rate_limit: Arc::new(Mutex::new(HashMap::new())),
+            user_rate_limit: Arc::new(Mutex::new(HashMap::new())),
+            sub_hits: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -73,7 +236,16 @@ impl SessionStore {
         }
     }
 
-    fn record_login_fail(&self, ip: &str) {
+    fn is_user_rate_limited(&self, username: &str) -> bool {
+        let key = username.trim().to_ascii_lowercase();
+        let now = now_epoch();
+        let mut map = self.user_rate_limit.lock().unwrap();
+        map.retain(|_, (_, ts)| now.saturating_sub(*ts) < LOGIN_WINDOW_SECS);
+        map.get(&key).map(|(f, _)| *f >= LOGIN_MAX_FAILS).unwrap_or(false)
+    }
+
+    /// Returns true if this failure just crossed the lockout threshold.
+    fn record_login_fail(&self, ip: &str) -> bool {
         let now = now_epoch();
         let mut map = self.rate_limit.lock().unwrap();
         let entry = map.entry(ip.to_string()).or_insert((0, now));
@@ -83,10 +255,52 @@ impl SessionStore {
             entry.0 = entry.0.saturating_add(1);
             entry.1 = now;
         }
+        entry.0 == LOGIN_MAX_FAILS
+    }
+
+    fn record_user_login_fail(&self, username: &str) -> bool {
+        let key = username.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            return false;
+        }
+        let now = now_epoch();
+        let mut map = self.user_rate_limit.lock().unwrap();
+        let entry = map.entry(key).or_insert((0, now));
+        if now.saturating_sub(entry.1) >= LOGIN_WINDOW_SECS {
+            *entry = (1, now);
+        } else {
+            entry.0 = entry.0.saturating_add(1);
+            entry.1 = now;
+        }
+        entry.0 == LOGIN_MAX_FAILS
     }
 
     fn clear_login_fail(&self, ip: &str) {
         self.rate_limit.lock().unwrap().remove(ip);
+    }
+
+    fn clear_user_login_fail(&self, username: &str) {
+        self.user_rate_limit
+            .lock()
+            .unwrap()
+            .remove(&username.trim().to_ascii_lowercase());
+    }
+
+    /// Token-bucket-like fixed window limiter for `/sub*` and `/lists/*`.
+    fn allow_sub_hit(&self, ip: &str) -> bool {
+        let now = now_epoch();
+        let mut map = self.sub_hits.lock().unwrap();
+        map.retain(|_, (_, ts)| now.saturating_sub(*ts) < SUB_WINDOW_SECS);
+        let entry = map.entry(ip.to_string()).or_insert((0, now));
+        if now.saturating_sub(entry.1) >= SUB_WINDOW_SECS {
+            *entry = (1, now);
+            true
+        } else if entry.0 >= SUB_MAX_HITS {
+            false
+        } else {
+            entry.0 = entry.0.saturating_add(1);
+            true
+        }
     }
 }
 
@@ -295,6 +509,7 @@ fn handle_conn(
     let mut user_agent = String::new();
     let mut is_https = false;
     let mut client_ip = peer_ip.to_string();
+    let mut headers_map: HashMap<String, String> = HashMap::new();
 
     for line in &mut lines {
         if line.is_empty() {
@@ -303,6 +518,7 @@ fn handle_conn(
         if let Some((hk, hv)) = line.split_once(':') {
             let hkl = hk.trim().to_ascii_lowercase();
             let hvv = hv.trim();
+            headers_map.insert(hkl.clone(), hvv.to_string());
             match hkl.as_str() {
                 "cookie" => {
                     for kv in hvv.split(';') {
@@ -327,6 +543,26 @@ fn handle_conn(
         }
     }
     let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
+    CURRENT_IS_HTTPS.with(|f| f.set(is_https));
+    let sec_fetch_site = headers_map.get("sec-fetch-site").map(|s| s.as_str()).unwrap_or("");
+    let origin_hdr = headers_map.get("origin").map(|s| s.as_str()).unwrap_or("");
+    let effective_host = if is_loopback_ip(peer_ip) {
+        headers_map
+            .get("x-forwarded-host")
+            .or_else(|| headers_map.get("host"))
+            .map(|s| s.as_str())
+            .unwrap_or("")
+    } else {
+        headers_map.get("host").map(|s| s.as_str()).unwrap_or("")
+    };
+    if !check_same_origin(method, path, sec_fetch_site, origin_hdr, effective_host) {
+        return send_json(
+            &mut stream,
+            "403 Forbidden",
+            &json!({"status":"error","message":"Cross-origin request rejected"}),
+            None,
+        );
+    }
 
     let cfg = load_from_opnsense_xml(config_xml).unwrap_or_default();
     let health = load_health_state(if health_file.is_empty() {
@@ -341,9 +577,38 @@ fn handle_conn(
     });
     let now = now_epoch();
 
+    if method == "GET" && path == "/healthz" {
+        return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), None);
+    }
+    if method == "GET" && path == "/metrics" {
+        if !cfg.general.metrics_enabled || !is_loopback_ip(peer_ip) {
+            return send_resp(&mut stream, "404 Not Found", "text/plain", b"Not Found", None);
+        }
+        let body = render_prometheus_metrics(&cfg, &health, &usage);
+        return send_resp(
+            &mut stream,
+            "200 OK",
+            "text/plain; version=0.0.4; charset=utf-8",
+            body.as_bytes(),
+            None,
+        );
+    }
+
     // Public subscription endpoints by token (smart User-Agent auto-detect + explicit suffixes + ?format= + /sub?token=)
     if method == "GET" && (path == "/sub" || path.starts_with("/sub/")) {
+        if !sessions.allow_sub_hit(&client_ip) {
+            return send_resp(
+                &mut stream,
+                "429 Too Many Requests",
+                "text/plain",
+                b"Too Many Requests",
+                None,
+            );
+        }
         if let Some((tok, fmt_override)) = parse_sub_route(path, query_str) {
+            let hwid = headers_map.get("x-hwid").map(|s| s.as_str()).unwrap_or("");
+            let dev_os = headers_map.get("x-device-os").map(|s| s.as_str()).unwrap_or("");
+            let dev_model = headers_map.get("x-device-model").map(|s| s.as_str()).unwrap_or("");
             return handle_subscription(
                 &mut stream,
                 &cfg,
@@ -353,6 +618,10 @@ fn handle_conn(
                 &tok,
                 fmt_override,
                 &user_agent,
+                &client_ip,
+                hwid,
+                dev_os,
+                dev_model,
             );
         }
         return send_resp(&mut stream, "404 Not Found", "text/plain", b"Not Found", None);
@@ -368,6 +637,15 @@ fn handle_conn(
     }
 
     if method == "GET" && path.starts_with("/lists/") {
+        if !sessions.allow_sub_hit(&client_ip) {
+            return send_resp(
+                &mut stream,
+                "429 Too Many Requests",
+                "text/plain",
+                b"Too Many Requests",
+                None,
+            );
+        }
         let rest = &path[7..];
         let mut parts = rest.splitn(2, '/');
         let category = parts.next().unwrap_or("");
@@ -510,8 +788,18 @@ fn handle_conn(
                 None,
             );
         }
+        if sessions.is_user_rate_limited(u) {
+            audit_log(&format!("portal login user rate-limited user={} ip={}", u, client_ip));
+            return send_json(
+                &mut stream,
+                "429 Too Many Requests",
+                &json!({"status":"error","message":"Too many failed attempts for this account. Try again in 5 minutes."}),
+                None,
+            );
+        }
         if verify_opnsense_auth(&cfg.general.portal_auth_server, u, p) {
             sessions.clear_login_fail(&client_ip);
+            sessions.clear_user_login_fail(u);
             let tok = sessions.create(u);
             let secure_flag = if is_https { "; Secure" } else { "" };
             let cookie = format!(
@@ -521,7 +809,16 @@ fn handle_conn(
             audit_log(&format!("portal login ok user={} ip={}", u, client_ip));
             return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), Some(&cookie));
         }
-        sessions.record_login_fail(&client_ip);
+        let ip_locked = sessions.record_login_fail(&client_ip);
+        let user_locked = sessions.record_user_login_fail(u);
+        if ip_locked || user_locked {
+            crate::notify::notify_async(
+                cfg.general.clone(),
+                "auth".into(),
+                format!("Portal login lockout: {}", u),
+                format!("Repeated failed login attempts for '{}' from IP {}.", u, client_ip),
+            );
+        }
         audit_log(&format!("portal login failed user={} ip={}", u, client_ip));
         return send_json(
             &mut stream,
@@ -543,12 +840,36 @@ fn handle_conn(
         );
     }
 
-    let authed_user = cookie_tok.as_deref().and_then(|t| sessions.get(t));
+    let session_user = cookie_tok.as_deref().and_then(|t| sessions.get(t));
+    let forward_auth_user = if session_user.is_none()
+        && cfg.general.portal_forward_auth_enabled
+        && is_loopback_ip(peer_ip)
+    {
+        let hdr_name = cfg.general.portal_forward_auth_header.trim().to_ascii_lowercase();
+        if !hdr_name.is_empty() {
+            headers_map
+                .get(&hdr_name)
+                .map(|s| s.trim())
+                .filter(|s| is_valid_forward_auth_user(s))
+                .map(|s| s.to_string())
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let auth_mode = if session_user.is_none() && forward_auth_user.is_some() {
+        "forward_auth"
+    } else {
+        "session"
+    };
+    let authed_user = session_user.or(forward_auth_user);
 
     if method == "GET" && path == "/api/me" {
         let Some(username) = authed_user else {
             return send_json(&mut stream, "200 OK", &json!({"authenticated": false}), None);
         };
+        let hwid_store = load_hwid_store(DEFAULT_HWID_FILE);
         let user_rec = find_user_by_name(&cfg, &username);
         let account_disabled = user_rec.map(|u| !u.enabled).unwrap_or(false);
         let active_user = user_rec.filter(|u| u.enabled);
@@ -590,6 +911,8 @@ fn handle_conn(
                     "last_seen": ustat.map(|u| u.last_seen).unwrap_or(0),
                     "online": ustat.map(|u| u.online).unwrap_or(false),
                     "quota_gb": c.quota_gb,
+                    "sub_devices": hwid_store.get(&c.subscription_token).map(|v| v.len()).unwrap_or(0),
+                    "max_sub_devices": c.max_sub_devices,
                     "expiry_date": c.expiry_date,
                     "enable_backup_servers": c.enable_backup_servers,
                     "blocked_reason": blocked_reason,
@@ -660,6 +983,7 @@ fn handle_conn(
                 "username": username,
                 "display_name": active_user.map(|u| u.display_name.as_str()).filter(|s| !s.is_empty()).unwrap_or(&username),
                 "auth_server": cfg.general.portal_auth_server,
+                "auth_mode": auth_mode,
                 "account_disabled": account_disabled,
                 "user_sub_url": user_sub_url,
                 "clients": clients_out,
@@ -1078,6 +1402,10 @@ fn handle_subscription(
     token: &str,
     fmt_override: Option<&str>,
     user_agent: &str,
+    client_ip: &str,
+    hwid: &str,
+    device_os: &str,
+    device_model: &str,
 ) -> Result<(), String> {
     if token.is_empty() {
         return send_resp(stream, "404 Not Found", "text/plain", b"Not Found", None);
@@ -1087,6 +1415,7 @@ fn handle_subscription(
     let mut download_total: u64 = 0;
     let mut quota_total_bytes: u64 = 0;
     let mut expire_ts: u64 = 0;
+    let mut max_sub_devices: u32 = 0;
 
     if let Some(c) = cfg
         .clients
@@ -1101,6 +1430,14 @@ fn handle_subscription(
         }
         quota_total_bytes = c.quota_gb.saturating_mul(BYTES_PER_GB);
         expire_ts = expiry_to_epoch(&c.expiry_date).unwrap_or(0);
+        max_sub_devices = if c.max_sub_devices > 0 {
+            c.max_sub_devices
+        } else {
+            cfg.users
+                .get(&c.owner_user)
+                .map(|u| u.max_sub_devices)
+                .unwrap_or(0)
+        };
         matched.push((c, en));
     } else if let Some(u) = cfg
         .users
@@ -1120,10 +1457,33 @@ fn handle_subscription(
             }
         }
         quota_total_bytes = u.quota_gb.saturating_mul(BYTES_PER_GB);
+        max_sub_devices = u.max_sub_devices;
     }
 
     if matched.is_empty() {
         return send_resp(stream, "404 Not Found", "text/plain", b"Subscription not found or expired", None);
+    }
+
+    if !hwid.trim().is_empty() {
+        let mut hwid_store = load_hwid_store(DEFAULT_HWID_FILE);
+        match check_and_record_hwid(
+            &mut hwid_store,
+            token,
+            hwid,
+            device_os,
+            device_model,
+            client_ip,
+            max_sub_devices,
+            now,
+        ) {
+            Ok(true) => {
+                let _ = save_hwid_store(DEFAULT_HWID_FILE, &hwid_store);
+            }
+            Ok(false) => {}
+            Err(msg) => {
+                return send_resp(stream, "403 Forbidden", "text/plain", msg.as_bytes(), None);
+            }
+        }
     }
 
     // Merge effective backup servers across matched clients (deduped by uuid, priority-sorted)
@@ -1266,6 +1626,10 @@ fn send_json(
     send_resp(stream, status, "application/json; charset=utf-8", body.as_bytes(), cookie)
 }
 
+thread_local! {
+    static CURRENT_IS_HTTPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn send_resp(
     stream: &mut TcpStream,
     status: &str,
@@ -1274,11 +1638,15 @@ fn send_resp(
     cookie: Option<&str>,
 ) -> Result<(), String> {
     let mut hdr = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n",
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: {}\r\nConnection: close\r\n",
         status,
         ctype,
-        body.len()
+        body.len(),
+        PORTAL_CSP
     );
+    if CURRENT_IS_HTTPS.with(|f| f.get()) {
+        hdr.push_str("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\n");
+    }
     if let Some(c) = cookie {
         hdr.push_str(&format!("Set-Cookie: {}\r\n", c));
     }
@@ -1300,6 +1668,9 @@ fn send_resp_headers(
         ctype,
         body.len()
     );
+    if CURRENT_IS_HTTPS.with(|f| f.get()) {
+        hdr.push_str("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\n");
+    }
     for (k, v) in extra {
         hdr.push_str(&format!("{}: {}\r\n", k, v));
     }
@@ -1381,5 +1752,43 @@ mod tests {
         assert!(is_loopback_ip("127.0.0.1"));
         assert!(is_loopback_ip("::1"));
         assert!(!is_loopback_ip("203.0.113.5"));
+    }
+
+    #[test]
+    fn security_hardening_and_hwid_helpers() {
+        let store = SessionStore::new();
+        for _ in 0..4 {
+            assert!(!store.record_user_login_fail("Alice"));
+        }
+        assert!(store.record_user_login_fail("alice"));
+        assert!(store.is_user_rate_limited("ALICE"));
+        store.clear_user_login_fail("alice");
+        assert!(!store.is_user_rate_limited("alice"));
+
+        for _ in 0..SUB_MAX_HITS {
+            assert!(store.allow_sub_hit("198.51.100.1"));
+        }
+        assert!(!store.allow_sub_hit("198.51.100.1"));
+
+        assert!(check_same_origin("GET", "/api/me", "cross-site", "https://evil.example", "vpn.example.com"));
+        assert!(check_same_origin("POST", "/api/login", "cross-site", "https://evil.example", "vpn.example.com"));
+        assert!(!check_same_origin("POST", "/api/clients", "cross-site", "", "vpn.example.com"));
+        assert!(!check_same_origin("DELETE", "/api/clients/1", "same-origin", "https://evil.example", "vpn.example.com"));
+        assert!(check_same_origin("POST", "/api/clients", "same-origin", "https://vpn.example.com", "vpn.example.com"));
+
+        assert!(is_valid_forward_auth_user("alice.smith@example.com"));
+        assert!(!is_valid_forward_auth_user("alice\r\nX-Evil: 1"));
+        assert!(!is_valid_forward_auth_user(""));
+
+        let mut hwid = BTreeMap::new();
+        assert_eq!(check_and_record_hwid(&mut hwid, "tok1", "dev-1", "iOS", "iPhone", "1.2.3.4", 1, 100), Ok(true));
+        // Refreshing existing device succeeds even at cap
+        assert_eq!(check_and_record_hwid(&mut hwid, "tok1", "dev-1", "iOS", "iPhone", "1.2.3.5", 1, 200), Ok(true));
+        // Second unique device exceeds cap
+        assert!(check_and_record_hwid(&mut hwid, "tok1", "dev-2", "Android", "Pixel", "1.2.3.6", 1, 200).is_err());
+
+        let metrics = render_prometheus_metrics(&PluginConfig::default(), &BTreeMap::new(), &BTreeMap::new());
+        assert!(metrics.contains("ssvpn_clients_total 0"));
+        assert!(metrics.contains("ssvpn_exitnodes_healthy 0"));
     }
 }

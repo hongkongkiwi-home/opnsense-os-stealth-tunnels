@@ -94,6 +94,8 @@ pub struct GeneralConfig {
     pub portal_allow_client_create: bool,
     pub portal_allow_exit_node_pick: bool,
     pub portal_default_max_clients: u32,
+    pub portal_forward_auth_enabled: bool,
+    pub portal_forward_auth_header: String,
     // Residential Router Mesh
     pub mesh_enabled: bool,
     pub mesh_listen_host: String,
@@ -106,6 +108,14 @@ pub struct GeneralConfig {
     pub mesh_max_connections: u32,
     pub mesh_max_bandwidth_mbps: u32,
     pub mesh_sync_interval: u64,
+    // Notifications & Observability
+    pub notify_webhook_url: String,
+    pub notify_telegram_bot_token: String,
+    pub notify_telegram_chat_id: String,
+    pub notify_on_failover: bool,
+    pub notify_on_quota: bool,
+    pub notify_on_auth_alert: bool,
+    pub metrics_enabled: bool,
 }
 
 impl Default for GeneralConfig {
@@ -183,6 +193,8 @@ impl Default for GeneralConfig {
             portal_allow_client_create: true,
             portal_allow_exit_node_pick: true,
             portal_default_max_clients: 5,
+            portal_forward_auth_enabled: false,
+            portal_forward_auth_header: "Remote-User".into(),
             mesh_enabled: false,
             mesh_listen_host: "127.0.0.1".into(),
             mesh_listen_port: 8445,
@@ -194,6 +206,13 @@ impl Default for GeneralConfig {
             mesh_max_connections: 0,
             mesh_max_bandwidth_mbps: 0,
             mesh_sync_interval: 60,
+            notify_webhook_url: String::new(),
+            notify_telegram_bot_token: String::new(),
+            notify_telegram_chat_id: String::new(),
+            notify_on_failover: true,
+            notify_on_quota: true,
+            notify_on_auth_alert: true,
+            metrics_enabled: false,
         }
     }
 }
@@ -232,6 +251,12 @@ pub struct ExitNodeConfig {
     pub vless_reality_short_id: String,
     pub vless_fingerprint: String,
     pub vless_fallback_port: u16,
+    // Cloudflare WARP (WireGuard) outbound fields
+    pub warp_private_key: String,
+    pub warp_peer_public_key: String,
+    pub warp_local_address: String,
+    pub warp_reserved: String,
+    pub warp_mtu: u16,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -278,6 +303,9 @@ pub struct UserConfig {
     pub opnsense_user: String,
     pub max_clients: u32,
     pub quota_gb: u64,
+    pub quota_reset_period: String,
+    pub quota_reset_day: u32,
+    pub max_sub_devices: u32,
     pub allow_exit_nodes: bool,
     pub allowed_exit_nodes: Vec<String>,
     pub allow_backup_servers: bool,
@@ -308,6 +336,9 @@ pub struct ClientConfig {
     pub enable_backup_servers: bool,
     pub backup_servers: Vec<String>,
     pub quota_gb: u64,
+    pub quota_reset_period: String,
+    pub quota_reset_day: u32,
+    pub max_sub_devices: u32,
     pub expiry_date: String,
     pub subscription_token: String,
 }
@@ -428,6 +459,11 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             vless_reality_short_id: as_str(cur_map.get("vless_reality_short_id"), ""),
                             vless_fingerprint: as_str(cur_map.get("vless_fingerprint"), "chrome"),
                             vless_fallback_port: as_u16(cur_map.get("vless_fallback_port"), 0),
+                            warp_private_key: as_str(cur_map.get("warp_private_key"), ""),
+                            warp_peer_public_key: as_str(cur_map.get("warp_peer_public_key"), ""),
+                            warp_local_address: as_str(cur_map.get("warp_local_address"), "172.16.0.2/32"),
+                            warp_reserved: as_str(cur_map.get("warp_reserved"), "0,0,0"),
+                            warp_mtu: as_u16(cur_map.get("warp_mtu"), 1280),
                         };
                         cfg.exit_nodes.insert(uuid, node);
                     }
@@ -453,6 +489,9 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             opnsense_user: as_str(cur_map.get("opnsense_user"), ""),
                             max_clients: as_u32(cur_map.get("max_clients"), 5),
                             quota_gb: as_u64(cur_map.get("quota_gb"), 0),
+                            quota_reset_period: as_str(cur_map.get("quota_reset_period"), "none").to_lowercase(),
+                            quota_reset_day: as_u32(cur_map.get("quota_reset_day"), 1),
+                            max_sub_devices: as_u32(cur_map.get("max_sub_devices"), 0),
                             allow_exit_nodes: as_bool(cur_map.get("allow_exit_nodes"), true),
                             allowed_exit_nodes: allowed,
                             allow_backup_servers: as_bool(cur_map.get("allow_backup_servers"), false),
@@ -494,6 +533,9 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             enable_backup_servers: as_bool(cur_map.get("enable_backup_servers"), false),
                             backup_servers: client_backups,
                             quota_gb: as_u64(cur_map.get("quota_gb"), 0),
+                            quota_reset_period: as_str(cur_map.get("quota_reset_period"), "none").to_lowercase(),
+                            quota_reset_day: as_u32(cur_map.get("quota_reset_day"), 1),
+                            max_sub_devices: as_u32(cur_map.get("max_sub_devices"), 0),
                             expiry_date: as_str(cur_map.get("expiry_date"), ""),
                             subscription_token: as_str(cur_map.get("subscription_token"), ""),
                         };
@@ -666,6 +708,14 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
             general_map.get("portal_default_max_clients"),
             d.portal_default_max_clients,
         ),
+        portal_forward_auth_enabled: as_bool(
+            general_map.get("portal_forward_auth_enabled"),
+            d.portal_forward_auth_enabled,
+        ),
+        portal_forward_auth_header: as_str(
+            general_map.get("portal_forward_auth_header"),
+            &d.portal_forward_auth_header,
+        ),
         mesh_enabled: as_bool(general_map.get("mesh_enabled"), d.mesh_enabled),
         mesh_listen_host: as_str(general_map.get("mesh_listen_host"), &d.mesh_listen_host),
         mesh_listen_port: as_u16(general_map.get("mesh_listen_port"), d.mesh_listen_port),
@@ -680,6 +730,13 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
             d.mesh_max_bandwidth_mbps,
         ),
         mesh_sync_interval: as_u64(general_map.get("mesh_sync_interval"), d.mesh_sync_interval),
+        notify_webhook_url: as_str(general_map.get("notify_webhook_url"), ""),
+        notify_telegram_bot_token: as_str(general_map.get("notify_telegram_bot_token"), ""),
+        notify_telegram_chat_id: as_str(general_map.get("notify_telegram_chat_id"), ""),
+        notify_on_failover: as_bool(general_map.get("notify_on_failover"), d.notify_on_failover),
+        notify_on_quota: as_bool(general_map.get("notify_on_quota"), d.notify_on_quota),
+        notify_on_auth_alert: as_bool(general_map.get("notify_on_auth_alert"), d.notify_on_auth_alert),
+        metrics_enabled: as_bool(general_map.get("metrics_enabled"), d.metrics_enabled),
     };
 
     Ok(cfg)

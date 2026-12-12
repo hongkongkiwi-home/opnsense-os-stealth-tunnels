@@ -5,6 +5,7 @@ mod exporter;
 mod import_live;
 mod lists;
 mod mesh;
+mod notify;
 mod portal;
 mod render;
 mod stats;
@@ -156,6 +157,224 @@ fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<bool, String> {
     Ok(false)
 }
 
+fn validate_with_stage_file(
+    label: &str,
+    content: &str,
+    mode: u32,
+    bin: &str,
+    args_prefix: &[&str],
+) -> Result<(), String> {
+    let stage = format!(
+        "/tmp/ssvpn-validate-{}-{}-{}",
+        label,
+        std::process::id(),
+        now_epoch()
+    );
+    fs::write(&stage, content).map_err(|e| format!("write stage {}: {}", stage, e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&stage, fs::Permissions::from_mode(mode));
+    }
+    let out = Command::new(bin).args(args_prefix).arg(&stage).output();
+    let _ = fs::remove_file(&stage);
+    match out {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => {
+            let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
+            let stdout = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            let detail = if !stderr.is_empty() { stderr } else { stdout };
+            Err(format!("{} validation failed: {}", label, detail))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!("{} validator '{}' not found; skipping pre-check", label, bin);
+            Ok(())
+        }
+        Err(e) => Err(format!("{} validator exec failed: {}", label, e)),
+    }
+}
+
+fn validate_xray_config(xray_bin: &str, content: &str) -> Result<(), String> {
+    let bin = if xray_bin.trim().is_empty() {
+        "xray"
+    } else {
+        xray_bin.trim()
+    };
+    validate_with_stage_file("xray", content, 0o600, bin, &["run", "-test", "-c"])
+}
+
+fn validate_pf_config(content: &str) -> Result<(), String> {
+    validate_with_stage_file("pf", content, 0o644, "pfctl", &["-nf"])
+}
+
+fn validate_hysteria_prereqs(cfg: &config::PluginConfig) -> Result<(), String> {
+    let cert = cfg.general.hysteria_cert_path.trim();
+    let key = cfg.general.hysteria_key_path.trim();
+    if cert.is_empty() || key.is_empty() {
+        return Err("hysteria cert/key path is empty".into());
+    }
+    for (kind, path) in [("cert", cert), ("key", key)] {
+        let meta = fs::metadata(path)
+            .map_err(|e| format!("hysteria {} '{}' unreadable: {}", kind, path, e))?;
+        if meta.len() == 0 {
+            return Err(format!("hysteria {} '{}' is empty", kind, path));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum XrayClientDelta {
+    NoOp,
+    ClientsOnly {
+        /// (inbound_tag, emails_to_remove)
+        to_remove: Vec<(String, Vec<String>)>,
+        /// (inbound_tag, client_json_objects_to_add)
+        to_add: Vec<(String, Vec<serde_json::Value>)>,
+    },
+}
+
+fn strip_vless_clients(doc: &mut serde_json::Value) -> BTreeMap<String, Vec<serde_json::Value>> {
+    let mut map = BTreeMap::new();
+    if let Some(inbounds) = doc.get_mut("inbounds").and_then(|v| v.as_array_mut()) {
+        for ib in inbounds {
+            let tag = ib
+                .get("tag")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            if tag.starts_with("vless-") {
+                let clients = ib
+                    .get_mut("settings")
+                    .and_then(|s| s.get_mut("clients"))
+                    .and_then(|c| c.as_array_mut())
+                    .map(|arr| std::mem::take(arr))
+                    .unwrap_or_default();
+                map.insert(tag, clients);
+            }
+        }
+    }
+    map
+}
+
+fn compute_xray_client_delta(old_json: &str, new_json: &str) -> Option<XrayClientDelta> {
+    if old_json == new_json {
+        return Some(XrayClientDelta::NoOp);
+    }
+    let mut old_doc: serde_json::Value = serde_json::from_str(old_json).ok()?;
+    let mut new_doc: serde_json::Value = serde_json::from_str(new_json).ok()?;
+    let old_clients = strip_vless_clients(&mut old_doc);
+    let new_clients = strip_vless_clients(&mut new_doc);
+    if old_doc != new_doc {
+        return None;
+    }
+    let mut to_remove = Vec::new();
+    let mut to_add = Vec::new();
+    for (tag, new_list) in &new_clients {
+        let old_list = old_clients.get(tag).cloned().unwrap_or_default();
+        let old_by_email: BTreeMap<String, &serde_json::Value> = old_list
+            .iter()
+            .filter_map(|c| c.get("email").and_then(|e| e.as_str()).map(|e| (e.to_string(), c)))
+            .collect();
+        let new_by_email: BTreeMap<String, &serde_json::Value> = new_list
+            .iter()
+            .filter_map(|c| c.get("email").and_then(|e| e.as_str()).map(|e| (e.to_string(), c)))
+            .collect();
+        let mut rm: Vec<String> = Vec::new();
+        let mut ad: Vec<serde_json::Value> = Vec::new();
+        for (email, old_val) in &old_by_email {
+            match new_by_email.get(email) {
+                None => rm.push(email.clone()),
+                Some(new_val) if new_val != old_val => {
+                    rm.push(email.clone());
+                    ad.push((*new_val).clone());
+                }
+                _ => {}
+            }
+        }
+        for (email, new_val) in &new_by_email {
+            if !old_by_email.contains_key(email) {
+                ad.push((*new_val).clone());
+            }
+        }
+        if !rm.is_empty() {
+            to_remove.push((tag.clone(), rm));
+        }
+        if !ad.is_empty() {
+            to_add.push((tag.clone(), ad));
+        }
+    }
+    if to_remove.is_empty() && to_add.is_empty() {
+        Some(XrayClientDelta::NoOp)
+    } else {
+        Some(XrayClientDelta::ClientsOnly { to_remove, to_add })
+    }
+}
+
+fn apply_xray_delta(
+    xray_bin: &str,
+    api_port: u16,
+    to_remove: &[(String, Vec<String>)],
+    to_add: &[(String, Vec<serde_json::Value>)],
+) -> Result<(), String> {
+    let bin = if xray_bin.trim().is_empty() {
+        "xray"
+    } else {
+        xray_bin.trim()
+    };
+    let server = format!("127.0.0.1:{}", api_port);
+    for (tag, emails) in to_remove {
+        let mut cmd = Command::new(bin);
+        cmd.args(["api", "rmu", &format!("--server={}", server), &format!("-tag={}", tag)]);
+        for e in emails {
+            cmd.arg(e);
+        }
+        let out = cmd.output().map_err(|e| format!("xray api rmu exec: {}", e))?;
+        if !out.status.success() {
+            return Err(format!(
+                "xray api rmu failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+    }
+    for (tag, clients) in to_add {
+        let payload = json!({
+            "inbounds": [{
+                "tag": tag,
+                "protocol": "vless",
+                "settings": { "clients": clients }
+            }]
+        });
+        let stage = format!(
+            "/tmp/ssvpn-xray-adu-{}-{}-{}.json",
+            tag,
+            std::process::id(),
+            now_epoch()
+        );
+        fs::write(&stage, payload.to_string()).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&stage, fs::Permissions::from_mode(0o600));
+        }
+        let out = Command::new(bin)
+            .args(["api", "adu", &format!("--server={}", server), &stage])
+            .output();
+        let _ = fs::remove_file(&stage);
+        match out {
+            Ok(o) if o.status.success() => {}
+            Ok(o) => {
+                return Err(format!(
+                    "xray api adu failed: {}",
+                    String::from_utf8_lossy(&o.stderr).trim()
+                ));
+            }
+            Err(e) => return Err(format!("xray api adu exec: {}", e)),
+        }
+    }
+    Ok(())
+}
+
 pub fn reconfigure_now(config_xml: &str, health_file: &str, usage_file: &str) -> Result<(), String> {
     apply_reconfigure(config_xml, health_file, usage_file).map(|_| ())
 }
@@ -199,14 +418,46 @@ fn apply_reconfigure(
     let pf_anchor = render_pf_anchor(&cfg, &health, &usage, now);
 
     if cfg.general.xray_enabled {
-        write_atomic(&cfg.general.xray_config_path, &xray_json, 0o600)?;
-        reload_service("service", &["xray", "restart"]);
+        validate_xray_config(&cfg.general.xray_binary, &xray_json)?;
+        let old_xray = fs::read_to_string(&cfg.general.xray_config_path).unwrap_or_default();
+        let delta = if old_xray.is_empty() {
+            None
+        } else {
+            compute_xray_client_delta(&old_xray, &xray_json)
+        };
+        match delta {
+            Some(XrayClientDelta::NoOp) => {
+                // Config is identical; skip restart to preserve active sessions.
+            }
+            Some(XrayClientDelta::ClientsOnly { to_remove, to_add }) => {
+                write_atomic(&cfg.general.xray_config_path, &xray_json, 0o600)?;
+                if let Err(e) = apply_xray_delta(
+                    &cfg.general.xray_binary,
+                    cfg.general.xray_api_port,
+                    &to_remove,
+                    &to_add,
+                ) {
+                    eprintln!("xray live delta failed ({}); falling back to restart", e);
+                    reload_service("service", &["xray", "restart"]);
+                }
+            }
+            None => {
+                write_atomic(&cfg.general.xray_config_path, &xray_json, 0o600)?;
+                reload_service("service", &["xray", "restart"]);
+            }
+        }
     } else {
         reload_service("service", &["xray", "stop"]);
     }
     if cfg.general.hysteria_enabled {
-        write_atomic(&cfg.general.hysteria_config_path, &hy_yaml, 0o600)?;
-        reload_service("service", &["hysteria", "restart"]);
+        let old_hy = fs::read_to_string(&cfg.general.hysteria_config_path).unwrap_or_default();
+        if old_hy != hy_yaml {
+            if let Err(e) = validate_hysteria_prereqs(&cfg) {
+                return Err(e);
+            }
+            write_atomic(&cfg.general.hysteria_config_path, &hy_yaml, 0o600)?;
+            reload_service("service", &["hysteria", "restart"]);
+        }
     } else {
         reload_service("service", &["hysteria", "stop"]);
     }
@@ -221,6 +472,7 @@ fn apply_reconfigure(
     {
         reload_service("awg-quick", &["down", &cfg.general.awg_config_path]);
     }
+    validate_pf_config(&pf_anchor)?;
     write_atomic(DEFAULT_PF_ANCHOR, &pf_anchor, 0o644)?;
     let pf_warning = match Command::new("pfctl")
         .args(["-a", "selfservicevpn", "-f", DEFAULT_PF_ANCHOR])
@@ -324,6 +576,23 @@ fn cmd_healthcheck_with_mbps(
         apply_congestion_check(prev.get(uuid), &mut h, node);
         if prev.get(uuid).map(|p| (p.healthy, p.congested)) != Some((h.healthy, h.congested)) {
             changed = true;
+            if let Some(prev_h) = prev.get(uuid) {
+                if prev_h.healthy && !h.healthy {
+                    notify::notify_async(
+                        cfg.general.clone(),
+                        "failover".into(),
+                        format!("Exit node down: {}", node.name),
+                        format!("Exit node '{}' ({}) failed health check: {}", node.name, node.tag, h.error),
+                    );
+                } else if !prev_h.healthy && h.healthy {
+                    notify::notify_async(
+                        cfg.general.clone(),
+                        "failover".into(),
+                        format!("Exit node recovered: {}", node.name),
+                        format!("Exit node '{}' ({}) is healthy again ({}ms).", node.name, node.tag, h.latency_ms.unwrap_or(0)),
+                    );
+                }
+            }
         }
         next.insert(uuid.clone(), h);
     }
@@ -363,6 +632,25 @@ fn cmd_reset_usage(
     save_usage(usage_file, &usage)?;
     let _ = apply_reconfigure(config_xml, health_file, usage_file);
     println!("{}", json!({"status": "ok", "reset": client_uuid}));
+    Ok(())
+}
+
+fn cmd_test_notify(config_xml: &str) -> Result<(), String> {
+    let cfg = load_from_opnsense_xml(config_xml)?;
+    notify::send_notification(
+        &cfg.general,
+        "test",
+        "SelfServiceVPN Test Alert",
+        "Notification delivery is working.",
+    )?;
+    println!("{}", json!({"status": "ok", "message": "Test notification sent"}));
+    Ok(())
+}
+
+fn cmd_test_reality(config_xml: &str) -> Result<(), String> {
+    let cfg = load_from_opnsense_xml(config_xml)?;
+    let res = audit::test_reality_target(&cfg.general.xray_reality_dest);
+    println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
     Ok(())
 }
 
@@ -417,17 +705,32 @@ fn cmd_serve(config_xml: &str, health_file: &str, usage_file: &str) -> Result<()
             if let Ok(live_cfg) = load_from_opnsense_xml(&xml_usg) {
                 let mut usage = load_usage(&uf_usg);
                 let newly_over_quota = poll_and_update_usage(&live_cfg, &mut usage);
-                let _ = save_usage(&uf_usg, &usage);
                 let now = now_epoch();
+                let reset_clients = usage::apply_scheduled_resets(&live_cfg, &mut usage, now);
+                let _ = save_usage(&uf_usg, &usage);
                 let cur_blocked: std::collections::BTreeSet<String> = live_cfg
                     .clients
                     .iter()
                     .filter(|(_, c)| usage::client_block_reason_for_cfg(&live_cfg, c, &usage, now).is_some())
                     .map(|(id, _)| id.clone())
                     .collect();
+                for cid in cur_blocked.difference(&prev_blocked) {
+                    if let Some(cl) = live_cfg.clients.get(cid) {
+                        let reason = usage::client_block_reason_for_cfg(&live_cfg, cl, &usage, now)
+                            .unwrap_or("blocked");
+                        if reason == "over_quota" || reason == "user_over_quota" || reason == "expired" {
+                            notify::notify_async(
+                                live_cfg.general.clone(),
+                                "quota".into(),
+                                format!("Client blocked ({}): {}", reason, cl.name),
+                                format!("Client '{}' (owner: {}) was disabled due to {}.", cl.name, cl.owner_user, reason),
+                            );
+                        }
+                    }
+                }
                 let blocked_changed = cur_blocked != prev_blocked;
                 prev_blocked = cur_blocked;
-                if newly_over_quota || blocked_changed {
+                if newly_over_quota || blocked_changed || !reset_clients.is_empty() {
                     let _ = apply_reconfigure(&xml_usg, &hf_usg, &uf_usg);
                 }
             }
@@ -550,6 +853,8 @@ fn main() {
         }
         "mesh-sync" => mesh::cmd_mesh_sync(&config_xml, &health_file, &usage_file, false),
         "mesh-revoke" => mesh::cmd_mesh_revoke(&config_xml, &health_file, &usage_file, &target_uuid),
+        "test-notify" => cmd_test_notify(&config_xml),
+        "test-reality" => cmd_test_reality(&config_xml),
         "list-presets" => {
             println!("{}", serde_json::to_string_pretty(&lists::catalog_json(lists::DEFAULT_LISTS_DIR)).unwrap_or_default());
             Ok(())
@@ -1033,6 +1338,7 @@ mod tests {
                 vless_reality_short_id: "a1b2c3d4".into(),
                 vless_fingerprint: "chrome".into(),
                 vless_fallback_port: 2053,
+                ..Default::default()
             },
         );
         cfg.clients.get_mut("c-alice").unwrap().exit_node = "en-mesh".into();
@@ -1061,10 +1367,17 @@ mod tests {
         let mesh_rule = rules.iter().find(|r| r["user"].to_string().contains("mesh:peer-uk01")).unwrap();
         assert_eq!(mesh_rule["outboundTag"], "direct");
 
-        // Hysteria2 keeps vless_reality mesh exit-node clients routed direct
+        // Hysteria2 routes vless_reality mesh exit-node clients via the loopback Xray SOCKS5 bridge when Xray is enabled
         let hy = render_hysteria_yaml(&cfg, &health, &usage, now);
-        assert!(!hy.contains("exit-mesh"));
-        assert!(!hy.contains("auth.id == 'alice'"));
+        assert!(hy.contains("exit-mesh-peer-uk01") && hy.contains("127.0.0.1:10900"));
+        assert!(hy.contains("auth.id == 'alice'"));
+
+        // When Xray is disabled, Hysteria2 falls back to direct for vless_reality mesh peers
+        let mut cfg_no_xr = cfg.clone();
+        cfg_no_xr.general.xray_enabled = false;
+        let hy_no_xr = render_hysteria_yaml(&cfg_no_xr, &health, &usage, now);
+        assert!(!hy_no_xr.contains("exit-mesh"));
+        assert!(!hy_no_xr.contains("auth.id == 'alice'"));
 
         // HMAC-SHA256 signing + verification + tamper + replay drift rejection
         let secret = "test-shared-secret";
@@ -1225,5 +1538,123 @@ mod tests {
         cur_u.insert("c-alice".into(), ClientUsage { tx_bytes: 750_000, rx_bytes: 500_000, ..Default::default() });
         let mbps = compute_exit_mbps(&cfg, &health, &prev_u, &cur_u, 10);
         assert!((mbps.get("en-us").copied().unwrap_or(0.0) - 1.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_xray_client_delta_detection() {
+        let base = json!({
+            "inbounds": [{
+                "tag": "vless-reality",
+                "port": 443,
+                "settings": {
+                    "clients": [
+                        {"id": "uuid-1", "flow": "xtls-rprx-vision", "email": "client:alice"}
+                    ]
+                }
+            }]
+        });
+        let base_s = base.to_string();
+        assert_eq!(compute_xray_client_delta(&base_s, &base_s), Some(XrayClientDelta::NoOp));
+
+        let with_bob = json!({
+            "inbounds": [{
+                "tag": "vless-reality",
+                "port": 443,
+                "settings": {
+                    "clients": [
+                        {"id": "uuid-2", "flow": "xtls-rprx-vision", "email": "client:bob"}
+                    ]
+                }
+            }]
+        })
+        .to_string();
+        match compute_xray_client_delta(&base_s, &with_bob) {
+            Some(XrayClientDelta::ClientsOnly { to_remove, to_add }) => {
+                assert_eq!(to_remove.len(), 1);
+                assert_eq!(to_remove[0].1, vec!["client:alice".to_string()]);
+                assert_eq!(to_add.len(), 1);
+                assert_eq!(to_add[0].1[0]["email"], "client:bob");
+            }
+            other => panic!("expected ClientsOnly delta, got {:?}", other),
+        }
+
+        let port_changed = json!({
+            "inbounds": [{
+                "tag": "vless-reality",
+                "port": 8443,
+                "settings": {
+                    "clients": [
+                        {"id": "uuid-1", "flow": "xtls-rprx-vision", "email": "client:alice"}
+                    ]
+                }
+            }]
+        })
+        .to_string();
+        assert_eq!(compute_xray_client_delta(&base_s, &port_changed), None);
+    }
+
+    #[test]
+    fn test_warp_outbound_antilockout_and_hy2_bridge() {
+        let mut cfg = crate::config::PluginConfig::default();
+        cfg.general.xray_enabled = true;
+        cfg.general.hysteria_enabled = true;
+        cfg.exit_nodes.insert(
+            "en-warp".into(),
+            ExitNodeConfig {
+                uuid: "en-warp".into(),
+                enabled: true,
+                name: "CF WARP".into(),
+                tag: "cf-warp".into(),
+                protocol: "warp".into(),
+                host: "engage.cloudflareclient.com".into(),
+                port: 2408,
+                warp_private_key: "PRIVKEY".into(),
+                warp_peer_public_key: "PEERPUBKEY".into(),
+                warp_local_address: "172.16.0.2/32,2606:4700:110::2/128".into(),
+                warp_reserved: "1,2,3".into(),
+                warp_mtu: 1280,
+                ..Default::default()
+            },
+        );
+        cfg.clients.insert(
+            "c1".into(),
+            crate::config::ClientConfig {
+                uuid: "c1".into(),
+                enabled: true,
+                name: "alice".into(),
+                enable_vless: true,
+                enable_hysteria: true,
+                vless_uuid: "11111111-1111-4111-8111-111111111111".into(),
+                hysteria_username: "alice".into(),
+                hysteria_password: "pw".into(),
+                exit_node: "en-warp".into(),
+                ..Default::default()
+            },
+        );
+        let health = BTreeMap::new();
+        let usage = BTreeMap::new();
+        let xr = render_xray_config(&cfg, &health, &usage, 1_700_000_000);
+        assert!(xr["api"]["services"].as_array().unwrap().iter().any(|v| v == "HandlerService"));
+        let warp_ob = xr["outbounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["tag"] == "exit-cf-warp")
+            .expect("missing warp outbound");
+        assert_eq!(warp_ob["protocol"], "wireguard");
+        assert_eq!(warp_ob["settings"]["reserved"], json!([1, 2, 3]));
+        assert!(xr["routing"]["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["outboundTag"] == "direct" && r["ip"].is_array()));
+        assert!(xr["inbounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|ib| ib["tag"] == "hy2-bridge-cf-warp" && ib["listen"] == "127.0.0.1"));
+
+        let hy = render_hysteria_yaml(&cfg, &health, &usage, 1_700_000_000);
+        assert!(hy.contains("exit-cf-warp") && hy.contains("127.0.0.1:10900"));
     }
 }

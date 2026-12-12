@@ -191,6 +191,32 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
         Err(_) => {}
     }
 
+    // 13. Reality target TLS 1.3 + HTTP/2 reachability check
+    if g.xray_enabled && !g.xray_reality_dest.trim().is_empty() {
+        let rt = test_reality_target(&g.xray_reality_dest);
+        if rt["ok"].as_bool().unwrap_or(false) {
+            add(
+                "reality_target",
+                "pass",
+                "Reality target reachable over TLS 1.3 + H2",
+                format!(
+                    "{} (HTTP {} via v{}, TLS {}ms)",
+                    g.xray_reality_dest,
+                    rt["http_code"].as_str().unwrap_or("?"),
+                    rt["http_version"].as_str().unwrap_or("?"),
+                    rt["tls_ms"].as_u64().unwrap_or(0)
+                ),
+            );
+        } else {
+            add(
+                "reality_target",
+                "warn",
+                "Reality target probe failed",
+                rt["error"].as_str().unwrap_or("unreachable").to_string(),
+            );
+        }
+    }
+
     json!({
         "status": "ok",
         "summary": {
@@ -205,4 +231,130 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
         },
         "checks": checks
     })
+}
+
+/// Parse a `host:port` Reality destination string into `(host, port)`. Defaults port to 443.
+fn parse_reality_dest(dest: &str) -> Result<(String, u16), String> {
+    let trimmed = dest.trim();
+    if trimmed.is_empty() {
+        return Err("Reality destination is empty".into());
+    }
+    let (host, port) = if let Some(rest) = trimmed.strip_prefix('[') {
+        let end = rest.find(']').ok_or_else(|| "Malformed IPv6 destination".to_string())?;
+        let h = &rest[..end];
+        let after = &rest[end + 1..];
+        let p = if let Some(ps) = after.strip_prefix(':') {
+            ps.parse::<u16>().map_err(|_| "Invalid port".to_string())?
+        } else {
+            443
+        };
+        (h.to_string(), p)
+    } else if let Some((h, ps)) = trimmed.rsplit_once(':') {
+        let p = ps.parse::<u16>().map_err(|_| "Invalid port".to_string())?;
+        (h.to_string(), p)
+    } else {
+        (trimmed.to_string(), 443)
+    };
+    if host.is_empty()
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'_'))
+    {
+        return Err(format!("Invalid host characters in '{}'", dest));
+    }
+    Ok((host, port))
+}
+
+/// Probe a Reality `dest` target for TLS 1.3 + HTTP/2 support and measure connect/TLS handshake latency.
+pub fn test_reality_target(dest: &str) -> Value {
+    let (host, port) = match parse_reality_dest(dest) {
+        Ok(hp) => hp,
+        Err(e) => {
+            return json!({
+                "ok": false,
+                "dest": dest,
+                "http_code": "",
+                "http_version": "",
+                "connect_ms": 0,
+                "tls_ms": 0,
+                "error": e
+            });
+        }
+    };
+    let url = if host.contains(':') {
+        format!("https://[{}]:{}/", host, port)
+    } else {
+        format!("https://{}:{}/", host, port)
+    };
+    let out = Command::new("curl")
+        .args([
+            "-sS",
+            "-o",
+            "/dev/null",
+            "--tlsv1.3",
+            "--http2",
+            "--max-time",
+            "8",
+            "-w",
+            "%{http_code} %{time_connect} %{time_appconnect} %{http_version}",
+            &url,
+        ])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => {
+            let txt = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            let parts: Vec<&str> = txt.split_whitespace().collect();
+            let http_code = parts.first().copied().unwrap_or("").to_string();
+            let connect_ms = parts
+                .get(1)
+                .and_then(|s| s.parse::<f64>().ok())
+                .map(|s| (s * 1000.0).round() as u64)
+                .unwrap_or(0);
+            let tls_ms = parts
+                .get(2)
+                .and_then(|s| s.parse::<f64>().ok())
+                .map(|s| (s * 1000.0).round() as u64)
+                .unwrap_or(0);
+            let http_version = parts.get(3).copied().unwrap_or("").to_string();
+            let ok = !http_code.is_empty() && http_code != "000" && http_version == "2";
+            let error = if ok {
+                String::new()
+            } else {
+                format!(
+                    "Expected HTTP/2 over TLS 1.3 (got HTTP {} / v{})",
+                    http_code, http_version
+                )
+            };
+            json!({
+                "ok": ok,
+                "dest": dest,
+                "http_code": http_code,
+                "http_version": http_version,
+                "connect_ms": connect_ms,
+                "tls_ms": tls_ms,
+                "error": error
+            })
+        }
+        Ok(o) => {
+            let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
+            json!({
+                "ok": false,
+                "dest": dest,
+                "http_code": "",
+                "http_version": "",
+                "connect_ms": 0,
+                "tls_ms": 0,
+                "error": if stderr.is_empty() { format!("curl exit {}", o.status) } else { stderr }
+            })
+        }
+        Err(e) => json!({
+            "ok": false,
+            "dest": dest,
+            "http_code": "",
+            "http_version": "",
+            "connect_ms": 0,
+            "tls_ms": 0,
+            "error": format!("curl exec failed: {}", e)
+        }),
+    }
 }

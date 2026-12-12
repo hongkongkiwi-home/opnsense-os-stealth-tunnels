@@ -38,6 +38,23 @@
         <type>text</type>
     </field>
     <field>
+        <id>user.quota_reset_period</id>
+        <label>Quota Reset Period</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <id>user.quota_reset_day</id>
+        <label>Quota Reset Day (1-7 weekly, 1-31 monthly)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>user.max_sub_devices</id>
+        <label>Max Subscription Devices (HWID, 0 = unlimited)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
         <id>user.allow_exit_nodes</id>
         <label>Allow Residential Exit Nodes</label>
         <type>checkbox</type>
