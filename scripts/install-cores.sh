@@ -1,13 +1,11 @@
 #!/bin/sh
-# Non-destructive FreeBSD amd64 core installer & updater for OPNsense Self-Service VPN.
-# Installs or updates:
-#   - Xray-core (/usr/local/bin/xray + geoip.dat / geosite.dat)
-#   - Hysteria2 (/usr/local/bin/hysteria)
-#   - AmneziaWG (/usr/local/bin/amneziawg-go, /usr/local/bin/awg, /usr/local/bin/awg-quick via pkg or GitHub)
-#   - FreeBSD rc.d scripts for xray and hysteria if not already present
+# OPNsense-compliant FreeBSD amd64 core installer & updater for Self-Service VPN.
+# Prefers native OPNsense/FreeBSD `pkg` packages (e.g. `xray-core`) so binaries, rc.d scripts,
+# and checksums remain managed by OPNsense Firmware/pkg, falling back to official upstream
+# FreeBSD amd64 release binaries only when a package is not in the configured pkg repository.
 #
-# Safe to run on existing routers (e.g. 192.168.30.1): never overwrites existing /usr/local/etc/{xray,hysteria,amnezia} configs.
-# Optional: pass HTTP_PROXY / HTTPS_PROXY env vars when behind GFW, or --force to re-download existing binaries.
+# Never overwrites existing /usr/local/etc/{xray,xray-core,hysteria,amnezia,amneziawg} configs
+# or pkg-owned binaries.
 set -eu
 
 FORCE=0
@@ -44,61 +42,89 @@ fetch_file() {
   fi
 }
 
+HAS_PKG=0
+if command -v pkg >/dev/null 2>&1; then
+  HAS_PKG=1
+fi
+
 XRAY_STATUS="present"
 HY_STATUS="present"
 AWG_STATUS="present"
 
-# 1. Xray-core (FreeBSD 64-bit official GitHub release)
-if [ "$FORCE" -eq 1 ] || [ ! -x "$XRAY_BIN" ]; then
-  log "Installing latest Xray-core for FreeBSD amd64..."
-  XRAY_URL="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-freebsd-64.zip"
-  if fetch_file "$XRAY_URL" "$TMPDIR/xray.zip"; then
-    mkdir -p "$TMPDIR/xray_extract"
-    if command -v unzip >/dev/null 2>&1; then
-      unzip -oq "$TMPDIR/xray.zip" -d "$TMPDIR/xray_extract"
-    else
-      tar -xf "$TMPDIR/xray.zip" -C "$TMPDIR/xray_extract"
-    fi
-    if [ -f "$TMPDIR/xray_extract/xray" ]; then
-      install -m 0755 "$TMPDIR/xray_extract/xray" "$XRAY_BIN"
-      [ -f "$TMPDIR/xray_extract/geoip.dat" ] && install -m 0644 "$TMPDIR/xray_extract/geoip.dat" "$XRAY_DAT_DIR/geoip.dat"
-      [ -f "$TMPDIR/xray_extract/geosite.dat" ] && install -m 0644 "$TMPDIR/xray_extract/geosite.dat" "$XRAY_DAT_DIR/geosite.dat"
-      XRAY_STATUS="installed"
+# 1. Xray-core — prefer official OPNsense pkg (`xray-core`)
+if [ "$HAS_PKG" -eq 1 ] && pkg info -e xray-core >/dev/null 2>&1; then
+  if [ "$FORCE" -eq 1 ]; then
+    log "Upgrading OPNsense pkg xray-core..."
+    pkg upgrade -y xray-core >/dev/null 2>&1 && XRAY_STATUS="upgraded (pkg)" || XRAY_STATUS="present (pkg)"
+  else
+    XRAY_STATUS="present (pkg)"
+  fi
+elif [ "$FORCE" -eq 1 ] || [ ! -x "$XRAY_BIN" ]; then
+  if [ "$HAS_PKG" -eq 1 ] && pkg install -y xray-core >/dev/null 2>&1; then
+    XRAY_STATUS="installed (pkg)"
+  else
+    log "xray-core pkg not available; installing official FreeBSD amd64 release..."
+    XRAY_URL="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-freebsd-64.zip"
+    if fetch_file "$XRAY_URL" "$TMPDIR/xray.zip"; then
+      mkdir -p "$TMPDIR/xray_extract"
+      if command -v unzip >/dev/null 2>&1; then
+        unzip -oq "$TMPDIR/xray.zip" -d "$TMPDIR/xray_extract"
+      else
+        tar -xf "$TMPDIR/xray.zip" -C "$TMPDIR/xray_extract"
+      fi
+      if [ -f "$TMPDIR/xray_extract/xray" ]; then
+        install -m 0755 "$TMPDIR/xray_extract/xray" "$XRAY_BIN"
+        [ -f "$TMPDIR/xray_extract/geoip.dat" ] && install -m 0644 "$TMPDIR/xray_extract/geoip.dat" "$XRAY_DAT_DIR/geoip.dat"
+        [ -f "$TMPDIR/xray_extract/geosite.dat" ] && install -m 0644 "$TMPDIR/xray_extract/geosite.dat" "$XRAY_DAT_DIR/geosite.dat"
+        XRAY_STATUS="installed"
+      else
+        XRAY_STATUS="failed"
+      fi
     else
       XRAY_STATUS="failed"
     fi
-  else
-    XRAY_STATUS="failed"
   fi
 fi
 
-# 2. Hysteria2 (FreeBSD amd64 official GitHub release)
-if [ "$FORCE" -eq 1 ] || [ ! -x "$HYSTERIA_BIN" ]; then
-  log "Installing latest Hysteria2 for FreeBSD amd64..."
-  HY_URL="https://github.com/apernet/hysteria/releases/latest/download/hysteria-freebsd-amd64"
-  if fetch_file "$HY_URL" "$TMPDIR/hysteria"; then
-    install -m 0755 "$TMPDIR/hysteria" "$HYSTERIA_BIN"
-    HY_STATUS="installed"
+# 2. Hysteria2 — prefer pkg if available, fallback to official FreeBSD amd64 binary
+if [ "$HAS_PKG" -eq 1 ] && pkg info -e hysteria >/dev/null 2>&1; then
+  if [ "$FORCE" -eq 1 ]; then
+    pkg upgrade -y hysteria >/dev/null 2>&1 && HY_STATUS="upgraded (pkg)" || HY_STATUS="present (pkg)"
   else
-    HY_STATUS="failed"
+    HY_STATUS="present (pkg)"
   fi
-fi
-
-# 3. AmneziaWG (FreeBSD pkg if available, otherwise report manual/pkg guidance)
-if [ "$FORCE" -eq 1 ] || [ ! -x "$AWG_BIN" ] || [ ! -x "$AWG_GO_BIN" ]; then
-  if command -v pkg >/dev/null 2>&1; then
-    log "Checking FreeBSD pkg for amnezia-kmod / amnezia-tools..."
-    if pkg install -y amnezia-tools 2>/dev/null || pkg install -y amneziawg-tools amneziawg-go 2>/dev/null; then
-      AWG_STATUS="installed"
+elif [ "$FORCE" -eq 1 ] || [ ! -x "$HYSTERIA_BIN" ]; then
+  if [ "$HAS_PKG" -eq 1 ] && pkg install -y hysteria >/dev/null 2>&1; then
+    HY_STATUS="installed (pkg)"
+  else
+    log "Installing latest Hysteria2 for FreeBSD amd64..."
+    HY_URL="https://github.com/apernet/hysteria/releases/latest/download/hysteria-freebsd-amd64"
+    if fetch_file "$HY_URL" "$TMPDIR/hysteria"; then
+      install -m 0755 "$TMPDIR/hysteria" "$HYSTERIA_BIN"
+      HY_STATUS="installed"
     else
-      [ -x "$AWG_BIN" ] && AWG_STATUS="present" || AWG_STATUS="pkg_unavailable"
+      HY_STATUS="failed"
     fi
-  else
-    AWG_STATUS="skipped"
   fi
 fi
 
-# 4. Install minimal FreeBSD rc.d scripts for xray and hysteria if missing (never overwrite existing)
+# 3. AmneziaWG — check existing FreeBSD amneziawg-go / awg installation or pkg
+if [ "$FORCE" -eq 0 ] && { [ -x "$AWG_GO_BIN" ] || [ -x "$AWG_BIN" ]; }; then
+  AWG_STATUS="present"
+elif [ "$HAS_PKG" -eq 1 ]; then
+  log "Checking OPNsense/FreeBSD pkg for AmneziaWG..."
+  if pkg install -y amnezia-tools >/dev/null 2>&1 || pkg install -y amneziawg-tools amneziawg-go >/dev/null 2>&1; then
+    AWG_STATUS="installed (pkg)"
+  elif [ -x "$AWG_GO_BIN" ] || [ -x "$AWG_BIN" ]; then
+    AWG_STATUS="present"
+  else
+    AWG_STATUS="pkg_unavailable"
+  fi
+else
+  AWG_STATUS="skipped"
+fi
+
+# 4. Install fallback FreeBSD rc.d scripts ONLY if neither pkg nor admin provided one
 if [ ! -f /usr/local/etc/rc.d/xray ]; then
   cat >/usr/local/etc/rc.d/xray <<'EOF'
 #!/bin/sh
@@ -109,11 +135,11 @@ if [ ! -f /usr/local/etc/rc.d/xray ]; then
 name="xray"
 rcvar="xray_enable"
 load_rc_config $name
-: ${xray_enable:="YES"}
+: ${xray_enable:="NO"}
 : ${xray_config:="/usr/local/etc/xray/config.json"}
 pidfile="/var/run/${name}.pid"
 command="/usr/sbin/daemon"
-command_args="-f -P ${pidfile} /usr/local/bin/xray run -c ${xray_config}"
+command_args="-f -P ${pidfile} -T ${name} /usr/local/bin/xray run -c ${xray_config}"
 run_rc_command "$1"
 EOF
   chmod 0755 /usr/local/etc/rc.d/xray
@@ -129,11 +155,11 @@ if [ ! -f /usr/local/etc/rc.d/hysteria ]; then
 name="hysteria"
 rcvar="hysteria_enable"
 load_rc_config $name
-: ${hysteria_enable:="YES"}
+: ${hysteria_enable:="NO"}
 : ${hysteria_config:="/usr/local/etc/hysteria/config.yaml"}
 pidfile="/var/run/${name}.pid"
 command="/usr/sbin/daemon"
-command_args="-f -P ${pidfile} /usr/local/bin/hysteria server -c ${hysteria_config}"
+command_args="-f -P ${pidfile} -T ${name} /usr/local/bin/hysteria server -c ${hysteria_config}"
 run_rc_command "$1"
 EOF
   chmod 0755 /usr/local/etc/rc.d/hysteria

@@ -21,8 +21,8 @@ function selfservicevpn_services()
         $services[] = [
             'description' => gettext('Self-Service VPN Daemon (Rust)'),
             'configd' => [
-                'restart' => ['selfservicevpn portal.restart'],
-                'start' => ['selfservicevpn portal.restart'],
+                'restart' => ['selfservicevpn restart'],
+                'start' => ['selfservicevpn start'],
                 'stop' => ['selfservicevpn stop'],
             ],
             'name' => 'selfservicevpn',

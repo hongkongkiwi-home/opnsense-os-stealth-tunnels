@@ -1525,7 +1525,7 @@ $(document).ready(function () {
         const q = ($('#admin-list-q').val() || '').trim().toLowerCase();
         const fmt = $('#admin-list-fmt').val() || 'plain';
         const fmtMeta = (ADMIN_LISTS.formats || []).find(function (f) { return f.id === fmt; }) || { ext: 'txt' };
-        const base = (ADMIN_LISTS.github_raw_base || 'https://raw.githubusercontent.com/hongkongkiwi/opnsense-selfservice-vpn/lists').replace(/\/$/, '');
+        const base = (ADMIN_LISTS.github_raw_base || 'https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists').replace(/\/$/, '');
         const items = (ADMIN_LISTS.lists || []).filter(function (it) {
             if (cat && it.category !== cat) return false;
             if (q && !(it.id + ' ' + it.name + ' ' + it.description + ' ' + it.category).toLowerCase().includes(q)) return false;

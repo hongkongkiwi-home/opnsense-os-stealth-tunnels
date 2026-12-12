@@ -28,7 +28,7 @@ collect() {
             [ -f /var/log/system/latest.log ] && grep -i "selfservicevpn" /var/log/system/latest.log 2>/dev/null | tail -n "$LINES" || true
             ;;
         xray)
-            for f in /var/log/xray/*.log /var/log/xray.log; do
+            for f in /var/log/xray-core/*.log /var/log/xray/*.log /var/log/xray.log; do
                 [ -f "$f" ] && tail -n "$LINES" "$f" 2>/dev/null || true
             done
             [ -f /var/log/system/latest.log ] && grep -i "xray" /var/log/system/latest.log 2>/dev/null | tail -n "$LINES" || true

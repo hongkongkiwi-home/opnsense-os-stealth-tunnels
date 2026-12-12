@@ -7,7 +7,7 @@
 **Unified OPNsense plugin & lightweight Rust daemon for VLESS+Reality, Hysteria2, AmneziaWG, residential exit-node failover, anti-censorship subscriptions, and self-service client management.**
 
 <p>
-  <a href="https://github.com/hongkongkiwi/opnsense-selfservice-vpn/actions/workflows/release.yml"><img src="https://github.com/hongkongkiwi/opnsense-selfservice-vpn/actions/workflows/release.yml/badge.svg" alt="CI Status" /></a>
+  <a href="https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/actions/workflows/release.yml"><img src="https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/actions/workflows/release.yml/badge.svg" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--2--Clause-blue.svg" alt="License: BSD-2-Clause" /></a>
   <img src="https://img.shields.io/badge/OPNsense-24%20%2F%2025%20%2F%2026-D94F00.svg" alt="OPNsense 24 / 25 / 26" />
   <img src="https://img.shields.io/badge/FreeBSD-14%20amd64-AB2B28.svg" alt="FreeBSD 14 amd64" />
@@ -199,7 +199,7 @@ Download or subscribe to curated GeoIP and split-tunnel rule lists aggregated fr
 | **Cloud & Tech Giants (`cloud-dev`)** | `github`, `google`, `apple`, `microsoft`, `cloudflare` (CIDRs + domains), `aws` |
 
 - **GitHub Raw Mirror** (updated weekly via GitHub Actions on the `lists` branch):
-  `https://raw.githubusercontent.com/hongkongkiwi/opnsense-selfservice-vpn/lists/<format>/<category>/<id>.<ext>`
+  `https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/<format>/<category>/<id>.<ext>`
 - **Self-Service Portal / Daemon API**:
   `GET /api/lists` and `GET /lists/<category>/<id>?format=<fmt>&policy=<POL>&download=1`
 
@@ -230,10 +230,10 @@ ssh root@192.168.30.1 'sh -s' < scripts/install-cores.sh
 ### Option B — 1-Line Installer *(run directly on OPNsense as root)*
 
 ```sh
-fetch -o - https://raw.githubusercontent.com/hongkongkiwi/opnsense-selfservice-vpn/main/scripts/install.sh | sh
+fetch -o - https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/main/scripts/install.sh | sh
 ```
 
-> **Note:** `dist/` is gitignored, so GitHub's `main.tar.gz` source archive does not contain a prebuilt binary. If `dist/selfservicevpn-daemon-freebsd-amd64` is absent, `install.sh` falls back to `cargo build --release` on the OPNsense host (requires `pkg install -y rust`), or you can copy the `selfservicevpn-daemon-freebsd-amd64` artifact from [GitHub Actions](https://github.com/hongkongkiwi/opnsense-selfservice-vpn/actions/workflows/release.yml) into `/usr/local/bin/selfservicevpn-daemon`.
+> **Note:** `dist/` is gitignored, so GitHub's `main.tar.gz` source archive does not contain a prebuilt binary. If `dist/selfservicevpn-daemon-freebsd-amd64` is absent, `install.sh` falls back to `cargo build --release` on the OPNsense host (requires `pkg install -y rust`), or you can copy the `selfservicevpn-daemon-freebsd-amd64` artifact from [GitHub Actions](https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/actions/workflows/release.yml) into `/usr/local/bin/selfservicevpn-daemon`.
 
 ### Option C — Build a Native FreeBSD `.pkg` (`os-selfservicevpn-1.0.0.pkg`)
 
@@ -348,7 +348,7 @@ php tests/php_unit_test.php
 Contributions are warmly welcomed! Whether you are fixing a FreeBSD `pf` edge case, adding a new subscription format, improving OPNsense UI polish, or tightening docs:
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, commit conventions, and our PR checklist.
-- Check [open issues](https://github.com/hongkongkiwi/opnsense-selfservice-vpn/issues) or open a bug report / feature request.
+- Check [open issues](https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/issues) or open a bug report / feature request.
 - Review our [Code of Conduct](CODE_OF_CONDUCT.md) and [Changelog](CHANGELOG.md).
 
 <p align="center">

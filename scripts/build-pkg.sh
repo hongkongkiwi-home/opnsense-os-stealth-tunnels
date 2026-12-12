@@ -1,11 +1,12 @@
 #!/bin/sh
-# Build a native FreeBSD/OPNsense .pkg archive (os-selfservicevpn-1.0.0.pkg).
+# Build a native FreeBSD/OPNsense .pkg archive (os-selfservicevpn-1.0.1.pkg).
 # Run on FreeBSD/OPNsense (uses `pkg create`), or stage the package tree on macOS/Linux.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-VERSION="${SSVPN_VERSION:-1.0.0}"
+DEFAULT_VERSION="$(awk -F= '/^PLUGIN_VERSION/ {gsub(/[ \t]/, "", $2); print $2; exit}' "$REPO_ROOT/Makefile" 2>/dev/null || echo 1.0.1)"
+VERSION="${SSVPN_VERSION:-${DEFAULT_VERSION:-1.0.1}}"
 STAGE="$REPO_ROOT/dist/pkg-stage"
 OUT_DIR="$REPO_ROOT/dist"
 
@@ -18,11 +19,11 @@ if [ ! -f "$REPO_ROOT/dist/selfservicevpn-daemon-freebsd-amd64" ]; then
 fi
 
 cp -R "$REPO_ROOT/src/etc" "$REPO_ROOT/src/opnsense" "$STAGE/usr/local/"
-cp -R "$REPO_ROOT/src/usr/"* "$STAGE/usr/"
 mkdir -p "$STAGE/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN"
 install -m 0755 "$REPO_ROOT/scripts/install-cores.sh" "$STAGE/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/install_cores_impl.sh"
 install -m 0755 "$REPO_ROOT/dist/selfservicevpn-daemon-freebsd-amd64" "$STAGE/usr/local/bin/selfservicevpn-daemon"
-chmod 0755 "$STAGE/usr/local/etc/rc.syshook.d/start/90-selfservicevpn" \
+chmod 0755 "$STAGE/usr/local/etc/rc.d/selfservicevpn" \
+           "$STAGE/usr/local/etc/rc.syshook.d/start/90-selfservicevpn" \
            "$STAGE/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/"* 2>/dev/null || true
 
 # Generate pkg-plist from staged files
@@ -31,16 +32,19 @@ chmod 0755 "$STAGE/usr/local/etc/rc.syshook.d/start/90-selfservicevpn" \
 cat >"$STAGE/+MANIFEST" <<EOF
 name: "os-selfservicevpn"
 version: "${VERSION}"
-origin: "opnsense/os-selfservicevpn"
+origin: "net/os-selfservicevpn"
+categories: ["net"]
+licenses: ["BSD2CLAUSE"]
 comment: "Self-Service VPN plugin for VLESS+Reality, Hysteria2, AmneziaWG with residential Exit Nodes & GFW anti-censorship"
-www: "https://github.com/hongkongkiwi/opnsense-selfservice-vpn"
-maintainer: "hongkongkiwi"
+www: "https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn"
+maintainer: "andy@starship.nexus"
 prefix: "/"
-abi: "FreeBSD:14:amd64"
-desc: "Unified 3x-ui style OPNsense plugin + lightweight Rust daemon for VLESS+Reality, Hysteria2, and AmneziaWG with per-client residential exit nodes, failover, connection/bandwidth caps, and toggleable Self-Service Portal."
+abi: "${SSVPN_ABI:-FreeBSD:14:amd64}"
+desc: "Unified OPNsense plugin + lightweight Rust daemon for VLESS+Reality, Hysteria2, and AmneziaWG with per-client residential exit nodes, failover, connection/bandwidth caps, and toggleable Self-Service Portal."
 scripts: {
-  post-install: "service configd restart >/dev/null 2>&1 || true; /usr/local/opnsense/mvc/script/run_migrations.php >/dev/null 2>&1 || true; configctl webgui restart >/dev/null 2>&1 || true; /usr/local/etc/rc.syshook.d/start/90-selfservicevpn >/dev/null 2>&1 || true"
-  pre-deinstall: "PID=\$(cat /var/run/selfservicevpn-daemon.pid 2>/dev/null); [ -n \"\$PID\" ] && kill -TERM \"\$PID\" >/dev/null 2>&1 || killall selfservicevpn-daemon >/dev/null 2>&1 || true; rm -f /var/run/selfservicevpn-daemon.pid; pfctl -a selfservicevpn -F all >/dev/null 2>&1 || true"
+  post-install: "if [ -f /usr/local/etc/rc.d/configd ]; then /usr/local/etc/rc.d/configd restart; fi\nif [ -f /usr/local/opnsense/mvc/script/run_migrations.php ]; then /usr/local/opnsense/mvc/script/run_migrations.php OPNsense/SelfServiceVPN; fi\nif [ -x /usr/local/sbin/configctl ]; then /usr/local/sbin/configctl template reload OPNsense/SelfServiceVPN >/dev/null 2>&1 || true; fi\nif [ -f /usr/local/etc/rc.configure_plugins ]; then /usr/local/etc/rc.configure_plugins POST_INSTALL; fi\n/usr/local/etc/rc.syshook.d/start/90-selfservicevpn --no-reconfigure >/dev/null 2>&1 || true"
+  pre-deinstall: "[ -x /usr/local/etc/rc.d/selfservicevpn ] && /usr/local/etc/rc.d/selfservicevpn stop >/dev/null 2>&1 || true; pfctl -a selfservicevpn -F all >/dev/null 2>&1 || true; rm -f /etc/rc.conf.d/selfservicevpn"
+  post-deinstall: "if [ -f /usr/local/etc/rc.configure_plugins ]; then /usr/local/etc/rc.configure_plugins POST_DEINSTALL; fi"
 }
 EOF
 

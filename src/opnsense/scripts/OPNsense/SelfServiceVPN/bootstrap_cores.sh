@@ -18,7 +18,9 @@ HY_S="present"
 AWG_S="present"
 
 if [ ! -x "$XRAY_BIN" ]; then
-  if fetch -T 30 -o "$TMPDIR/xray.zip" "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-freebsd-64.zip" 2>/dev/null; then
+  if command -v pkg >/dev/null 2>&1 && pkg install -y xray-core >/dev/null 2>&1; then
+    XRAY_S="installed (pkg)"
+  elif fetch -T 30 -o "$TMPDIR/xray.zip" "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-freebsd-64.zip" 2>/dev/null; then
     tar -xf "$TMPDIR/xray.zip" -C "$TMPDIR" 2>/dev/null || true
     if [ -f "$TMPDIR/xray" ]; then
       install -m 0755 "$TMPDIR/xray" "$XRAY_BIN"
@@ -34,7 +36,9 @@ if [ ! -x "$XRAY_BIN" ]; then
 fi
 
 if [ ! -x "$HYSTERIA_BIN" ]; then
-  if fetch -T 30 -o "$TMPDIR/hysteria" "https://github.com/apernet/hysteria/releases/latest/download/hysteria-freebsd-amd64" 2>/dev/null; then
+  if command -v pkg >/dev/null 2>&1 && pkg install -y hysteria >/dev/null 2>&1; then
+    HY_S="installed (pkg)"
+  elif fetch -T 30 -o "$TMPDIR/hysteria" "https://github.com/apernet/hysteria/releases/latest/download/hysteria-freebsd-amd64" 2>/dev/null; then
     install -m 0755 "$TMPDIR/hysteria" "$HYSTERIA_BIN"
     HY_S="installed"
   else
@@ -42,8 +46,10 @@ if [ ! -x "$HYSTERIA_BIN" ]; then
   fi
 fi
 
-if [ ! -x /usr/local/bin/awg ] && command -v pkg >/dev/null 2>&1; then
-  pkg install -y amnezia-tools >/dev/null 2>&1 && AWG_S="installed" || AWG_S="pkg_unavailable"
+if [ -x /usr/local/bin/amneziawg-go ] || [ -x /usr/local/bin/awg ]; then
+  AWG_S="present"
+elif command -v pkg >/dev/null 2>&1; then
+  pkg install -y amnezia-tools >/dev/null 2>&1 && AWG_S="installed (pkg)" || AWG_S="pkg_unavailable"
 fi
 
 printf '{"status":"ok","xray":"%s","hysteria":"%s","amneziawg":"%s"}\n' "$XRAY_S" "$HY_S" "$AWG_S"

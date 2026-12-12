@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security Vulnerability (Private Report)
-    url: https://github.com/hongkongkiwi/opnsense-selfservice-vpn/security/advisories/new
+    url: https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/security/advisories/new
     about: Please report security issues privately instead of opening a public issue.
   - name: Contributing Guide
-    url: https://github.com/hongkongkiwi/opnsense-selfservice-vpn/blob/main/CONTRIBUTING.md
+    url: https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/blob/main/CONTRIBUTING.md
     about: Dev setup, tests, FreeBSD cross-compilation, and PR checklist.

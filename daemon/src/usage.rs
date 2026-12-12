@@ -428,31 +428,107 @@ fn poll_hysteria_stats(listen: &str, secret: &str) -> BTreeMap<String, (u64, u64
     out
 }
 
-/// Poll AmneziaWG peer transfer & latest handshake via `awg show <iface> dump`.
+fn decode_hex_32(hex: &str) -> Option<[u8; 32]> {
+    let h = hex.trim();
+    if h.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for i in 0..32 {
+        out[i] = u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(out)
+}
+
+/// Parse WireGuard / AmneziaWG UAPI `get=1` output into `peer_pubkey_b64 -> (tx, rx, latest_handshake_epoch)`.
+pub fn parse_awg_uapi_get(raw: &str) -> BTreeMap<String, (u64, u64, u64)> {
+    use base64::Engine;
+    let mut out = BTreeMap::new();
+    let mut cur_pub = String::new();
+    let mut cur_tx = 0u64;
+    let mut cur_rx = 0u64;
+    let mut cur_hs = 0u64;
+
+    for line in raw.lines() {
+        let Some((k, v)) = line.trim().split_once('=') else {
+            continue;
+        };
+        match k {
+            "public_key" => {
+                if !cur_pub.is_empty() {
+                    out.insert(cur_pub.clone(), (cur_tx, cur_rx, cur_hs));
+                }
+                cur_pub = decode_hex_32(v)
+                    .map(|b| base64::engine::general_purpose::STANDARD.encode(b))
+                    .unwrap_or_default();
+                cur_tx = 0;
+                cur_rx = 0;
+                cur_hs = 0;
+            }
+            "tx_bytes" if !cur_pub.is_empty() => {
+                cur_tx = v.parse::<u64>().unwrap_or(0);
+            }
+            "rx_bytes" if !cur_pub.is_empty() => {
+                cur_rx = v.parse::<u64>().unwrap_or(0);
+            }
+            "last_handshake_time_sec" if !cur_pub.is_empty() => {
+                cur_hs = v.parse::<u64>().unwrap_or(0);
+            }
+            _ => {}
+        }
+    }
+    if !cur_pub.is_empty() {
+        out.insert(cur_pub, (cur_tx, cur_rx, cur_hs));
+    }
+    out
+}
+
+/// Poll AmneziaWG peer transfer & latest handshake via `awg show <iface> dump`,
+/// falling back on FreeBSD/OPNsense to the `amneziawg-go` UAPI Unix socket (`/var/run/amneziawg/<iface>.sock`).
 /// Returns map of peer_pubkey -> (tx, rx, latest_handshake_epoch).
 fn poll_awg_stats(iface: &str) -> BTreeMap<String, (u64, u64, u64)> {
     let mut out = BTreeMap::new();
-    let Ok(res) = Command::new("awg").args(["show", iface, "dump"]).output() else {
-        return out;
-    };
-    if !res.status.success() {
-        return out;
+    if let Ok(res) = Command::new("awg").args(["show", iface, "dump"]).output() {
+        if res.status.success() {
+            let text = String::from_utf8_lossy(&res.stdout);
+            for line in text.lines().skip(1) {
+                let cols: Vec<&str> = line.split('\t').collect();
+                if cols.len() >= 7 {
+                    let pubkey = cols[0].trim().to_string();
+                    let hs = cols[4].trim().parse::<u64>().unwrap_or(0);
+                    let rx = cols[5].trim().parse::<u64>().unwrap_or(0);
+                    let tx = cols[6].trim().parse::<u64>().unwrap_or(0);
+                    if !pubkey.is_empty() {
+                        out.insert(pubkey, (tx, rx, hs));
+                    }
+                }
+            }
+            return out;
+        }
     }
-    let text = String::from_utf8_lossy(&res.stdout);
-    // First line is interface; subsequent lines are peers:
-    // pubkey\tpsk\tendpoint\tallowed_ips\tlatest_handshake\ttransfer_rx\ttransfer_tx\tkeepalive
-    for line in text.lines().skip(1) {
-        let cols: Vec<&str> = line.split('\t').collect();
-        if cols.len() >= 7 {
-            let pubkey = cols[0].trim().to_string();
-            let hs = cols[4].trim().parse::<u64>().unwrap_or(0);
-            let rx = cols[5].trim().parse::<u64>().unwrap_or(0);
-            let tx = cols[6].trim().parse::<u64>().unwrap_or(0);
-            if !pubkey.is_empty() {
-                out.insert(pubkey, (tx, rx, hs));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::net::UnixStream;
+        for sock_path in [
+            format!("/var/run/amneziawg/{}.sock", iface),
+            format!("/var/run/wireguard/{}.sock", iface),
+        ] {
+            if let Ok(mut sock) = UnixStream::connect(&sock_path) {
+                let _ = sock.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = sock.set_write_timeout(Some(Duration::from_secs(2)));
+                if sock.write_all(b"get=1\n\n").is_ok() {
+                    let mut buf = Vec::new();
+                    let _ = sock.read_to_end(&mut buf);
+                    let parsed = parse_awg_uapi_get(&String::from_utf8_lossy(&buf));
+                    if !parsed.is_empty() {
+                        return parsed;
+                    }
+                }
             }
         }
     }
+
     out
 }
 
@@ -734,6 +810,25 @@ mod tests {
         assert_eq!(
             client_block_reason_for_cfg(&cfg, &c_unattached, &usage, now),
             None
+        );
+    }
+
+    #[test]
+    fn parse_awg_uapi_get_converts_hex_pubkey_to_base64_and_reads_counters() {
+        let uapi = "\
+private_key=0000000000000000000000000000000000000000000000000000000000000000
+listen_port=443
+public_key=a5ae56a5eeec9f4dc96ed0b34bed910b2b40233117cbc5b23591a702131baa1c
+tx_bytes=4096
+rx_bytes=8192
+last_handshake_time_sec=1700000123
+errno=0
+
+";
+        let m = parse_awg_uapi_get(uapi);
+        assert_eq!(
+            m.get("pa5Wpe7sn03JbtCzS+2RCytAIzEXy8WyNZGnAhMbqhw="),
+            Some(&(4096, 8192, 1700000123))
         );
     }
 }
