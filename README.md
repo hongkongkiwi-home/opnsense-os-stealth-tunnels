@@ -38,7 +38,7 @@ Running modern anti-censorship VPN stacks on OPNsense usually means juggling sca
 
 - **Native OPNsense citizen**: Lives under **VPN → Self-Service VPN**, persists cleanly in `/conf/config.xml` (automatically included in OPNsense backups), and respects OPNsense RBAC ACLs.
 - **One client, three protocols**: Enable VLESS+Reality, Hysteria2, and AmneziaWG on a single client record with shared quotas, expiry dates, and exit-node routing.
-- **Resilient anti-censorship defaults**: Non-443 Reality fallback (`2053`), Hysteria2 Salamander + UDP port hopping (`mport`), AmneziaWG anti-DPI randomization, residential exit-node failover with 90% spillover, and a 1-click **GFW 2026 Audit**.
+- **Resilient anti-censorship defaults**: Non-443 Reality fallback (`2053`), Hysteria2 Salamander + UDP port hopping (`mport`), AmneziaWG anti-DPI randomization, residential exit-node failover with 90% spillover, and a 1-click **Censorship Audit**.
 - **Safe by default**: The End-User Self-Service Portal, Residential Router Mesh, IPv6 Dual-Stack, and Emergency Backup Cloudflare servers are all disabled or opt-in until explicitly enabled.
 
 ---
@@ -48,7 +48,7 @@ Running modern anti-censorship VPN stacks on OPNsense usually means juggling sca
 > The showcase visuals below illustrate the control plane, export modal, and self-service portal layout.
 
 ### OPNsense Admin Dashboard
-Native **VPN → Self-Service VPN** control plane with live service status cards (with per-core Start/Restart/Stop controls), a **Logs** viewer modal, a **First-Run Setup Checklist** banner, an **Advanced** toggle (showing `Backup Servers`, `Preset Rule Lists`, and advanced tuning fields on demand), **Mesh Network** tab gating (visible only when `mesh_enabled` is enabled), protocol badges, traffic quota bars, active residential exit routes with clickable health detail modal, bulk client actions, and instant QR/Reset/Token-Rotate actions. An **OPNsense Dashboard Widget** (`SelfServiceVPN`) is also included.
+Native **VPN → Self-Service VPN** control plane with a dedicated **Status** tab (6 service/traffic cards with per-core Start/Restart/Stop controls, First-Run Setup Checklist, inline **Censorship Audit**, and inline **Live Service Logs**), a clean minimal header bar (`Advanced`, `Refresh`, `Apply & Reload Services`), **Advanced** toggle (showing `Backup Servers`, `Preset Rule Lists`, and advanced tuning fields on demand), **Mesh Network** tab gating (visible only when `mesh_enabled` is enabled), protocol badges, traffic quota bars, active residential exit routes with clickable health detail modal, bulk client actions, and instant QR/Reset/Token-Rotate actions. An **OPNsense Dashboard Widget** (`SelfServiceVPN`) is also included.
 
 ![OPNsense Admin Dashboard](docs/images/admin-dashboard.png)
 
@@ -62,10 +62,10 @@ Disabled by default (zero public listener). When enabled behind TLS, users sign 
 
 ![End-User Self-Service Portal](docs/images/self-service-portal.png)
 
-### GFW 2026 Audit, Residential Exit Nodes & Router Mesh
+### Censorship Audit, Residential Exit Nodes & Router Mesh
 Real-time anti-censorship posture checks alongside upstream residential exit-node health/RTT probes, graceful 90% connection/bandwidth spillover, strict kill-switch policy, and optional HMAC-SHA256 signed Router Mesh pairing.
 
-![GFW 2026 Audit, Exit Nodes and Router Mesh](docs/images/gfw-audit-and-mesh.png)
+![Censorship Audit, Exit Nodes and Router Mesh](docs/images/gfw-audit-and-mesh.png)
 
 ---
 
@@ -81,14 +81,14 @@ Real-time anti-censorship posture checks alongside upstream residential exit-nod
 - **IPv4 + IPv6 Dual-Stack** — Safe IPv4-only default when a router lacks IPv6, with a 1-checkbox Dual-Stack upgrade and RFC 3986 IPv6 URI bracketing.
 - **Residential Router Mesh** *(opt-in)* — Off by default; 1-click invite/pair via `ssvpn-mesh://` tokens, HMAC-SHA256 signed heartbeats with anti-replay protection, and strict anti-loop Xray routing so inbound mesh peers always exit via WAN.
 - **Emergency Backup Cloudflare Servers** *(opt-in)* — Fallback tier across VLESS+WS+TLS, VLESS+gRPC+TLS, Trojan+WS+TLS, or custom URIs, isolated in `Emergency-Backup` so they are never preferred over primary nodes in `Auto-Fastest`.
-- **GFW 2023–2026 Anti-Censorship & Smart Subscriptions** — `/sub/<token>` & `/sub?token=<token>` with User-Agent auto-detection, `Auto-Failover` (`fallback`) + `Auto-Fastest` (`url-test`) groups, **CN-Whitelist + split-horizon encrypted DoH**, **direct QUIC (UDP/443) blocking**, `Subscription-Userinfo` headers, and a **1-click GFW 2026 Audit** panel.
+- **Anti-Censorship & Smart Subscriptions** — `/sub/<token>` & `/sub?token=<token>` with User-Agent auto-detection, `Auto-Failover` (`fallback`) + `Auto-Fastest` (`url-test`) groups, **CN-Whitelist + split-horizon encrypted DoH**, **direct QUIC (UDP/443) blocking**, `Subscription-Userinfo` headers, and a **1-click Censorship Audit** panel in the **Status** tab.
 - **Quota & Expiry Enforcement + Live Stats** — Per-client traffic accounting across Xray, Hysteria2, and AmneziaWG with online/idle status, progress bars, automatic enforcement, and 1-click counter reset.
 - **Self-Service Portal** *(opt-in)* — Dark/light theme toggle, strict per-user client ownership isolation, per-user device limits & exit-node allowlists, all-devices subscription URL + QR, offline SVG QR codes (zero external CDN), and built-in Preset Rule List browser.
 
 <details>
-<summary><strong>Deep Dive: GFW 2023–2026 Anti-Censorship Checks</strong></summary>
+<summary><strong>Deep Dive: Anti-Censorship Checks</strong></summary>
 
-The built-in **GFW 2026 Audit** (`daemon/src/audit.rs`) verifies:
+The built-in **Censorship Audit** (`daemon/src/audit.rs`) verifies:
 - Core binary presence & versions (`xray`, `hysteria`, `amneziawg-go` / `awg`).
 - **Hysteria2 Salamander obfuscation** enabled with strong password length (recommended 24+ chars).
 - **AmneziaWG randomization** ensuring textbook defaults (`S1=0/S2=0` or `H1..H4=1..4`) are replaced.
@@ -255,7 +255,7 @@ Open **OPNsense GUI → VPN → Self-Service VPN**:
 3. **Add Exit Nodes (optional):** Add upstream residential SOCKS5/HTTP proxies under **Exit Nodes (Residential)** with failover targets and optional connection/bandwidth caps.
 4. **Create Clients:** Under **Clients**, add a client record — toggle VLESS+Reality, Hysteria2, and AmneziaWG on one entry, set optional quotas/expiry, and assign an Exit Node + kill-switch policy.
 5. **Export & Connect:** Click the **QR** button on any client to scan offline QR codes, download `.conf`/`.yaml`/`.json`, or copy the smart `/sub/<token>` link.
-6. **Run the Audit:** Click **GFW 2026 Audit** to verify obfuscation, fallback ports, QUIC blocking, and listener safety.
+6. **Run the Audit:** Open the **Status** tab and click **Run Censorship Audit** to verify obfuscation, fallback ports, QUIC blocking, and listener safety.
 
 ---
 
@@ -303,7 +303,7 @@ See [SECURITY.md](SECURITY.md) for responsible disclosure instructions.
 Run these diagnostics directly on the OPNsense host over SSH:
 
 ```sh
-# Run the full GFW 2026 & core binary audit
+# Run the full censorship & core binary audit
 selfservicevpn-daemon audit
 
 # Check live daemon stats (running cores, online clients, exit node health)

@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Self-Service Portal Upgrades**: Post-creation Edit Device modal (rename + protocol toggles), All-Devices subscription token rotation, one-tap app import deep-links (`Shadowrocket`, `Clash / Mihomo`, `Sing-Box`, `Hiddify`, `Surge`, `Loon`), collapsible Quick Setup Guide, and Plain WireGuard `.conf` export.
 - **VPN Stack & Subscription Upgrades**: Optional XHTTP/SplitHTTP Reality inbound (`xray_xhttp_enabled`), Hysteria2 Brutal bandwidth (`hysteria_up_mbps` / `hysteria_down_mbps`), OPNsense Trust/ACME certificate selector (`hysteria_cert_ref`), AmneziaWG 1.5/2.0 CPS packets (`I1`–`I5`), AWG IPv6 PF `nat` egress rule (ordered before filter rules), attachable Preset Rule Lists (`sub_preset_lists` in Clash `rule-providers` & Sing-Box `route.rule_set`), and Plain WireGuard `.conf` (`?format=wg`).
 - **OPNsense Dashboard Widget & Uninstall Script**: Added `SelfServiceVPN.js` + `Metadata/SelfServiceVPN.xml` dashboard widget and `scripts/uninstall.sh` (`--purge`).
+- **Status Tab & Censorship Audit Rename**: Added a dedicated **Status** tab consolidating the 6 service/traffic cards, first-run checklist, inline **Censorship Audit** (renamed from `GFW 2026 Audit`), and inline **Live Service Logs** viewer; slimmed the header bar to `Advanced`, `Refresh`, and `Apply & Reload Services`.
 
 ### Fixed
 

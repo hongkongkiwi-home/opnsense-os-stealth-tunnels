@@ -949,7 +949,7 @@ $(document).ready(function () {
                 return;
             }
             const s = res.summary || {};
-            let html = '<div class="panel panel-default"><div class="panel-heading"><strong>GFW 2026 Anti-Censorship &amp; Core Audit</strong> — ' +
+            let html = '<div class="panel panel-default"><div class="panel-heading"><strong>Censorship &amp; Core Audit</strong> — ' +
                 '<span class="ssvpn-badge ssvpn-badge-ok">' + (s.pass || 0) + ' Pass</span> ' +
                 '<span class="ssvpn-badge ssvpn-badge-warn">' + (s.warn || 0) + ' Warn</span> ' +
                 '<span class="ssvpn-badge ssvpn-badge-err">' + (s.fail || 0) + ' Fail</span></div><div class="panel-body"><ul style="margin-bottom:0;">';
@@ -960,14 +960,10 @@ $(document).ready(function () {
             });
             html += '</ul></div></div>';
             box.html(html);
-        }, 'Failed to run GFW 2026 audit');
+        }, 'Failed to run censorship audit');
     }
 
     $('#btn-run-audit').on('click', function () { runAudit($(this)); });
-    $('#btn-top-audit').on('click', function () {
-        $('a[href="#tab-general"]').tab('show');
-        runAudit($(this));
-    });
 
     // --- First-Run Onboarding Banner ---
     function checkOnboarding() {
@@ -1013,7 +1009,7 @@ $(document).ready(function () {
         }, 'Core service action failed');
     });
 
-    // --- Live Logs Modal ---
+    // --- Live Logs (inline in Status tab) ---
     let logsTimer = null;
     function loadLogs() {
         const src = $('#logs-source').val() || 'all';
@@ -1022,9 +1018,10 @@ $(document).ready(function () {
             $('#logs-output').val((res && res.text) ? res.text : '(no log output)');
         }, 'Failed to load logs');
     }
-    $('#btn-open-logs').on('click', function () {
-        $('#logsModal').modal('show');
-        loadLogs();
+    $('a[href="#tab-status"]').one('shown.bs.tab', loadLogs);
+    $('a[href="#tab-status"]').on('hidden.bs.tab', function () {
+        if (logsTimer) { clearInterval(logsTimer); logsTimer = null; }
+        $('#logs-auto-refresh').prop('checked', false);
     });
     $('#btn-logs-refresh, #logs-source, #logs-lines').on('click change', function (e) {
         if (e.type === 'click' && this.tagName === 'SELECT') return;
@@ -1035,10 +1032,6 @@ $(document).ready(function () {
         if ($(this).is(':checked')) {
             logsTimer = setInterval(loadLogs, 5000);
         }
-    });
-    $('#logsModal').on('hidden.bs.modal', function () {
-        if (logsTimer) { clearInterval(logsTimer); logsTimer = null; }
-        $('#logs-auto-refresh').prop('checked', false);
     });
 
     // --- Exit Node Health Detail Modal ---
@@ -1156,12 +1149,6 @@ $(document).ready(function () {
         <button id="btn-refresh-stats" type="button" class="btn btn-sm btn-default">
             <i class="fa fa-refresh"></i> {{ lang._('Refresh') }}
         </button>
-        <button id="btn-open-logs" type="button" class="btn btn-sm btn-default">
-            <i class="fa fa-file-text-o"></i> {{ lang._('Logs') }}
-        </button>
-        <button id="btn-top-audit" type="button" class="btn btn-sm btn-info">
-            <i class="fa fa-shield"></i> {{ lang._('GFW 2026 Audit') }}
-        </button>
         <button id="btn-reconfigure"
                 type="button"
                 class="btn btn-sm btn-primary"
@@ -1172,68 +1159,6 @@ $(document).ready(function () {
     </div>
 </div>
 
-<div id="ssvpn-onboarding" class="alert alert-warning" style="display:none; margin-bottom:12px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-        <div>
-            <strong><i class="fa fa-rocket"></i> First-Run Setup Checklist:</strong>
-            <span id="ssvpn-onboarding-text">Complete basic setup to start serving VPN clients.</span>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-xs btn-default ssvpn-goto-settings"><i class="fa fa-cogs"></i> Open Settings</button>
-            <button type="button" class="btn btn-xs btn-success" id="btn-onb-bootstrap"><i class="fa fa-cube"></i> Install Cores</button>
-            <button type="button" class="btn btn-xs btn-default" id="btn-onb-dismiss" aria-label="Dismiss">&times;</button>
-        </div>
-    </div>
-</div>
-
-<div class="ssvpn-card-grid">
-    <div class="ssvpn-stat-card">
-        <h5>VLESS + Reality (Xray)</h5>
-        <div class="ssvpn-stat-val" id="stat-xray"><span class="ssvpn-badge ssvpn-badge-warn">...</span></div>
-        <div class="ssvpn-stat-sub">TCP/443 &amp; non-443 fallback</div>
-        <div style="margin-top:6px;display:flex;gap:4px;">
-            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="xray" data-action="start" title="Start Xray"><i class="fa fa-play"></i></button>
-            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="xray" data-action="restart" title="Restart Xray"><i class="fa fa-refresh"></i></button>
-            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="xray" data-action="stop" title="Stop Xray"><i class="fa fa-stop"></i></button>
-        </div>
-    </div>
-    <div class="ssvpn-stat-card">
-        <h5>Hysteria2 (QUIC)</h5>
-        <div class="ssvpn-stat-val" id="stat-hysteria"><span class="ssvpn-badge ssvpn-badge-warn">...</span></div>
-        <div class="ssvpn-stat-sub">Salamander + UDP mport</div>
-        <div style="margin-top:6px;display:flex;gap:4px;">
-            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="hysteria" data-action="start" title="Start Hysteria2"><i class="fa fa-play"></i></button>
-            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="hysteria" data-action="restart" title="Restart Hysteria2"><i class="fa fa-refresh"></i></button>
-            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="hysteria" data-action="stop" title="Stop Hysteria2"><i class="fa fa-stop"></i></button>
-        </div>
-    </div>
-    <div class="ssvpn-stat-card">
-        <h5>AmneziaWG (UDP)</h5>
-        <div class="ssvpn-stat-val" id="stat-awg"><span class="ssvpn-badge ssvpn-badge-warn">...</span></div>
-        <div class="ssvpn-stat-sub">Anti-DPI randomized headers</div>
-        <div style="margin-top:6px;display:flex;gap:4px;">
-            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="awg" data-action="start" title="Start AmneziaWG"><i class="fa fa-play"></i></button>
-            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="awg" data-action="restart" title="Restart AmneziaWG"><i class="fa fa-refresh"></i></button>
-            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="awg" data-action="stop" title="Stop AmneziaWG"><i class="fa fa-stop"></i></button>
-        </div>
-    </div>
-    <div class="ssvpn-stat-card">
-        <h5>Online Clients / Traffic</h5>
-        <div class="ssvpn-stat-val" id="stat-clients">-</div>
-        <div class="ssvpn-stat-sub">Quota &amp; expiry enforced</div>
-    </div>
-    <div class="ssvpn-stat-card">
-        <h5>Healthy Exit Nodes</h5>
-        <div class="ssvpn-stat-val" id="stat-exits">-</div>
-        <div class="ssvpn-stat-sub">Hysteresis &amp; 90% spillover</div>
-    </div>
-    <div class="ssvpn-stat-card">
-        <h5>Self-Service Portal</h5>
-        <div class="ssvpn-stat-val" id="stat-portal"><span class="ssvpn-badge ssvpn-badge-info">...</span></div>
-        <div class="ssvpn-stat-sub">Toggleable end-user UI</div>
-    </div>
-</div>
-
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#tab-clients"><i class="fa fa-users"></i> {{ lang._('Clients') }}</a></li>
     <li><a data-toggle="tab" href="#tab-exitnodes"><i class="fa fa-globe"></i> {{ lang._('Exit Nodes') }}</a></li>
@@ -1241,10 +1166,122 @@ $(document).ready(function () {
     <li class="ssvpn-advanced-only"><a data-toggle="tab" href="#tab-backups"><i class="fa fa-cloud"></i> {{ lang._('Backup Servers') }}</a></li>
     <li><a data-toggle="tab" href="#tab-users"><i class="fa fa-user-circle"></i> {{ lang._('Portal Users') }}</a></li>
     <li class="ssvpn-advanced-only"><a data-toggle="tab" href="#tab-lists"><i class="fa fa-list-alt"></i> {{ lang._('Preset Rule Lists') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-status"><i class="fa fa-heartbeat"></i> {{ lang._('Status') }}</a></li>
     <li><a data-toggle="tab" href="#tab-general"><i class="fa fa-cogs"></i> {{ lang._('Settings') }}</a></li>
 </ul>
 
 <div class="tab-content content-box">
+    <!-- Status & Diagnostics Tab -->
+    <div id="tab-status" class="tab-pane fade">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <div id="ssvpn-onboarding" class="alert alert-warning" style="display:none; margin-bottom:12px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                        <div>
+                            <strong><i class="fa fa-rocket"></i> First-Run Setup Checklist:</strong>
+                            <span id="ssvpn-onboarding-text">Complete basic setup to start serving VPN clients.</span>
+                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button type="button" class="btn btn-xs btn-default ssvpn-goto-settings"><i class="fa fa-cogs"></i> Open Settings</button>
+                            <button type="button" class="btn btn-xs btn-success" id="btn-onb-bootstrap"><i class="fa fa-cube"></i> Install Cores</button>
+                            <button type="button" class="btn btn-xs btn-default" id="btn-onb-dismiss" aria-label="Dismiss">&times;</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ssvpn-card-grid" style="margin-bottom: 16px;">
+                    <div class="ssvpn-stat-card">
+                        <h5>VLESS + Reality (Xray)</h5>
+                        <div class="ssvpn-stat-val" id="stat-xray"><span class="ssvpn-badge ssvpn-badge-warn">...</span></div>
+                        <div class="ssvpn-stat-sub">TCP/443 &amp; non-443 fallback</div>
+                        <div style="margin-top:6px;display:flex;gap:4px;">
+                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="xray" data-action="start" title="Start Xray"><i class="fa fa-play"></i></button>
+                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="xray" data-action="restart" title="Restart Xray"><i class="fa fa-refresh"></i></button>
+                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="xray" data-action="stop" title="Stop Xray"><i class="fa fa-stop"></i></button>
+                        </div>
+                    </div>
+                    <div class="ssvpn-stat-card">
+                        <h5>Hysteria2 (QUIC)</h5>
+                        <div class="ssvpn-stat-val" id="stat-hysteria"><span class="ssvpn-badge ssvpn-badge-warn">...</span></div>
+                        <div class="ssvpn-stat-sub">Salamander + UDP mport</div>
+                        <div style="margin-top:6px;display:flex;gap:4px;">
+                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="hysteria" data-action="start" title="Start Hysteria2"><i class="fa fa-play"></i></button>
+                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="hysteria" data-action="restart" title="Restart Hysteria2"><i class="fa fa-refresh"></i></button>
+                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="hysteria" data-action="stop" title="Stop Hysteria2"><i class="fa fa-stop"></i></button>
+                        </div>
+                    </div>
+                    <div class="ssvpn-stat-card">
+                        <h5>AmneziaWG (UDP)</h5>
+                        <div class="ssvpn-stat-val" id="stat-awg"><span class="ssvpn-badge ssvpn-badge-warn">...</span></div>
+                        <div class="ssvpn-stat-sub">Anti-DPI randomized headers</div>
+                        <div style="margin-top:6px;display:flex;gap:4px;">
+                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="awg" data-action="start" title="Start AmneziaWG"><i class="fa fa-play"></i></button>
+                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="awg" data-action="restart" title="Restart AmneziaWG"><i class="fa fa-refresh"></i></button>
+                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="awg" data-action="stop" title="Stop AmneziaWG"><i class="fa fa-stop"></i></button>
+                        </div>
+                    </div>
+                    <div class="ssvpn-stat-card">
+                        <h5>Online Clients / Traffic</h5>
+                        <div class="ssvpn-stat-val" id="stat-clients">-</div>
+                        <div class="ssvpn-stat-sub">Quota &amp; expiry enforced</div>
+                    </div>
+                    <div class="ssvpn-stat-card">
+                        <h5>Healthy Exit Nodes</h5>
+                        <div class="ssvpn-stat-val" id="stat-exits">-</div>
+                        <div class="ssvpn-stat-sub">Hysteresis &amp; 90% spillover</div>
+                    </div>
+                    <div class="ssvpn-stat-card">
+                        <h5>Self-Service Portal</h5>
+                        <div class="ssvpn-stat-val" id="stat-portal"><span class="ssvpn-badge ssvpn-badge-info">...</span></div>
+                        <div class="ssvpn-stat-sub">Toggleable end-user UI</div>
+                    </div>
+                </div>
+
+                <div class="panel panel-default" style="margin-bottom: 16px;">
+                    <div class="panel-heading" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                        <strong><i class="fa fa-shield"></i> {{ lang._('Censorship Audit') }}</strong>
+                        <button id="btn-run-audit" type="button" class="btn btn-xs btn-info">
+                            <i class="fa fa-shield"></i> {{ lang._('Run Censorship Audit') }}
+                        </button>
+                    </div>
+                    <div class="panel-body">
+                        <div id="audit-results-box">
+                            <span class="text-muted">Click <strong>Run Censorship Audit</strong> to verify obfuscation, fallback ports, QUIC blocking, and listener safety.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel panel-default" style="margin-bottom: 0;">
+                    <div class="panel-heading" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                        <strong><i class="fa fa-file-text-o"></i> {{ lang._('Live Service Logs') }}</strong>
+                        <div class="ssvpn-toolbar" style="margin:0;">
+                            <select id="logs-source" class="form-control input-sm" style="width:auto;">
+                                <option value="all">All Sources</option>
+                                <option value="daemon">selfservicevpn-daemon</option>
+                                <option value="xray">Xray-core</option>
+                                <option value="hysteria">Hysteria2</option>
+                            </select>
+                            <select id="logs-lines" class="form-control input-sm" style="width:auto;">
+                                <option value="80">80 lines</option>
+                                <option value="120" selected>120 lines</option>
+                                <option value="250">250 lines</option>
+                                <option value="500">500 lines</option>
+                            </select>
+                            <button type="button" class="btn btn-xs btn-primary" id="btn-logs-refresh"><i class="fa fa-refresh"></i> Refresh</button>
+                            <label style="margin:0 0 0 6px;font-weight:normal;font-size:12px;">
+                                <input type="checkbox" id="logs-auto-refresh"> Auto (5s)
+                            </label>
+                            <button type="button" class="btn btn-xs btn-default ssvpn-copy-btn" data-target="#logs-output"><i class="fa fa-copy"></i> Copy</button>
+                        </div>
+                    </div>
+                    <div class="panel-body" style="padding:10px;">
+                        <textarea id="logs-output" class="form-control ssvpn-code" rows="14" readonly style="font-size:11.5px;"></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Clients Tab -->
     <div id="tab-clients" class="tab-pane fade in active">
         <div class="row" style="margin:0;">
@@ -1496,15 +1533,12 @@ $(document).ready(function () {
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
                 <div class="ssvpn-toolbar">
-                    <span class="ssvpn-toolbar-label">Setup &amp; Audit</span>
+                    <span class="ssvpn-toolbar-label">Setup</span>
                     <button id="btn-bootstrap-cores" type="button" class="btn btn-sm btn-success">
                         <i class="fa fa-cube"></i> {{ lang._('Install / Update Core Binaries') }}
                     </button>
                     <button id="btn-import-live" type="button" class="btn btn-sm btn-warning">
                         <i class="fa fa-download"></i> {{ lang._('Import Live Config (/usr/local/etc)') }}
-                    </button>
-                    <button id="btn-run-audit" type="button" class="btn btn-sm btn-info">
-                        <i class="fa fa-shield"></i> {{ lang._('Run GFW 2026 Audit') }}
                     </button>
                 </div>
                 <div class="ssvpn-toolbar">
@@ -1529,7 +1563,6 @@ $(document).ready(function () {
                         <input id="input-import-plugin-cfg" type="file" accept=".json,application/json" style="display:none;">
                     </label>
                 </div>
-                <div id="audit-results-box" style="display:none; margin-bottom:12px;"></div>
                 {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general_settings']) }}
                 <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(128,128,128,0.2);">
                     <button id="btn-save-general" type="button" class="btn btn-primary">
@@ -1671,40 +1704,6 @@ $(document).ready(function () {
                         <button type="button" class="btn btn-primary ssvpn-copy-btn" data-target="#user-sub-url">Copy</button>
                     </span>
                 </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Live Logs Modal -->
-<div class="modal fade" id="logsModal" tabindex="-1" role="dialog" aria-labelledby="logs-modal-title">
-    <div class="modal-dialog modal-lg" role="document">
-        <div class="modal-content">
-            <div class="modal-header">
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
-                <h4 class="modal-title" id="logs-modal-title"><i class="fa fa-file-text-o"></i> Live Service Logs</h4>
-            </div>
-            <div class="modal-body">
-                <div class="ssvpn-toolbar" style="margin-bottom:8px;">
-                    <select id="logs-source" class="form-control input-sm" style="width:auto;">
-                        <option value="all">All Sources</option>
-                        <option value="daemon">selfservicevpn-daemon</option>
-                        <option value="xray">Xray-core</option>
-                        <option value="hysteria">Hysteria2</option>
-                    </select>
-                    <select id="logs-lines" class="form-control input-sm" style="width:auto;">
-                        <option value="80">80 lines</option>
-                        <option value="120" selected>120 lines</option>
-                        <option value="250">250 lines</option>
-                        <option value="500">500 lines</option>
-                    </select>
-                    <button type="button" class="btn btn-sm btn-primary" id="btn-logs-refresh"><i class="fa fa-refresh"></i> Refresh</button>
-                    <label style="margin:0 0 0 8px;font-weight:normal;font-size:12px;">
-                        <input type="checkbox" id="logs-auto-refresh"> Auto (5s)
-                    </label>
-                    <button type="button" class="btn btn-sm btn-default ssvpn-copy-btn" data-target="#logs-output"><i class="fa fa-copy"></i> Copy</button>
-                </div>
-                <textarea id="logs-output" class="form-control ssvpn-code" rows="18" readonly style="font-size:11.5px;"></textarea>
             </div>
         </div>
     </div>

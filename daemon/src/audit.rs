@@ -16,7 +16,7 @@ fn bin_version(bin: &str, args: &[&str]) -> Option<String> {
     text.lines().next().map(|l| l.trim().to_string())
 }
 
-/// Run a GFW 2023–2026 anti-censorship, core binary, and exit-node safety audit.
+/// Run a censorship-resistance, core binary, and exit-node safety audit.
 pub fn run_audit(cfg: &PluginConfig) -> Value {
     let g = &cfg.general;
     let mut checks: Vec<Value> = Vec::new();
