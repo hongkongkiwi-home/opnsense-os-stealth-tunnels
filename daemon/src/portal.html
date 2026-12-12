@@ -525,6 +525,7 @@
             <p class="muted" style="margin:2px 0 0">Single subscription URL covering all your enabled devices with automatic client detection.</p>
           </div>
           <div class="row">
+            <button type="button" class="secondary sm" id="rotateUserSubBtn">Rotate</button>
             <button type="button" class="secondary sm" id="copyUserSubBtn">Copy URL</button>
             <button type="button" class="sm" id="qrUserSubBtn">QR Code</button>
           </div>
@@ -596,10 +597,19 @@
         </div>
         <input id="expSubInput" readonly style="width:100%;font-family:ui-monospace,monospace;font-size:12px">
         <div class="row" id="expSubSuffixes" style="margin-top:8px"></div>
+        <div class="row" id="expDeepLinks" style="margin-top:8px;flex-wrap:wrap;gap:6px"></div>
       </div>
 
       <div class="tabs" id="expTabs" role="tablist"></div>
       <div id="expTabContent"></div>
+      <details style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
+        <summary style="cursor:pointer;font-weight:600;font-size:12.5px">Quick Setup Guide (iOS, Android, Desktop)</summary>
+        <div class="muted" style="font-size:12px;line-height:1.5;margin-top:8px">
+          <div><strong>iOS:</strong> Install <em>Shadowrocket</em>, <em>Stash</em>, <em>Surge</em>, or <em>Loon</em>, then tap the one-click import button above or scan the Smart Sub QR.</div>
+          <div style="margin-top:4px"><strong>Android:</strong> Install <em>Hiddify</em>, <em>Clash Meta</em>, or <em>sing-box</em>, tap its import button, or paste the subscription URL.</div>
+          <div style="margin-top:4px"><strong>macOS / Windows:</strong> Use <em>Clash Verge Rev</em>, <em>Hiddify</em>, or <em>AmneziaWG</em> (download the <code>.conf</code> file).</div>
+        </div>
+      </details>
     </div>
     <div class="modal-foot">
       <button type="button" class="secondary" id="expDoneBtn">Done</button>
@@ -637,6 +647,35 @@
     <div class="modal-foot">
       <button type="button" class="secondary" id="delCancelBtn">Cancel</button>
       <button type="button" class="danger" id="delConfirmBtn">Delete Device</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Device Modal -->
+<div id="editDeviceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editDevTitle">
+  <div class="modal modal-sm">
+    <div class="modal-head">
+      <h3 id="editDevTitle">Edit Device</h3>
+      <button type="button" class="ghost sm" id="editDevCloseTop" aria-label="Close">Close</button>
+    </div>
+    <form id="editDevForm" class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+      <div class="field">
+        <label for="editDevName">Device Name</label>
+        <input id="editDevName" maxlength="64" required style="width:100%">
+      </div>
+      <div class="field">
+        <span class="lbl">Enabled Protocols</span>
+        <div class="proto-group" id="editProtoGroup">
+          <label class="proto-pill"><input type="checkbox" value="vless"> VLESS</label>
+          <label class="proto-pill"><input type="checkbox" value="hysteria"> Hysteria2</label>
+          <label class="proto-pill"><input type="checkbox" value="awg"> AmneziaWG</label>
+        </div>
+      </div>
+      <div id="editDevErr" class="alert err hidden" role="alert" style="margin:0"></div>
+    </form>
+    <div class="modal-foot">
+      <button type="button" class="secondary" id="editDevCancelBtn">Cancel</button>
+      <button type="button" id="editDevSaveBtn">Save Changes</button>
     </div>
   </div>
 </div>
@@ -994,8 +1033,13 @@
     EXIT_NODES = d.exit_nodes || [];
 
     const rem = Math.max(0, (POLICY.max_clients || 0) - (POLICY.used_clients || 0));
-    document.getElementById('meQuota').textContent = (POLICY.used_clients || 0) + ' / ' + (POLICY.max_clients || 0) + ' devices';
-    document.getElementById('quotaHint').textContent = 'Quota remaining: ' + rem + ' of ' + (POLICY.max_clients || 0) + ' devices · Instant zero-downtime provisioning';
+    const uUsed = Number(POLICY.user_used_bytes || 0);
+    const uQuotaGb = Number(POLICY.user_quota_gb || 0);
+    const uQuotaTxt = uQuotaGb > 0
+      ? (fmtBytes(uUsed) + ' / ' + uQuotaGb + ' GB')
+      : (fmtBytes(uUsed) + ' · Unlimited');
+    document.getElementById('meQuota').textContent = (POLICY.used_clients || 0) + ' / ' + (POLICY.max_clients || 0) + ' devices · ' + uQuotaTxt;
+    document.getElementById('quotaHint').textContent = 'Quota remaining: ' + rem + ' of ' + (POLICY.max_clients || 0) + ' devices · Account traffic: ' + uQuotaTxt;
 
     const disabledBanner = document.getElementById('disabledBanner');
     const createCard = document.getElementById('createCard');
@@ -1032,6 +1076,19 @@
       document.getElementById('userSubUrl').textContent = fullSub;
       document.getElementById('copyUserSubBtn').onclick = (ev) => copyText(fullSub, ev.currentTarget);
       document.getElementById('qrUserSubBtn').onclick = () => openSimpleQr('All-Devices Smart Subscription', fullSub);
+      document.getElementById('rotateUserSubBtn').onclick = async () => {
+        if (!confirm('Rotate your All-Devices subscription URL? Existing apps using the old URL will stop updating.')) return;
+        const btn = document.getElementById('rotateUserSubBtn');
+        btn.disabled = true;
+        const rr = await api('/api/user/rotate_token', { method: 'POST' });
+        btn.disabled = false;
+        if (rr.ok && rr.data.status === 'ok') {
+          toast('All-Devices subscription token rotated', 'ok');
+          await boot();
+        } else {
+          toast((rr.data && rr.data.message) || 'Failed to rotate token', 'err');
+        }
+      };
       userSubCard.classList.remove('hidden');
     } else {
       userSubCard.classList.add('hidden');
@@ -1079,6 +1136,10 @@
       const pct = c.quota_gb > 0 ? Math.min(100, Math.round((total / (c.quota_gb * 1073741824)) * 100)) : 0;
       const quotaText = c.quota_gb > 0 ? (fmtBytes(total) + ' / ' + c.quota_gb + ' GB (' + pct + '%)') : (fmtBytes(total) + ' / Unlimited');
       stats.appendChild(el('strong', null, quotaText));
+      stats.appendChild(el('div', null, '↑ ' + fmtBytes(c.tx_bytes || 0) + ' · ↓ ' + fmtBytes(c.rx_bytes || 0)));
+      if (c.last_seen && c.last_seen > 0) {
+        stats.appendChild(el('div', null, 'Seen ' + new Date(c.last_seen * 1000).toLocaleString()));
+      }
       if (c.expiry_date) stats.appendChild(el('div', null, 'Expires ' + c.expiry_date));
       if (c.awg_address) stats.appendChild(el('div', null, 'IP ' + c.awg_address.split('/')[0]));
 
@@ -1179,6 +1240,10 @@
       const expBtn = el('button', { type: 'button', class: 'sm' }, 'QR & Configs');
       expBtn.onclick = () => openExportModal(c);
       actLeft.appendChild(expBtn);
+
+      const editBtn = el('button', { type: 'button', class: 'secondary sm' }, 'Edit');
+      editBtn.onclick = () => openEditDeviceModal(c);
+      actLeft.appendChild(editBtn);
 
       if (subFull) {
         const clashBtn = el('button', { type: 'button', class: 'secondary sm' }, 'Clash');
@@ -1313,19 +1378,38 @@
           toast(rr.data.message || 'Failed to rotate token', 'err');
         }
       };
-      [['Clash', '/clash'], ['Sing-Box', '/singbox'], ['Surge', '/surge'], ['QX', '/qx'], ['Loon', '/loon'], ['Base64', '/base64']].forEach(([lbl, sfx]) => {
+      [['Clash', '/clash'], ['Sing-Box', '/singbox'], ['Surge', '/surge'], ['QX', '/qx'], ['Loon', '/loon'], ['Plain WG', '?format=wg'], ['Base64', '/base64']].forEach(([lbl, sfx]) => {
         const b = el('button', { type: 'button', class: 'ghost sm' }, lbl + ' (' + sfx + ')');
         b.onclick = () => copyText(subUrl + sfx, b);
         suffixRow.appendChild(b);
       });
+      const dlRow = document.getElementById('expDeepLinks');
+      if (dlRow) {
+        dlRow.innerHTML = '';
+        dlRow.appendChild(el('span', { class: 'muted', style: 'font-size:11.5px;font-weight:600;margin-right:4px' }, 'One-Tap Import:'));
+        const enc = encodeURIComponent;
+        const b64Sub = btoa(subUrl).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        [
+          ['Shadowrocket', 'shadowrocket://add/sub://' + b64Sub + '?remark=' + enc(client.name)],
+          ['Clash / Mihomo', 'clash://install-config?url=' + enc(subUrl + '/clash')],
+          ['Sing-Box', 'sing-box://import-remote-profile?url=' + enc(subUrl + '/singbox') + '#' + enc(client.name)],
+          ['Hiddify', 'hiddify://import/' + enc(subUrl) + '#' + enc(client.name)],
+          ['Surge', 'surge:///install-config?url=' + enc(subUrl + '/surge')],
+          ['Loon', 'loon://import?nodelist=' + enc(subUrl + '/loon')]
+        ].forEach(([lbl, href]) => {
+          dlRow.appendChild(el('a', { class: 'btn secondary sm', href: href }, lbl));
+        });
+      }
     } else {
       subSection.classList.add('hidden');
     }
 
     const tabs = [
       { id: 'vless', label: 'VLESS + Reality', text: d.vless_uri, qr: true, hint: 'Scan with Shadowrocket, v2rayNG, Hiddify, or Nekoray' },
+      { id: 'vless-xhttp', label: 'VLESS XHTTP', text: d.vless_xhttp_uri, qr: true, hint: 'SplitHTTP / XHTTP Reality transport' },
       { id: 'hy2', label: 'Hysteria2', text: d.hysteria2_uri, qr: true, hint: 'QUIC + Salamander obfuscation' },
       { id: 'awg', label: 'AmneziaWG (.conf)', text: d.awg_conf, qr: true, dl: client.name + '-awg.conf', hint: 'Import into AmneziaWG app' },
+      { id: 'wg', label: 'Plain WireGuard', text: d.wg_plain_conf, qr: true, dl: client.name + '-wg.conf', hint: 'Standard WireGuard client config (no AWG junk headers)' },
       { id: 'amnezia', label: 'AmneziaVPN (vpn://)', text: d.amnezia_vpn_uri, qr: true, hint: 'Deep-link for AmneziaVPN client' },
       { id: 'clash', label: 'Clash / Mihomo', text: d.clash_yaml, dl: client.name + '-clash.yaml' },
       { id: 'singbox', label: 'Sing-Box JSON', text: d.singbox_json, dl: client.name + '-singbox.json' },
@@ -1499,6 +1583,50 @@
   document.getElementById('listSearch').oninput = renderLists;
   document.getElementById('listFmt').onchange = renderLists;
   document.getElementById('listPolicy').onchange = renderLists;
+
+  // Edit Device Modal
+  let editingUuid = null;
+  function openEditDeviceModal(c) {
+    editingUuid = c.uuid;
+    document.getElementById('editDevName').value = c.name || '';
+    document.getElementById('editDevErr').classList.add('hidden');
+    document.querySelectorAll('#editProtoGroup input[type=checkbox]').forEach((cb) => {
+      if (cb.value === 'vless') cb.checked = !!c.enable_vless;
+      if (cb.value === 'hysteria') cb.checked = !!c.enable_hysteria;
+      if (cb.value === 'awg') cb.checked = !!c.enable_awg;
+    });
+    openModal('editDeviceModal');
+  }
+  document.getElementById('editDevCloseTop').onclick = () => closeModal('editDeviceModal');
+  document.getElementById('editDevCancelBtn').onclick = () => closeModal('editDeviceModal');
+  document.getElementById('editDevSaveBtn').onclick = async () => {
+    if (!editingUuid) return;
+    const errEl = document.getElementById('editDevErr');
+    errEl.classList.add('hidden');
+    const name = document.getElementById('editDevName').value.trim();
+    const protocols = Array.from(document.querySelectorAll('#editProtoGroup input[type=checkbox]:checked')).map((cb) => cb.value);
+    if (!protocols.length) {
+      errEl.textContent = 'Select at least one protocol.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    const btn = document.getElementById('editDevSaveBtn');
+    btn.disabled = true;
+    const res = await api('/api/clients/' + encodeURIComponent(editingUuid) + '/edit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, protocols })
+    });
+    btn.disabled = false;
+    if (res.ok && res.data.status === 'ok') {
+      closeModal('editDeviceModal');
+      toast('Device updated', 'ok');
+      await boot();
+    } else {
+      errEl.textContent = (res.data && res.data.message) || 'Failed to update device';
+      errEl.classList.remove('hidden');
+    }
+  };
 
   boot();
   loadPresetLists();

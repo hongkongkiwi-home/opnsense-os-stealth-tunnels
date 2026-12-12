@@ -13,8 +13,8 @@ mod usage;
 use crate::audit::run_audit;
 use crate::config::load_from_opnsense_xml;
 use crate::exitnode::{
-    apply_congestion_check, apply_hysteresis, load_health_state, probe_exit_node,
-    save_health_state, DEFAULT_HEALTH_FILE,
+    apply_congestion_check, apply_hysteresis, compute_exit_mbps, load_health_state,
+    probe_exit_node, save_health_state, DEFAULT_HEALTH_FILE,
 };
 use crate::import_live::scan_live_configs;
 use crate::portal::run_portal_server;
@@ -87,6 +87,75 @@ fn sync_or_start_awg(iface: &str, conf_path: &str) {
     reload_service("awg-quick", &["up", conf_path]);
 }
 
+const DEFAULT_HYSTERIA_CERT_SYNC: &str = "/var/db/selfservicevpn_hysteria_cert.pem";
+const DEFAULT_HYSTERIA_KEY_SYNC: &str = "/var/db/selfservicevpn_hysteria_key.pem";
+
+/// Extract `<cert>` matching `refid` from OPNsense `config.xml` and write PEM cert/key (mode 0600).
+fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<bool, String> {
+    let target = refid.trim();
+    if target.is_empty() {
+        return Ok(false);
+    }
+    let xml = fs::read_to_string(config_xml).map_err(|e| e.to_string())?;
+    let mut reader = quick_xml::Reader::from_str(&xml);
+    reader.config_mut().trim_text(true);
+    let mut stack: Vec<String> = Vec::new();
+    let mut in_cert = false;
+    let mut cur_refid = String::new();
+    let mut cur_crt = String::new();
+    let mut cur_prv = String::new();
+    let mut buf = Vec::new();
+    use quick_xml::events::Event;
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                if name == "cert" {
+                    in_cert = true;
+                    cur_refid.clear();
+                    cur_crt.clear();
+                    cur_prv.clear();
+                }
+                stack.push(name);
+            }
+            Ok(Event::Text(e)) if in_cert => {
+                let txt = e.unescape().unwrap_or_default().to_string();
+                match stack.last().map(|s| s.as_str()) {
+                    Some("refid") => cur_refid = txt,
+                    Some("crt") => cur_crt = txt,
+                    Some("prv") => cur_prv = txt,
+                    _ => {}
+                }
+            }
+            Ok(Event::End(e)) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                if name == "cert" && in_cert {
+                    in_cert = false;
+                    if cur_refid.trim() == target && !cur_crt.trim().is_empty() && !cur_prv.trim().is_empty() {
+                        use base64::engine::general_purpose::STANDARD as B64;
+                        use base64::Engine;
+                        let crt_pem = B64
+                            .decode(cur_crt.replace(['\r', '\n', ' '], ""))
+                            .map_err(|e| format!("decode cert {}: {}", target, e))?;
+                        let prv_pem = B64
+                            .decode(cur_prv.replace(['\r', '\n', ' '], ""))
+                            .map_err(|e| format!("decode key {}: {}", target, e))?;
+                        write_atomic(DEFAULT_HYSTERIA_CERT_SYNC, &String::from_utf8_lossy(&crt_pem), 0o600)?;
+                        write_atomic(DEFAULT_HYSTERIA_KEY_SYNC, &String::from_utf8_lossy(&prv_pem), 0o600)?;
+                        return Ok(true);
+                    }
+                }
+                stack.pop();
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(format!("XML cert parse error: {}", e)),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(false)
+}
+
 pub fn reconfigure_now(config_xml: &str, health_file: &str, usage_file: &str) -> Result<(), String> {
     apply_reconfigure(config_xml, health_file, usage_file).map(|_| ())
 }
@@ -96,7 +165,7 @@ fn apply_reconfigure(
     health_file: &str,
     usage_file: &str,
 ) -> Result<Option<String>, String> {
-    let cfg = load_from_opnsense_xml(config_xml)?;
+    let mut cfg = load_from_opnsense_xml(config_xml)?;
     if !cfg.general.enabled {
         reload_service("service", &["xray", "stop"]);
         reload_service("service", &["hysteria", "stop"]);
@@ -110,6 +179,13 @@ fn apply_reconfigure(
         }
         reload_service("pfctl", &["-a", "selfservicevpn", "-F", "all"]);
         return Ok(None);
+    }
+
+    if cfg.general.hysteria_enabled && !cfg.general.hysteria_cert_ref.is_empty() {
+        if let Ok(true) = sync_opnsense_cert(config_xml, &cfg.general.hysteria_cert_ref) {
+            cfg.general.hysteria_cert_path = DEFAULT_HYSTERIA_CERT_SYNC.to_string();
+            cfg.general.hysteria_key_path = DEFAULT_HYSTERIA_KEY_SYNC.to_string();
+        }
     }
 
     let health = load_health_state(health_file);
@@ -172,8 +248,15 @@ fn cmd_reconfigure(
     dry_run: bool,
 ) -> Result<(), String> {
     if dry_run {
-        let cfg = load_from_opnsense_xml(config_xml)?;
-        let health = load_health_state(health_file);
+        let mut cfg = load_from_opnsense_xml(config_xml)?;
+        if cfg.general.hysteria_enabled && !cfg.general.hysteria_cert_ref.is_empty() {
+        if let Ok(true) = sync_opnsense_cert(config_xml, &cfg.general.hysteria_cert_ref) {
+            cfg.general.hysteria_cert_path = DEFAULT_HYSTERIA_CERT_SYNC.to_string();
+            cfg.general.hysteria_key_path = DEFAULT_HYSTERIA_KEY_SYNC.to_string();
+        }
+    }
+
+    let health = load_health_state(health_file);
         let usage = load_usage(usage_file);
         let now = now_epoch();
 
@@ -212,6 +295,17 @@ fn cmd_healthcheck(
     auto_reconfigure: bool,
     force_immediate: bool,
 ) -> Result<(), String> {
+    cmd_healthcheck_with_mbps(config_xml, health_file, usage_file, auto_reconfigure, force_immediate, None)
+}
+
+fn cmd_healthcheck_with_mbps(
+    config_xml: &str,
+    health_file: &str,
+    usage_file: &str,
+    auto_reconfigure: bool,
+    force_immediate: bool,
+    mbps_map: Option<&std::collections::HashMap<String, f64>>,
+) -> Result<(), String> {
     let cfg = load_from_opnsense_xml(config_xml)?;
     let prev = load_health_state(health_file);
     let mut next = BTreeMap::new();
@@ -224,6 +318,9 @@ fn cmd_healthcheck(
         } else {
             apply_hysteresis(prev.get(uuid), raw_probe, FAIL_THRESHOLD, PASS_THRESHOLD)
         };
+        if let Some(mbps) = mbps_map.and_then(|m| m.get(uuid)) {
+            h.current_mbps = *mbps;
+        }
         apply_congestion_check(prev.get(uuid), &mut h, node);
         if prev.get(uuid).map(|p| (p.healthy, p.congested)) != Some((h.healthy, h.congested)) {
             changed = true;
@@ -275,12 +372,27 @@ fn cmd_serve(config_xml: &str, health_file: &str, usage_file: &str) -> Result<()
     let hf_hc = health_file.to_string();
     let uf_hc = usage_file.to_string();
 
-    // Background exit-node healthcheck loop (with hysteresis)
+    // Background exit-node healthcheck loop (with hysteresis & live Mbps estimation)
     if cfg.general.exit_healthcheck_enabled {
         let interval = cfg.general.exit_healthcheck_interval.max(15);
-        thread::spawn(move || loop {
-            let _ = cmd_healthcheck(&xml_hc, &hf_hc, &uf_hc, true, false);
-            thread::sleep(Duration::from_secs(interval));
+        thread::spawn(move || {
+            let mut prev_usage = load_usage(&uf_hc);
+            let mut prev_ts = now_epoch();
+            loop {
+                let cur_usage = load_usage(&uf_hc);
+                let cur_ts = now_epoch();
+                let elapsed = cur_ts.saturating_sub(prev_ts);
+                let mbps_map = if let Ok(live_cfg) = load_from_opnsense_xml(&xml_hc) {
+                    let h = load_health_state(&hf_hc);
+                    compute_exit_mbps(&live_cfg, &h, &prev_usage, &cur_usage, elapsed)
+                } else {
+                    std::collections::HashMap::new()
+                };
+                prev_usage = cur_usage;
+                prev_ts = cur_ts;
+                let _ = cmd_healthcheck_with_mbps(&xml_hc, &hf_hc, &uf_hc, true, false, Some(&mbps_map));
+                thread::sleep(Duration::from_secs(interval));
+            }
         });
     }
 
@@ -437,13 +549,14 @@ fn main() {
             mesh::cmd_mesh_pair(&config_xml, &health_file, &usage_file, tok)
         }
         "mesh-sync" => mesh::cmd_mesh_sync(&config_xml, &health_file, &usage_file, false),
+        "mesh-revoke" => mesh::cmd_mesh_revoke(&config_xml, &health_file, &usage_file, &target_uuid),
         "list-presets" => {
             println!("{}", serde_json::to_string_pretty(&lists::catalog_json(lists::DEFAULT_LISTS_DIR)).unwrap_or_default());
             Ok(())
         }
         "serve" => cmd_serve(&config_xml, &health_file, &usage_file),
         _ => {
-            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|list-presets|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--dry-run]");
+            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|mesh-revoke|list-presets|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--dry-run]");
             exit(2);
         }
     };
@@ -788,6 +901,7 @@ mod tests {
             active_connections: 92, // 92% of 100 -> congested!
             current_mbps: 10.0,
             congested: false,
+            using_fallback_port: false,
         };
         apply_congestion_check(None, &mut us_h, cfg.exit_nodes.get("en-us").unwrap());
         assert!(us_h.congested, "92/100 connections must trigger congestion");
@@ -807,6 +921,7 @@ mod tests {
                 active_connections: 10,
                 current_mbps: 5.0,
                 congested: false,
+                using_fallback_port: false,
             },
         );
 
@@ -1032,5 +1147,83 @@ mod tests {
         let loon = crate::exporter::build_loon_subscription(&cfg.general, &[(client, en)], &backups);
         assert!(loon.contains("VLESS,"));
         assert!(loon.contains("Trojan,"));
+    }
+
+    #[test]
+    fn test_p0_p1_exit_fields_and_stack_upgrades() {
+        let mut cfg = parse_opnsense_xml(SAMPLE_XML).unwrap();
+        cfg.general.xray_xhttp_enabled = true;
+        cfg.general.xray_xhttp_path = "/myxhttp".into();
+        cfg.general.hysteria_up_mbps = 100;
+        cfg.general.hysteria_down_mbps = 300;
+        cfg.general.awg_i1 = "<b 0xc0ffee>".into();
+        cfg.general.ipv6_enabled = true;
+        cfg.general.awg_subnet_v6 = "fd66:66::1/64".into();
+        cfg.general.sub_preset_lists = "openai,adblock".into();
+
+        // Exit node overload_action: block_new & throttle_only
+        let en_us = cfg.exit_nodes.get_mut("en-us").unwrap();
+        en_us.overload_action = "block_new".into();
+        en_us.udp_enabled = false;
+        en_us.protocol = "vless_reality".into();
+        en_us.vless_fallback_port = 8445;
+
+        let mut health = BTreeMap::new();
+        health.insert(
+            "en-us".into(),
+            ExitNodeHealth {
+                healthy: true,
+                congested: true,
+                using_fallback_port: true,
+                ..Default::default()
+            },
+        );
+        let client = cfg.clients.get("c-alice").unwrap();
+        let r_block = resolve_for_client(client, &cfg.exit_nodes, &health, "fallback_then_direct");
+        assert_eq!(r_block.mode, "block");
+        assert!(r_block.failed_over);
+
+        cfg.exit_nodes.get_mut("en-us").unwrap().overload_action = "throttle_only".into();
+        let r_thr = resolve_for_client(cfg.clients.get("c-alice").unwrap(), &cfg.exit_nodes, &health, "fallback_then_direct");
+        assert_eq!(r_thr.outbound_tag, "exit-us-res");
+        assert!(r_thr.throttled);
+
+        // Render Xray: XHTTP inbound, udp block rule, fallback port
+        let xray = render_xray_config(&cfg, &health, &BTreeMap::new(), 1_700_000_000).to_string();
+        assert!(xray.contains("vless-reality-xhttp"));
+        assert!(xray.contains("/myxhttp"));
+        assert!(xray.contains("\"network\":\"udp\""));
+        assert!(xray.contains("\"port\":8445"));
+
+        // Hysteria2 bandwidth & AWG CPS I1
+        let hy = render_hysteria_yaml(&cfg, &health, &BTreeMap::new(), 1_700_000_000);
+        assert!(hy.contains("up: 100 mbps") && hy.contains("down: 300 mbps"));
+        let awg = render_awg_conf(&cfg, &BTreeMap::new(), 1_700_000_000);
+        assert!(awg.contains("I1 = <b 0xc0ffee>"));
+
+        // PF anchor: IPv6 nat must appear before pass/block rules
+        let pf = render_pf_anchor(&cfg, &health, &BTreeMap::new(), 1_700_000_000);
+        let nat_pos = pf.find("nat on egress inet6 from fd66:66::1/64").unwrap();
+        if let Some(pass_pos) = pf.find("\npass ") {
+            assert!(nat_pos < pass_pos, "PF nat must precede pass rules");
+        }
+
+        // Plain WG export omits AWG obfuscation lines
+        let c = cfg.clients.get("c-alice").unwrap();
+        let wg_plain = crate::exporter::build_wg_plain_conf(&cfg.general, c).unwrap();
+        assert!(wg_plain.contains("[Interface]") && !wg_plain.contains("Jc =") && !wg_plain.contains("I1 ="));
+
+        // Preset lists attached in Clash & Sing-Box
+        let clash = crate::exporter::build_clash_yaml(&cfg.general, &[(c, None)], &[]);
+        assert!(clash.contains("rule-providers:") && clash.contains("RULE-SET,openai,SelfService-VPN") && clash.contains("RULE-SET,adblock,REJECT"));
+        let sb = build_singbox_subscription(&cfg.general, &[(c, None)], &[]).to_string();
+        assert!(sb.contains("openai.srs") && sb.contains("adblock.srs"));
+
+        // compute_exit_mbps: 10s, 1_250_000 bytes => 1.0 Mbps
+        let prev_u = BTreeMap::new();
+        let mut cur_u = BTreeMap::new();
+        cur_u.insert("c-alice".into(), ClientUsage { tx_bytes: 750_000, rx_bytes: 500_000, ..Default::default() });
+        let mbps = compute_exit_mbps(&cfg, &health, &prev_u, &cur_u, 10);
+        assert!((mbps.get("en-us").copied().unwrap_or(0.0) - 1.0).abs() < 0.001);
     }
 }

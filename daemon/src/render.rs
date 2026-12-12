@@ -73,6 +73,9 @@ pub fn render_xray_config(
             vless_tags.push("vless-reality-fb-v6");
         }
     }
+    if g.xray_xhttp_enabled {
+        vless_tags.push("vless-reality-xhttp");
+    }
 
     // Top-priority Anti-Loop Rule: inbound mesh peer traffic ALWAYS exits directly via WAN, never into another exit node
     if !mesh_emails.is_empty() {
@@ -84,6 +87,7 @@ pub fn render_xray_config(
         }));
     }
 
+    let mut xhttp_clients: Vec<Value> = Vec::new();
     for client in cfg.clients.values() {
         if client_block_reason_for_cfg(cfg, client, usage, now_secs).is_some() {
             continue;
@@ -102,13 +106,28 @@ pub fn render_xray_config(
                 "flow": "xtls-rprx-vision",
                 "email": email
             }));
+            xhttp_clients.push(json!({
+                "id": client.vless_uuid,
+                "email": email
+            }));
             if route.outbound_tag != "direct" {
-                let active_family = route
+                let active_node = route
                     .active_exit_uuid
                     .as_ref()
-                    .and_then(|u| cfg.exit_nodes.get(u))
+                    .and_then(|u| cfg.exit_nodes.get(u));
+                let active_family = active_node
                     .map(|n| n.ip_family.as_str())
                     .unwrap_or("dual_stack");
+                let active_udp = active_node.map(|n| n.udp_enabled).unwrap_or(true);
+                if route.outbound_tag != "block" && !active_udp {
+                    routing_rules.push(json!({
+                        "type": "field",
+                        "inboundTag": vless_tags,
+                        "user": [email],
+                        "network": "udp",
+                        "outboundTag": "block"
+                    }));
+                }
                 if route.outbound_tag != "block" && active_family == "ipv4_only" {
                     routing_rules.push(json!({
                         "type": "field",
@@ -273,6 +292,47 @@ pub fn render_xray_config(
         }
     }
 
+    if g.xray_xhttp_enabled {
+        let mut xhttp_port = g.xray_port.saturating_add(1000);
+        if xhttp_port == g.xray_port || xhttp_port == g.xray_fallback_port || xhttp_port == g.xray_api_port {
+            xhttp_port = 8444;
+        }
+        let xhttp_path = if g.xray_xhttp_path.trim().is_empty() {
+            "/xhttp"
+        } else {
+            g.xray_xhttp_path.trim()
+        };
+        inbounds.push(json!({
+            "tag": "vless-reality-xhttp",
+            "listen": "0.0.0.0",
+            "port": xhttp_port,
+            "protocol": "vless",
+            "settings": {
+                "clients": xhttp_clients,
+                "decryption": "none"
+            },
+            "streamSettings": {
+                "network": "xhttp",
+                "security": "reality",
+                "xhttpSettings": {
+                    "path": xhttp_path
+                },
+                "realitySettings": {
+                    "show": false,
+                    "dest": g.xray_reality_dest,
+                    "xver": 0,
+                    "serverNames": [g.xray_reality_sni],
+                    "privateKey": g.xray_reality_private_key,
+                    "shortIds": short_ids
+                }
+            },
+            "sniffing": {
+                "enabled": true,
+                "destOverride": ["http", "tls", "quic"]
+            }
+        }));
+    }
+
     if g.awg_exit_bridge_enabled {
         inbounds.push(json!({
             "tag": "awg-bridge",
@@ -327,7 +387,7 @@ pub fn render_xray_config(
         if !node.enabled || node.host.is_empty() {
             continue;
         }
-        outbounds.push(render_xray_exit_outbound(node));
+        outbounds.push(render_xray_exit_outbound(node, health.get(&node.uuid)));
     }
 
     routing_rules.insert(
@@ -370,9 +430,14 @@ pub fn render_xray_config(
     })
 }
 
-fn render_xray_exit_outbound(node: &ExitNodeConfig) -> Value {
+fn render_xray_exit_outbound(node: &ExitNodeConfig, health: Option<&ExitNodeHealth>) -> Value {
     let tag = outbound_tag(&node.tag);
     if node.protocol == "vless_reality" {
+        let port = if health.map(|h| h.using_fallback_port).unwrap_or(false) && node.vless_fallback_port > 0 {
+            node.vless_fallback_port
+        } else {
+            node.port
+        };
         let fp = if node.vless_fingerprint.trim().is_empty() {
             "chrome"
         } else {
@@ -389,7 +454,7 @@ fn render_xray_exit_outbound(node: &ExitNodeConfig) -> Value {
             "settings": {
                 "vnext": [{
                     "address": node.host,
-                    "port": node.port,
+                    "port": port,
                     "users": [{
                         "id": node.vless_uuid,
                         "encryption": "none",
@@ -460,6 +525,17 @@ pub fn render_hysteria_yaml(
         out.push_str("  type: salamander\n");
         out.push_str("  salamander:\n");
         out.push_str(&format!("    password: {}\n\n", yaml_quote(&g.hysteria_obfs_password)));
+    }
+
+    if g.hysteria_up_mbps > 0 || g.hysteria_down_mbps > 0 {
+        out.push_str("bandwidth:\n");
+        if g.hysteria_up_mbps > 0 {
+            out.push_str(&format!("  up: {} mbps\n", g.hysteria_up_mbps));
+        }
+        if g.hysteria_down_mbps > 0 {
+            out.push_str(&format!("  down: {} mbps\n", g.hysteria_down_mbps));
+        }
+        out.push('\n');
     }
 
     if !g.hysteria_masquerade_url.is_empty() {
@@ -625,6 +701,18 @@ pub fn render_awg_conf(
     out.push_str(&format!("H2 = {}\n", g.awg_h2));
     out.push_str(&format!("H3 = {}\n", g.awg_h3));
     out.push_str(&format!("H4 = {}\n", g.awg_h4));
+    for (idx, val) in [
+        ("I1", &g.awg_i1),
+        ("I2", &g.awg_i2),
+        ("I3", &g.awg_i3),
+        ("I4", &g.awg_i4),
+        ("I5", &g.awg_i5),
+    ] {
+        let t = val.trim();
+        if !t.is_empty() {
+            out.push_str(&format!("{} = {}\n", idx, t));
+        }
+    }
 
     for client in cfg.clients.values() {
         if client_block_reason_for_cfg(cfg, client, usage, now_secs).is_some()
@@ -709,6 +797,15 @@ pub fn render_pf_anchor(
                     pf_range, g.hysteria_port
                 ));
             }
+        }
+    }
+
+    // 1b. AmneziaWG IPv6 NAT/masquerade for direct IPv6 egress (must stay in translation section before filter rules)
+    if g.ipv6_enabled && g.awg_enabled && !g.awg_subnet_v6.trim().is_empty() {
+        let v6_net = g.awg_subnet_v6.trim();
+        if v6_net.contains(':') && v6_net.bytes().all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'/') {
+            rdr_rules.push(format!("# AmneziaWG IPv6 egress NAT ({})", v6_net));
+            rdr_rules.push(format!("nat on egress inet6 from {} to any -> (egress:0)", v6_net));
         }
     }
 

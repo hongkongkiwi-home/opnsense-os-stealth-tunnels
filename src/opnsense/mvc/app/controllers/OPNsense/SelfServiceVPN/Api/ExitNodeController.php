@@ -20,8 +20,12 @@ class ExitNodeController extends ApiMutableModelControllerBase
             'priority', 'allow_self_service'
         ], 'priority');
 
-        $health = ExitNodeResolver::loadHealthState();
-        if (!empty($result['rows']) && is_array($result['rows'])) {
+        if (empty($result['rows']) || !is_array($result['rows'])) {
+            return $result;
+        }
+
+        try {
+            $health = ExitNodeResolver::loadHealthState();
             foreach ($result['rows'] as &$row) {
                 $uuid = $row['uuid'] ?? '';
                 $h = $health[$uuid] ?? null;
@@ -38,6 +42,8 @@ class ExitNodeController extends ApiMutableModelControllerBase
                 $row['last_error'] = $h['error'] ?? '';
             }
             unset($row);
+        } catch (\Throwable $e) {
+            // Return base search rows even if health state loading fails
         }
 
         return $result;
@@ -66,6 +72,20 @@ class ExitNodeController extends ApiMutableModelControllerBase
                 ];
             }
             $res['exitnode']['fallback_exit_node'] = $opts;
+            if ($uuid === null) {
+                $res['exitnode']['enabled'] = '1';
+                $res['exitnode']['country_code'] = !empty($res['exitnode']['country_code']) ? $res['exitnode']['country_code'] : 'US';
+                $res['exitnode']['country_name'] = !empty($res['exitnode']['country_name']) ? $res['exitnode']['country_name'] : 'United States';
+                $res['exitnode']['port'] = !empty($res['exitnode']['port']) ? $res['exitnode']['port'] : '1080';
+                $res['exitnode']['udp_enabled'] = '1';
+                $res['exitnode']['max_bandwidth_mbps'] = '0';
+                $res['exitnode']['max_connections'] = '0';
+                $res['exitnode']['priority'] = '100';
+                $res['exitnode']['allow_self_service'] = '1';
+                $res['exitnode']['health_check_url'] = !empty($res['exitnode']['health_check_url'])
+                    ? $res['exitnode']['health_check_url']
+                    : 'https://1.1.1.1/cdn-cgi/trace';
+            }
         }
         return $res;
     }

@@ -12,11 +12,64 @@ use std::io::{Read, Write};
 #[derive(Debug, Clone, Serialize)]
 pub struct ExportBundle {
     pub vless_uri: Option<String>,
+    pub vless_xhttp_uri: Option<String>,
     pub hysteria2_uri: Option<String>,
     pub awg_conf: Option<String>,
+    pub wg_plain_conf: Option<String>,
     pub amnezia_vpn_uri: Option<String>,
     pub backup_uris: Vec<String>,
     pub subscription_base64: String,
+}
+
+fn parse_preset_list_ids(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+        .collect()
+}
+
+fn preset_list_base_url(g: &GeneralConfig) -> String {
+    let base = g.portal_public_url.trim().trim_end_matches('/');
+    if !base.is_empty() {
+        format!("{}/lists", base)
+    } else if !g.public_host.trim().is_empty() {
+        format!("https://{}/lists", g.public_host.trim())
+    } else {
+        "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set".to_string()
+    }
+}
+
+pub fn build_vless_xhttp_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) -> Option<String> {
+    if !g.xray_xhttp_enabled || !c.enable_vless || !g.xray_enabled || c.vless_uuid.is_empty() || g.public_host.is_empty() {
+        return None;
+    }
+    let mut xhttp_port = g.xray_port.saturating_add(1000);
+    if xhttp_port == g.xray_port || xhttp_port == g.xray_fallback_port || xhttp_port == g.xray_api_port {
+        xhttp_port = 8444;
+    }
+    let path = if g.xray_xhttp_path.trim().is_empty() {
+        "/xhttp"
+    } else {
+        g.xray_xhttp_path.trim()
+    };
+    let sid = g
+        .xray_reality_short_ids
+        .split(',')
+        .map(|s| s.trim())
+        .find(|s| !s.is_empty())
+        .unwrap_or("");
+    let label = format!("{}-VLESS-XHTTP{}", c.name, suffix);
+    Some(format!(
+        "vless://{}@{}?encryption=none&security=reality&sni={}&fp={}&pbk={}&sid={}&type=xhttp&path={}#{}",
+        c.vless_uuid,
+        format_host_port(&g.public_host, xhttp_port),
+        pct_encode(&g.xray_reality_sni),
+        pct_encode(&g.xray_fingerprint),
+        pct_encode(&g.xray_reality_public_key),
+        pct_encode(sid),
+        pct_encode(path),
+        pct_encode(&label)
+    ))
 }
 
 fn pct_encode(s: &str) -> String {
@@ -129,6 +182,63 @@ pub fn build_awg_conf(g: &GeneralConfig, c: &ClientConfig) -> Option<String> {
         format!("H2 = {}", g.awg_h2),
         format!("H3 = {}", g.awg_h3),
         format!("H4 = {}", g.awg_h4),
+    ];
+    for (k, v) in [
+        ("I1", &g.awg_i1),
+        ("I2", &g.awg_i2),
+        ("I3", &g.awg_i3),
+        ("I4", &g.awg_i4),
+        ("I5", &g.awg_i5),
+    ] {
+        let t = v.trim();
+        if !t.is_empty() {
+            lines.push(format!("{} = {}", k, t));
+        }
+    }
+    lines.push(String::new());
+    lines.push("[Peer]".to_string());
+    lines.push(format!("PublicKey = {}", g.awg_public_key));
+    if !c.awg_preshared_key.is_empty() {
+        lines.push(format!("PresharedKey = {}", c.awg_preshared_key));
+    }
+    lines.push(if dual_stack {
+        "AllowedIPs = 0.0.0.0/0, ::/0".to_string()
+    } else {
+        "AllowedIPs = 0.0.0.0/0".to_string()
+    });
+    lines.push(format!("Endpoint = {}", format_host_port(&g.public_host, g.awg_port)));
+    lines.push("PersistentKeepalive = 25".to_string());
+    Some(lines.join("\n"))
+}
+
+/// Build a plain WireGuard `.conf` (omits AmneziaWG Jc/Jmin/Jmax/S1/S2/H1-H4/I1-I5 headers).
+pub fn build_wg_plain_conf(g: &GeneralConfig, c: &ClientConfig) -> Option<String> {
+    if !c.enable_awg
+        || !g.awg_enabled
+        || c.awg_private_key.is_empty()
+        || g.awg_public_key.is_empty()
+        || c.awg_address.is_empty()
+        || g.public_host.is_empty()
+    {
+        return None;
+    }
+    let dual_stack = g.ipv6_enabled && !c.awg_address_v6.is_empty();
+    let full_addr = if dual_stack {
+        format!("{}, {}", c.awg_address, c.awg_address_v6)
+    } else {
+        c.awg_address.clone()
+    };
+    let dns_val = if g.awg_exit_bridge_enabled && !c.exit_node.is_empty() {
+        g.awg_subnet.split('/').next().unwrap_or("10.66.66.1")
+    } else {
+        g.awg_dns.as_str()
+    };
+    let mut lines = vec![
+        "[Interface]".to_string(),
+        format!("PrivateKey = {}", c.awg_private_key),
+        format!("Address = {}", full_addr),
+        format!("DNS = {}", dns_val),
+        format!("MTU = {}", g.awg_mtu),
         String::new(),
         "[Peer]".to_string(),
         format!("PublicKey = {}", g.awg_public_key),
@@ -444,8 +554,14 @@ pub fn export_client_bundle(
         }
     }
 
+    let vless_xhttp_uri = build_vless_xhttp_uri(g, c, &suffix);
+    let wg_plain_conf = build_wg_plain_conf(g, c);
+
     let mut sub_lines = Vec::new();
     if let Some(ref u) = vless_uri {
+        sub_lines.push(u.as_str());
+    }
+    if let Some(ref u) = vless_xhttp_uri {
         sub_lines.push(u.as_str());
     }
     if let Some(ref u) = hysteria2_uri {
@@ -458,8 +574,10 @@ pub fn export_client_bundle(
 
     ExportBundle {
         vless_uri,
+        vless_xhttp_uri,
         hysteria2_uri,
         awg_conf,
+        wg_plain_conf,
         amnezia_vpn_uri,
         backup_uris,
         subscription_base64,
@@ -708,9 +826,28 @@ pub fn build_clash_yaml(
             out.push_str(&format!("      - {}\n", serde_json::to_string(n).unwrap()));
         }
     }
+    let preset_ids = parse_preset_list_ids(&g.sub_preset_lists);
+    if !preset_ids.is_empty() {
+        let base_url = preset_list_base_url(g);
+        out.push_str("\nrule-providers:\n");
+        for id in &preset_ids {
+            out.push_str(&format!(
+                "  {}:\n    type: http\n    behavior: domain\n    format: mrs\n    url: '{}/{}.mrs'\n    path: ./ruleset/{}.mrs\n    interval: 86400\n",
+                id, base_url, id, id
+            ));
+        }
+    }
     out.push_str("\nrules:\n");
     if g.sub_block_quic {
         out.push_str("  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT\n");
+    }
+    for id in &preset_ids {
+        let target = if id.contains("adblock") || id == "ads" || id.contains("reject") {
+            "REJECT"
+        } else {
+            "SelfService-VPN"
+        };
+        out.push_str(&format!("  - RULE-SET,{},{}\n", id, target));
     }
     if g.sub_routing_profile == "cn_whitelist" {
         out.push_str("  - GEOIP,PRIVATE,DIRECT,no-resolve\n  - GEOSITE,CN,DIRECT\n  - GEOIP,CN,DIRECT,no-resolve\n");
@@ -966,13 +1103,51 @@ pub fn build_singbox_subscription(
     all_outbounds.extend(outbounds);
     all_outbounds.push(json!({ "type": "direct", "tag": "direct" }));
 
+    let preset_ids = parse_preset_list_ids(&g.sub_preset_lists);
     let mut rules: Vec<Value> = Vec::new();
     if g.sub_block_quic {
         rules.push(json!({ "protocol": "quic", "action": "reject" }));
     }
+    for id in &preset_ids {
+        if id.contains("adblock") || id == "ads" || id.contains("reject") {
+            rules.push(json!({ "rule_set": [id], "action": "reject" }));
+        } else {
+            rules.push(json!({ "rule_set": [id], "outbound": "SelfService-VPN" }));
+        }
+    }
     rules.push(json!({ "ip_is_private": true, "outbound": "direct" }));
     if g.sub_routing_profile == "cn_whitelist" {
         rules.push(json!({ "rule_set": ["geosite-cn", "geoip-cn"], "outbound": "direct" }));
+    }
+
+    let mut rule_sets: Vec<Value> = Vec::new();
+    if !preset_ids.is_empty() {
+        let base_url = preset_list_base_url(g);
+        for id in &preset_ids {
+            rule_sets.push(json!({
+                "tag": id,
+                "type": "remote",
+                "format": "binary",
+                "url": format!("{}/{}.srs", base_url, id),
+                "download_detour": "SelfService-VPN"
+            }));
+        }
+    }
+    if g.sub_routing_profile == "cn_whitelist" {
+        rule_sets.push(json!({
+            "tag": "geosite-cn",
+            "type": "remote",
+            "format": "binary",
+            "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs",
+            "download_detour": "SelfService-VPN"
+        }));
+        rule_sets.push(json!({
+            "tag": "geoip-cn",
+            "type": "remote",
+            "format": "binary",
+            "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
+            "download_detour": "SelfService-VPN"
+        }));
     }
 
     let mut doc = json!({
@@ -982,6 +1157,9 @@ pub fn build_singbox_subscription(
             "final": "SelfService-VPN"
         }
     });
+    if !rule_sets.is_empty() {
+        doc["route"]["rule_set"] = json!(rule_sets);
+    }
 
     if g.sub_routing_profile == "cn_whitelist" {
         doc["dns"] = json!({
@@ -994,22 +1172,6 @@ pub fn build_singbox_subscription(
             ],
             "final": "dns-remote"
         });
-        doc["route"]["rule_set"] = json!([
-            {
-                "tag": "geosite-cn",
-                "type": "remote",
-                "format": "binary",
-                "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs",
-                "download_detour": "SelfService-VPN"
-            },
-            {
-                "tag": "geoip-cn",
-                "type": "remote",
-                "format": "binary",
-                "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
-                "download_detour": "SelfService-VPN"
-            }
-        ]);
     }
     doc
 }

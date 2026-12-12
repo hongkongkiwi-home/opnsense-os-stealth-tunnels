@@ -166,12 +166,26 @@ class ExitNodeResolver
                 }
                 continue;
             }
+            if ($isCongested && $overloadAction === 'block_new') {
+                return [
+                    'mode' => 'block',
+                    'outbound_tag' => 'block',
+                    'active_exit_uuid' => null,
+                    'active_exit_node' => null,
+                    'failed_over' => true,
+                    'throttled' => false,
+                    'primary_exit_uuid' => $primary,
+                    'chain' => $chain,
+                    'policy' => $policy,
+                ];
+            }
             return [
                 'mode' => 'exit_node',
                 'outbound_tag' => self::outboundTag((string)$node['tag']),
                 'active_exit_uuid' => $uuid,
                 'active_exit_node' => $node,
                 'failed_over' => ($idx > 0),
+                'throttled' => ($isCongested && $overloadAction === 'throttle_only'),
                 'primary_exit_uuid' => $primary,
                 'chain' => $chain,
                 'policy' => $policy,
@@ -186,6 +200,7 @@ class ExitNodeResolver
                 'active_exit_uuid' => $congestedFallback['uuid'],
                 'active_exit_node' => $congestedFallback['node'],
                 'failed_over' => ($congestedFallback['idx'] > 0),
+                'throttled' => true,
                 'primary_exit_uuid' => $primary,
                 'chain' => $chain,
                 'policy' => $policy,

@@ -130,6 +130,88 @@ class ConfigExporter
     }
 
     /**
+     * Build VLESS+Reality XHTTP/SplitHTTP URI when `xray_xhttp_enabled` is enabled.
+     *
+     * @param array<string, mixed> $general
+     * @param array<string, mixed> $client
+     * @param string $labelSuffix
+     * @return string
+     */
+    public static function buildVlessXhttpUri(array $general, array $client, string $labelSuffix = ''): string
+    {
+        if ((string)($general['xray_xhttp_enabled'] ?? '0') !== '1' || (string)($general['xray_enabled'] ?? '1') !== '1') {
+            return '';
+        }
+        $uuid = trim((string)($client['vless_uuid'] ?? ''));
+        $host = trim((string)($general['public_host'] ?? ''));
+        if ($uuid === '' || $host === '') {
+            return '';
+        }
+        $xrayPort = (int)($general['xray_port'] ?? 443);
+        $fbPort = (int)($general['xray_fallback_port'] ?? 0);
+        $apiPort = (int)($general['xray_api_port'] ?? 10085);
+        $xhttpPort = $xrayPort + 1000;
+        if ($xhttpPort === $xrayPort || $xhttpPort === $fbPort || $xhttpPort === $apiPort || $xhttpPort > 65535) {
+            $xhttpPort = 8444;
+        }
+        $path = trim((string)($general['xray_xhttp_path'] ?? '/xhttp')) ?: '/xhttp';
+        $shortIds = array_values(array_filter(array_map('trim', explode(',', (string)($general['xray_reality_short_ids'] ?? '')))));
+        $sid = $shortIds[0] ?? '';
+        $params = [
+            'encryption' => 'none',
+            'security' => 'reality',
+            'sni' => (string)($general['xray_reality_sni'] ?? 'www.cloudflare.com'),
+            'fp' => (string)($general['xray_fingerprint'] ?? 'chrome'),
+            'pbk' => (string)($general['xray_reality_public_key'] ?? ''),
+            'sid' => $sid,
+            'type' => 'xhttp',
+            'path' => $path,
+        ];
+        $name = trim((string)($client['name'] ?? 'vless')) . '-VLESS-XHTTP' . $labelSuffix;
+        return sprintf(
+            'vless://%s@%s?%s#%s',
+            rawurlencode($uuid),
+            self::formatHostPort($host, $xhttpPort),
+            http_build_query($params, '', '&', PHP_QUERY_RFC3986),
+            rawurlencode($name)
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $general
+     * @return string[]
+     */
+    private static function parsePresetListIds(array $general): array
+    {
+        $raw = (string)($general['sub_preset_lists'] ?? '');
+        $ids = [];
+        foreach (explode(',', $raw) as $part) {
+            $id = strtolower(trim($part));
+            if ($id !== '' && preg_match('/^[a-z0-9_\-]+$/', $id)) {
+                $ids[] = $id;
+            }
+        }
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * @param array<string, mixed> $general
+     * @return string
+     */
+    private static function presetListBaseUrl(array $general): string
+    {
+        $pub = rtrim(trim((string)($general['portal_public_url'] ?? '')), '/');
+        if ($pub !== '') {
+            return $pub . '/lists';
+        }
+        $host = trim((string)($general['public_host'] ?? ''));
+        if ($host !== '') {
+            return 'https://' . $host . '/lists';
+        }
+        return 'https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set';
+    }
+
+    /**
      * Build Hysteria2 URI (compatible with Shadowrocket, Sing-box, Nekoray, V2RayN, Hysteria2 CLI).
      *
      * @param array<string, mixed> $general
@@ -393,6 +475,12 @@ class ConfigExporter
         $lines[] = 'H2 = ' . (string)($general['awg_h2'] ?? '2');
         $lines[] = 'H3 = ' . (string)($general['awg_h3'] ?? '3');
         $lines[] = 'H4 = ' . (string)($general['awg_h4'] ?? '4');
+        foreach (['I1' => 'awg_i1', 'I2' => 'awg_i2', 'I3' => 'awg_i3', 'I4' => 'awg_i4', 'I5' => 'awg_i5'] as $k => $field) {
+            $v = trim((string)($general[$field] ?? ''));
+            if ($v !== '') {
+                $lines[] = $k . ' = ' . $v;
+            }
+        }
 
         $lines[] = '';
         $lines[] = '[Peer]';
@@ -405,6 +493,59 @@ class ConfigExporter
         $lines[] = 'Endpoint = ' . self::formatHostPort($host, $port);
         $lines[] = 'PersistentKeepalive = 25';
 
+        return implode("\n", $lines) . "\n";
+    }
+
+    /**
+     * Build plain WireGuard `.conf` without AmneziaWG Jc/Jmin/Jmax/S1/S2/H1-H4/I1-I5 headers.
+     *
+     * @param array<string, mixed> $general
+     * @param array<string, mixed> $client
+     * @return string
+     */
+    public static function buildWgPlainConf(array $general, array $client): string
+    {
+        $priv = trim((string)($client['awg_private_key'] ?? ''));
+        $srvPub = trim((string)($general['awg_public_key'] ?? ''));
+        $addr = trim((string)($client['awg_address'] ?? ''));
+        $host = trim((string)($general['public_host'] ?? ''));
+        $port = trim((string)($general['awg_port'] ?? '443'));
+        if ($priv === '' || $srvPub === '' || $addr === '' || $host === '') {
+            return '';
+        }
+        $dualStack = ((string)($general['ipv6_enabled'] ?? '0') === '1') && trim((string)($client['awg_address_v6'] ?? '')) !== '';
+        $fullAddr = $dualStack ? ($addr . ', ' . trim((string)$client['awg_address_v6'])) : $addr;
+        $lines = [
+            '[Interface]',
+            'PrivateKey = ' . $priv,
+            'Address = ' . $fullAddr,
+        ];
+        $dns = trim((string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8'));
+        $hasExitNode = trim((string)($client['exit_node'] ?? '')) !== '';
+        $exitBridge = ((string)($general['awg_exit_bridge_enabled'] ?? '1')) === '1';
+        if ($hasExitNode && $exitBridge) {
+            $gwIp = explode('/', trim((string)($general['awg_subnet'] ?? '10.66.66.1/24')))[0];
+            if ($gwIp !== '') {
+                $dns = $gwIp;
+            }
+        }
+        if ($dns !== '') {
+            $lines[] = 'DNS = ' . $dns;
+        }
+        $mtu = trim((string)($general['awg_mtu'] ?? '1280'));
+        if ($mtu !== '') {
+            $lines[] = 'MTU = ' . $mtu;
+        }
+        $lines[] = '';
+        $lines[] = '[Peer]';
+        $lines[] = 'PublicKey = ' . $srvPub;
+        $psk = trim((string)($client['awg_preshared_key'] ?? ''));
+        if ($psk !== '') {
+            $lines[] = 'PresharedKey = ' . $psk;
+        }
+        $lines[] = 'AllowedIPs = ' . ($dualStack ? '0.0.0.0/0, ::/0' : '0.0.0.0/0');
+        $lines[] = 'Endpoint = ' . self::formatHostPort($host, $port);
+        $lines[] = 'PersistentKeepalive = 25';
         return implode("\n", $lines) . "\n";
     }
 
@@ -583,12 +724,22 @@ class ConfigExporter
             }
         }
 
-        $uris = array_values(array_filter(array_merge([$vlessUri, $hysteriaUri], $backupUris)));
+        $vlessXhttpUri = ((string)($client['enable_vless'] ?? '0') === '1')
+            ? self::buildVlessXhttpUri($general, $client, $suffix)
+            : '';
+
+        $wgPlainConf = ((string)($client['enable_awg'] ?? '0') === '1' && (string)($general['awg_enabled'] ?? '1') === '1')
+            ? self::buildWgPlainConf($general, $client)
+            : '';
+
+        $uris = array_values(array_filter(array_merge([$vlessUri, $vlessXhttpUri, $hysteriaUri], $backupUris)));
 
         return [
             'vless_uri' => $vlessUri,
+            'vless_xhttp_uri' => $vlessXhttpUri,
             'hysteria2_uri' => $hysteriaUri,
             'awg_conf' => $awgConf,
+            'wg_plain_conf' => $wgPlainConf,
             'amnezia_vpn_uri' => $amneziaVpnUri,
             'backup_uris' => $backupUris,
             'subscription_base64' => base64_encode(implode("\n", $uris)),
@@ -865,10 +1016,29 @@ class ConfigExporter
                 $yaml[] = '      - ' . json_encode($n);
             }
         }
+        $presetIds = self::parsePresetListIds($general);
+        if (!empty($presetIds)) {
+            $baseUrl = self::presetListBaseUrl($general);
+            $yaml[] = '';
+            $yaml[] = 'rule-providers:';
+            foreach ($presetIds as $pid) {
+                $yaml[] = "  {$pid}:";
+                $yaml[] = '    type: http';
+                $yaml[] = '    behavior: domain';
+                $yaml[] = '    format: mrs';
+                $yaml[] = "    url: '{$baseUrl}/{$pid}.mrs'";
+                $yaml[] = "    path: ./ruleset/{$pid}.mrs";
+                $yaml[] = '    interval: 86400';
+            }
+        }
         $yaml[] = '';
         $yaml[] = 'rules:';
         if ($blockQuic) {
             $yaml[] = '  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT';
+        }
+        foreach ($presetIds as $pid) {
+            $target = (str_contains($pid, 'adblock') || $pid === 'ads' || str_contains($pid, 'reject')) ? 'REJECT' : 'SelfService-VPN';
+            $yaml[] = "  - RULE-SET,{$pid},{$target}";
         }
         if ($routingProfile === 'cn_whitelist') {
             $yaml[] = '  - GEOIP,PRIVATE,DIRECT,no-resolve';
@@ -1116,9 +1286,17 @@ class ConfigExporter
             ]
         );
 
+        $presetIds = self::parsePresetListIds($general);
         $rules = [];
         if ($blockQuic) {
             $rules[] = ['protocol' => 'quic', 'action' => 'reject'];
+        }
+        foreach ($presetIds as $pid) {
+            if (str_contains($pid, 'adblock') || $pid === 'ads' || str_contains($pid, 'reject')) {
+                $rules[] = ['rule_set' => [$pid], 'action' => 'reject'];
+            } else {
+                $rules[] = ['rule_set' => [$pid], 'outbound' => 'SelfService-VPN'];
+            }
         }
         if ($routingProfile === 'cn_whitelist') {
             $rules[] = ['ip_is_private' => true, 'outbound' => 'direct'];
@@ -1132,6 +1310,19 @@ class ConfigExporter
                 'final' => 'SelfService-VPN',
             ],
         ];
+        $ruleSets = [];
+        if (!empty($presetIds)) {
+            $baseUrl = self::presetListBaseUrl($general);
+            foreach ($presetIds as $pid) {
+                $ruleSets[] = [
+                    'tag' => $pid,
+                    'type' => 'remote',
+                    'format' => 'binary',
+                    'url' => "{$baseUrl}/{$pid}.srs",
+                    'download_detour' => 'SelfService-VPN',
+                ];
+            }
+        }
         if ($routingProfile === 'cn_whitelist') {
             $doc['dns'] = [
                 'servers' => [
@@ -1143,22 +1334,23 @@ class ConfigExporter
                 ],
                 'final' => 'dns-remote',
             ];
-            $doc['route']['rule_set'] = [
-                [
-                    'tag' => 'geosite-cn',
-                    'type' => 'remote',
-                    'format' => 'binary',
-                    'url' => 'https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs',
-                    'download_detour' => 'SelfService-VPN',
-                ],
-                [
-                    'tag' => 'geoip-cn',
-                    'type' => 'remote',
-                    'format' => 'binary',
-                    'url' => 'https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs',
-                    'download_detour' => 'SelfService-VPN',
-                ],
+            $ruleSets[] = [
+                'tag' => 'geosite-cn',
+                'type' => 'remote',
+                'format' => 'binary',
+                'url' => 'https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs',
+                'download_detour' => 'SelfService-VPN',
             ];
+            $ruleSets[] = [
+                'tag' => 'geoip-cn',
+                'type' => 'remote',
+                'format' => 'binary',
+                'url' => 'https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs',
+                'download_detour' => 'SelfService-VPN',
+            ];
+        }
+        if (!empty($ruleSets)) {
+            $doc['route']['rule_set'] = $ruleSets;
         }
 
         return (string)json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);

@@ -4,6 +4,30 @@ All notable changes to `os-selfservicevpn` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-13
+
+### Added
+
+- **Advanced Mode Toggle & Mesh Tab Gating**: Non-essential settings, `Backup Servers`, and `Preset Rule Lists` tabs are hidden unless **Advanced** is toggled; `Mesh Network` tab is hidden unless `mesh_enabled` is checked in Settings.
+- **Prepopulated Defaults on `+` Add Forms**: Clients, Exit Nodes, Portal Users, Backup Servers, and Mesh Peers prepopulate sensible defaults and generated keys/tokens/IPs when opening the Add dialog.
+- **Fully Wired Exit Node & Mesh Fields**:
+  - `max_bandwidth_mbps` now measures real throughput (`current_mbps`) via `compute_exit_mbps()` deltas.
+  - `overload_action` supports `failover_next`, `block_new`, and `throttle_only` across both Rust daemon and `ExitNodeResolver.php`.
+  - `health_check_url` supports custom HTTP health-check probes through SOCKS5/HTTP upstreams.
+  - `udp_enabled = false` emits an Xray UDP block rule for that client.
+  - `vless_fallback_port` automatically activates when the primary mesh port fails TCP probing.
+- **User-Level Traffic Quota Visibility**: `/api/me` exposes `user_quota_gb` and `user_used_bytes`; the Self-Service Portal displays aggregate user traffic quota and per-device `↑ TX / ↓ RX` + `last_seen`; Admin `#grid-users` shows the `Traffic / Quota` column.
+- **Admin UI Workflows**: First-run onboarding checklist banner, per-core Start/Restart/Stop buttons (`core_ctl.sh`), Live Service Logs modal (`read_logs.sh`), Mesh Peer Revoke button + `mesh-revoke` CLI, Portal User Token Rotation, Backup Server TCP/TLS reachability test, clickable Exit Node Health detail modal, Clients bulk toolbar (`Enable` / `Disable` / `Reset Usage`), and plugin JSON Config Export/Import.
+- **Self-Service Portal Upgrades**: Post-creation Edit Device modal (rename + protocol toggles), All-Devices subscription token rotation, one-tap app import deep-links (`Shadowrocket`, `Clash / Mihomo`, `Sing-Box`, `Hiddify`, `Surge`, `Loon`), collapsible Quick Setup Guide, and Plain WireGuard `.conf` export.
+- **VPN Stack & Subscription Upgrades**: Optional XHTTP/SplitHTTP Reality inbound (`xray_xhttp_enabled`), Hysteria2 Brutal bandwidth (`hysteria_up_mbps` / `hysteria_down_mbps`), OPNsense Trust/ACME certificate selector (`hysteria_cert_ref`), AmneziaWG 1.5/2.0 CPS packets (`I1`–`I5`), AWG IPv6 PF `nat` egress rule (ordered before filter rules), attachable Preset Rule Lists (`sub_preset_lists` in Clash `rule-providers` & Sing-Box `route.rule_set`), and Plain WireGuard `.conf` (`?format=wg`).
+- **OPNsense Dashboard Widget & Uninstall Script**: Added `SelfServiceVPN.js` + `Metadata/SelfServiceVPN.xml` dashboard widget and `scripts/uninstall.sh` (`--purge`).
+
+### Fixed
+
+- Fixed endless loading spinner on empty `Clients` / `Exit Nodes` tabs with lazy Bootgrid init, empty-rows short-circuiting, and a scoped `ajaxError` banner.
+- Fixed FreeBSD PF anchor rule ordering (`nat`/`rdr` strictly before `pass`/`block`), `ipv6_only` IPv4 leak blocking, loopback-only `X-Forwarded-*`, and `src/usr/` packaging copy path.
+- Fixed `.ssvpn-advanced-only` CSS specificity so Bootstrap nav tabs hide properly when Advanced mode is unchecked.
+
 ## [1.0.0] - 2026-12-12
 
 ### Added

@@ -22,7 +22,22 @@ class MeshController extends ApiMutableModelControllerBase
 
     public function getAction($uuid = null)
     {
-        return $this->getBase('peer', 'meshpeers.peer', $uuid);
+        $res = $this->getBase('peer', 'meshpeers.peer', $uuid);
+        if ($uuid === null && isset($res['peer']) && is_array($res['peer'])) {
+            $res['peer']['enabled'] = '1';
+            $res['peer']['max_connections'] = '0';
+            $res['peer']['max_bandwidth_mbps'] = '0';
+            if (empty($res['peer']['peer_id'])) {
+                $res['peer']['peer_id'] = 'peer-' . strtolower(substr(ConfigExporter::generateToken(8), 0, 8));
+            }
+            if (empty($res['peer']['vless_uuid'])) {
+                $res['peer']['vless_uuid'] = ConfigExporter::generateUuidV4();
+            }
+            if (empty($res['peer']['shared_secret'])) {
+                $res['peer']['shared_secret'] = ConfigExporter::generateToken(32);
+            }
+        }
+        return $res;
     }
 
     public function addAction()
@@ -101,6 +116,24 @@ class MeshController extends ApiMutableModelControllerBase
         }
         $backend = new Backend();
         $raw = trim((string)$backend->configdRun('selfservicevpn meshsync'));
+        $decoded = json_decode($raw, true);
+        return is_array($decoded) ? $decoded : ['status' => 'ok', 'raw' => $raw];
+    }
+
+    /**
+     * Revoke a paired mesh peer by UUID (best-effort remote notify + local removal + reconfigure).
+     */
+    public function revokeAction($uuid = null)
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'error', 'message' => 'POST required'];
+        }
+        $id = trim((string)$uuid);
+        if ($id === '' || !preg_match('/^[A-Za-z0-9\-]+$/', $id)) {
+            return ['status' => 'error', 'message' => 'Invalid peer UUID'];
+        }
+        $backend = new Backend();
+        $raw = trim((string)$backend->configdpRun('selfservicevpn meshrevoke', [$id]));
         $decoded = json_decode($raw, true);
         return is_array($decoded) ? $decoded : ['status' => 'ok', 'raw' => $raw];
     }

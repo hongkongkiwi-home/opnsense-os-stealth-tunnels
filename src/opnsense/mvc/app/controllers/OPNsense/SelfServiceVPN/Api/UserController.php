@@ -14,15 +14,66 @@ class UserController extends ApiMutableModelControllerBase
 
     public function searchAction()
     {
-        return $this->searchBase('users.user', [
+        $res = $this->searchBase('users.user', [
             'enabled', 'username', 'display_name', 'email', 'opnsense_user',
             'max_clients', 'quota_gb', 'allow_exit_nodes', 'subscription_token'
         ], 'username');
+        if (empty($res['rows']) || !is_array($res['rows'])) {
+            return $res;
+        }
+        try {
+            $usagePath = '/var/db/selfservicevpn_usage.json';
+            $usage = [];
+            if (is_file($usagePath)) {
+                $raw = @file_get_contents($usagePath);
+                $dec = is_string($raw) ? json_decode($raw, true) : null;
+                if (is_array($dec)) {
+                    $usage = $dec;
+                }
+            }
+            $clientModel = new \OPNsense\SelfServiceVPN\Client();
+            $usedByUser = [];
+            foreach ($clientModel->clients->client->iterateItems() as $cUuid => $cNode) {
+                $owner = (string)$cNode->owner_user;
+                if ($owner === '') {
+                    continue;
+                }
+                $u = $usage[$cUuid] ?? null;
+                if (is_array($u)) {
+                    $tot = (int)($u['tx_bytes'] ?? 0) + (int)($u['rx_bytes'] ?? 0);
+                    $usedByUser[$owner] = ($usedByUser[$owner] ?? 0) + $tot;
+                }
+            }
+            foreach ($res['rows'] as &$row) {
+                $uUuid = (string)($row['uuid'] ?? '');
+                $used = (int)($usedByUser[$uUuid] ?? 0);
+                $qgb = (int)($row['quota_gb'] ?? 0);
+                $usedGb = round($used / 1073741824, 2);
+                $row['used_bytes'] = $used;
+                $row['quota_display'] = $qgb > 0 ? ($usedGb . ' / ' . $qgb . ' GB') : ($usedGb . ' GB / ∞');
+            }
+            unset($row);
+        } catch (\Throwable $e) {
+            // Keep grid usable even if usage enrichment fails
+        }
+        return $res;
     }
 
     public function getAction($uuid = null)
     {
-        return $this->getBase('user', 'users.user', $uuid);
+        $res = $this->getBase('user', 'users.user', $uuid);
+        if ($uuid === null && isset($res['user']) && is_array($res['user'])) {
+            $general = new General();
+            $res['user']['enabled'] = '1';
+            $res['user']['max_clients'] = (string)((int)($general->portal_default_max_clients ?: 5));
+            $res['user']['quota_gb'] = '0';
+            $res['user']['allow_exit_nodes'] = ((string)$general->portal_allow_exit_node_pick === '0') ? '0' : '1';
+            $res['user']['allow_backup_servers'] = '0';
+            if (empty($res['user']['subscription_token'])) {
+                $res['user']['subscription_token'] = ConfigExporter::generateToken(24);
+            }
+        }
+        return $res;
     }
 
     public function addAction()
@@ -70,6 +121,31 @@ class UserController extends ApiMutableModelControllerBase
             $model->serializeToConfig();
             Config::getInstance()->save();
         }
+        $general = (new General())->getNodes();
+        $pubUrl = rtrim(trim((string)($general['portal_public_url'] ?? '')), '/');
+        return [
+            'status' => 'ok',
+            'username' => (string)$node->username,
+            'subscription_token' => $tok,
+            'sub_path' => '/sub/' . $tok,
+            'sub_url' => $pubUrl !== '' ? ($pubUrl . '/sub/' . $tok) : '',
+        ];
+    }
+
+    public function rotateTokenAction($uuid)
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'error', 'message' => 'POST required'];
+        }
+        $model = $this->getModel();
+        $node = $model->users->user->$uuid ?? null;
+        if ($node === null) {
+            return ['status' => 'not_found'];
+        }
+        $tok = ConfigExporter::generateToken(24);
+        $node->subscription_token = $tok;
+        $model->serializeToConfig();
+        Config::getInstance()->save();
         $general = (new General())->getNodes();
         $pubUrl = rtrim(trim((string)($general['portal_public_url'] ?? '')), '/');
         return [

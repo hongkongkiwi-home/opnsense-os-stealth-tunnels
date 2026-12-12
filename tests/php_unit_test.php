@@ -222,4 +222,33 @@ assertTrue(!str_contains($clashOff, 'type: vless') && !str_contains($clashOff, '
 $sbOff = ConfigExporter::buildSingboxSubscription($genOff, [['client' => $c, 'exit_node' => $exitNodes['en-us']]]);
 assertTrue(!str_contains($sbOff, '"type": "vless"') && !str_contains($sbOff, '"type": "hysteria2"'), 'sing-box omits globally disabled protocols');
 
+// 9. Test P0/P1 additions: overload_action (block_new / throttle_only), plain WG, XHTTP URI, AWG I1, preset lists
+$exitBlock = $exitNodes;
+$exitBlock['en-us']['overload_action'] = 'block_new';
+$healthCong = ['en-us' => ['healthy' => true, 'congested' => true], 'en-uk' => ['healthy' => true]];
+$rBlock = ExitNodeResolver::resolveForClient($client, $exitBlock, $healthCong, 'fallback_then_direct');
+assertTrue($rBlock['mode'] === 'block' && $rBlock['failed_over'] === true, 'overload_action block_new blocks when congested');
+
+$exitThr = $exitNodes;
+$exitThr['en-us']['overload_action'] = 'throttle_only';
+$rThr = ExitNodeResolver::resolveForClient($client, $exitThr, $healthCong, 'fallback_then_direct');
+assertTrue($rThr['outbound_tag'] === 'exit-us-res' && !empty($rThr['throttled']), 'overload_action throttle_only keeps route and marks throttled');
+
+$genExt = array_merge($general, [
+    'xray_xhttp_enabled' => '1',
+    'xray_xhttp_path' => '/xhttp',
+    'awg_i1' => '<b 0xc0ffee>',
+    'sub_preset_lists' => 'openai,adblock',
+]);
+$wgPlain = ConfigExporter::buildWgPlainConf($genExt, $c);
+assertTrue(str_contains($wgPlain, '[Interface]') && !str_contains($wgPlain, 'Jc =') && !str_contains($wgPlain, 'I1 ='), 'plain WG omits AWG headers');
+$awgCps = ConfigExporter::buildAmneziaWgConf($genExt, $c);
+assertTrue(str_contains($awgCps, 'I1 = <b 0xc0ffee>'), 'AWG conf emits I1');
+$xhttpUri = ConfigExporter::buildVlessXhttpUri($genExt, $c);
+assertTrue(str_contains($xhttpUri, 'type=xhttp') && str_contains($xhttpUri, 'path=%2Fxhttp'), 'VLESS XHTTP URI generated');
+$clashPreset = ConfigExporter::buildClashSubscription($genExt, [['client' => $c, 'exit_node' => null]]);
+assertTrue(str_contains($clashPreset, 'rule-providers:') && str_contains($clashPreset, 'RULE-SET,openai,SelfService-VPN') && str_contains($clashPreset, 'RULE-SET,adblock,REJECT'), 'clash attaches preset rule lists');
+$sbPreset = ConfigExporter::buildSingboxSubscription($genExt, [['client' => $c, 'exit_node' => null]]);
+assertTrue(str_contains($sbPreset, 'openai.srs') && str_contains($sbPreset, 'adblock.srs'), 'sing-box attaches preset rule sets');
+
 echo "ALL PHP UNIT TESTS PASSED\n";

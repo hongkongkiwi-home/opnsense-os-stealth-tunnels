@@ -1102,6 +1102,7 @@ pub fn cmd_mesh_sync(
                         active_connections: active_conns,
                         current_mbps: 0.0,
                         congested: false,
+                        using_fallback_port: false,
                     };
                     let mut h = apply_hysteresis(prev_h.as_ref(), raw_probe, 2, 2);
                     let mut cap_node = node.clone();
@@ -1162,5 +1163,50 @@ pub fn cmd_mesh_sync(
             })
         );
     }
+    Ok(())
+}
+
+/// Revoke a paired mesh peer by UUID: best-effort notify remote router, remove locally via PHP helper, and reconfigure.
+pub fn cmd_mesh_revoke(
+    config_xml: &str,
+    health_file: &str,
+    usage_file: &str,
+    peer_uuid: &str,
+) -> Result<(), String> {
+    let cfg = load_from_opnsense_xml(config_xml)?;
+    let Some(peer) = cfg.mesh_peers.get(peer_uuid) else {
+        return Err(format!("Mesh peer '{}' not found", peer_uuid));
+    };
+    let mut remote_notified = false;
+    if !peer.peer_api_url.trim().is_empty() && !peer.shared_secret.trim().is_empty() {
+        let base = peer.peer_api_url.trim().trim_end_matches('/');
+        let path = "/api/mesh/revoke";
+        let url = format!("{}{}", base, path);
+        let ts = now_epoch();
+        let body = "{}";
+        let sig = sign_mesh_request(&peer.shared_secret, "POST", path, ts, body.as_bytes());
+        let ts_s = ts.to_string();
+        let headers = [
+            ("Content-Type", "application/json"),
+            ("X-Mesh-Peer-Id", peer.peer_id.as_str()),
+            ("X-Mesh-Timestamp", ts_s.as_str()),
+            ("X-Mesh-Signature", sig.as_str()),
+        ];
+        if let Ok((code, _)) = mesh_http_request("POST", &url, &headers, Some(body), 5) {
+            remote_notified = (200..300).contains(&code);
+        }
+    }
+    let rev = json!({ "peer_id": peer.peer_id });
+    call_mesh_manage("revoke_peer", &rev)?;
+    let _ = crate::reconfigure_now(config_xml, health_file, usage_file);
+    println!(
+        "{}",
+        json!({
+            "status": "ok",
+            "revoked_uuid": peer_uuid,
+            "peer_id": peer.peer_id,
+            "remote_notified": remote_notified
+        })
+    );
     Ok(())
 }

@@ -48,7 +48,7 @@ Running modern anti-censorship VPN stacks on OPNsense usually means juggling sca
 > The showcase visuals below illustrate the control plane, export modal, and self-service portal layout.
 
 ### OPNsense Admin Dashboard
-Native **VPN → Self-Service VPN** control plane with live service status cards, 7 management tabs (`Clients`, `Exit Nodes (Residential)`, `Mesh Network`, `Emergency Backup Servers`, `Portal Users`, `Preset Rule Lists`, `Server & Portal Settings`), protocol badges, traffic quota bars, active residential exit routes, and instant QR/Reset/Token-Rotate actions.
+Native **VPN → Self-Service VPN** control plane with live service status cards (with per-core Start/Restart/Stop controls), a **Logs** viewer modal, a **First-Run Setup Checklist** banner, an **Advanced** toggle (showing `Backup Servers`, `Preset Rule Lists`, and advanced tuning fields on demand), **Mesh Network** tab gating (visible only when `mesh_enabled` is enabled), protocol badges, traffic quota bars, active residential exit routes with clickable health detail modal, bulk client actions, and instant QR/Reset/Token-Rotate actions. An **OPNsense Dashboard Widget** (`SelfServiceVPN`) is also included.
 
 ![OPNsense Admin Dashboard](docs/images/admin-dashboard.png)
 
@@ -71,9 +71,12 @@ Real-time anti-censorship posture checks alongside upstream residential exit-nod
 
 ## Features
 
-- **VLESS + Reality (Xray-core)** — XTLS-Vision with a **non-443 TCP fallback port** (default `2053`) to survive TCP/443 disruptions.
-- **Hysteria2 (QUIC)** — **Salamander** obfuscation, masquerade, and **UDP port hopping (`mport`)** via FreeBSD PF redirect anchors.
-- **AmneziaWG (Anti-DPI WireGuard)** — 1-click randomizer for `Jc/Jmin/Jmax/S1/S2/H1`–`H4` with zero-downtime `awg syncconf` and optional Xray transparent exit-node bridge.
+- **VLESS + Reality (Xray-core)** — XTLS-Vision with a **non-443 TCP fallback port** (default `2053`) and optional **XHTTP / SplitHTTP Reality** inbound (`xray_xhttp_enabled`).
+- **Hysteria2 (QUIC)** — **Salamander** obfuscation, masquerade, **UDP port hopping (`mport`)** via FreeBSD PF redirect anchors, **Brutal bandwidth shaping**, and **OPNsense Trust / ACME certificate picker**.
+- **AmneziaWG (Anti-DPI WireGuard)** — 1-click randomizer for `Jc/Jmin/Jmax/S1/S2/H1`–`H4`, optional **AWG 1.5/2.0 CPS packets (`I1`–`I5`)**, plain WireGuard `.conf` export (`?format=wg`), zero-downtime `awg syncconf`, and optional Xray transparent exit-node bridge.
+- **Preset Rule Lists Attachment** — Inject selected catalog IDs (`sub_preset_lists`, e.g., `openai,netflix,adblock`) into generated Clash `rule-providers` and Sing-Box `route.rule_set` profiles.
+- **Self-Service Portal UX** — Aggregate user quota & per-device TX/RX + `last_seen`, post-creation Edit Device modal, All-Devices token rotation, one-tap app deep-links (`Shadowrocket`, `Clash`, `Sing-Box`, `Hiddify`, `Surge`, `Loon`), and collapsible Quick Setup Guide.
+- **Clean Uninstall** — Run `sh scripts/uninstall.sh` (or `--purge` to remove `/var/db/selfservicevpn_*`).
 - **Residential / Country Exit Nodes** — SOCKS5/HTTP upstreams with per-client routing, IPv4-only / IPv6-only / Dual-Stack family-aware routing, connection & bandwidth caps with **90% graceful spillover + PF state caps**, hysteresis health checks, automatic failover chains, and strict kill-switch + UDP leak guard (`fallback_then_block` / `fallback_then_direct` / `direct_only`).
 - **IPv4 + IPv6 Dual-Stack** — Safe IPv4-only default when a router lacks IPv6, with a 1-checkbox Dual-Stack upgrade and RFC 3986 IPv6 URI bracketing.
 - **Residential Router Mesh** *(opt-in)* — Off by default; 1-click invite/pair via `ssvpn-mesh://` tokens, HMAC-SHA256 signed heartbeats with anti-replay protection, and strict anti-loop Xray routing so inbound mesh peers always exit via WAN.

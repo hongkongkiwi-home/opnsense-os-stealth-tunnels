@@ -72,25 +72,29 @@ class ClientController extends ApiMutableModelControllerBase
             'quota_gb', 'expiry_date'
         ], 'name');
 
-        $general = new General();
-        $exitModel = new ExitNode();
-        $exitMap = [];
-        foreach ($exitModel->exitnodes->exitnode->iterateItems() as $uuid => $node) {
-            $exitMap[$uuid] = $node->getNodes();
-        }
-        $health = ExitNodeResolver::loadHealthState();
-        $globalPolicy = (string)$general->exit_failover_policy ?: 'fallback_then_direct';
-        $usageMap = [];
-        $usageFile = '/var/db/selfservicevpn_usage.json';
-        if (is_file($usageFile)) {
-            $decodedUsage = json_decode((string)@file_get_contents($usageFile), true);
-            if (is_array($decodedUsage)) {
-                $usageMap = $decodedUsage;
-            }
+        if (empty($result['rows']) || !is_array($result['rows'])) {
+            return $result;
         }
 
-        $clientModel = new Client();
-        if (!empty($result['rows']) && is_array($result['rows'])) {
+        try {
+            $general = new General();
+            $exitModel = new ExitNode();
+            $exitMap = [];
+            foreach ($exitModel->exitnodes->exitnode->iterateItems() as $uuid => $node) {
+                $exitMap[$uuid] = $node->getNodes();
+            }
+            $health = ExitNodeResolver::loadHealthState();
+            $globalPolicy = (string)$general->exit_failover_policy ?: 'fallback_then_direct';
+            $usageMap = [];
+            $usageFile = '/var/db/selfservicevpn_usage.json';
+            if (is_file($usageFile)) {
+                $decodedUsage = json_decode((string)@file_get_contents($usageFile), true);
+                if (is_array($decodedUsage)) {
+                    $usageMap = $decodedUsage;
+                }
+            }
+
+            $clientModel = new Client();
             foreach ($result['rows'] as &$row) {
                 $uuid = $row['uuid'] ?? '';
                 $rawNode = $clientModel->clients->client->$uuid ?? null;
@@ -115,6 +119,8 @@ class ClientController extends ApiMutableModelControllerBase
                 }
             }
             unset($row);
+        } catch (\Throwable $e) {
+            // Return base search rows even if optional stats/exit enrichment fails
         }
 
         return $result;
@@ -122,7 +128,46 @@ class ClientController extends ApiMutableModelControllerBase
 
     public function getAction($uuid = null)
     {
-        return $this->getBase('client', 'clients.client', $uuid);
+        $res = $this->getBase('client', 'clients.client', $uuid);
+        if ($uuid === null && isset($res['client']) && is_array($res['client'])) {
+            $general = new General();
+            $clientModel = new Client();
+            $res['client']['enabled'] = '1';
+            $anyGlobal = (string)$general->xray_enabled === '1'
+                || (string)$general->hysteria_enabled === '1'
+                || (string)$general->awg_enabled === '1';
+            $res['client']['enable_vless'] = (!$anyGlobal || (string)$general->xray_enabled === '1') ? '1' : '0';
+            $res['client']['enable_hysteria'] = (!$anyGlobal || (string)$general->hysteria_enabled === '1') ? '1' : '0';
+            $res['client']['enable_awg'] = (!$anyGlobal || (string)$general->awg_enabled === '1') ? '1' : '0';
+            $res['client']['quota_gb'] = '0';
+            $res['client']['enable_backup_servers'] = '0';
+            if (empty($res['client']['vless_uuid'])) {
+                $res['client']['vless_uuid'] = ConfigExporter::generateUuidV4();
+            }
+            if (empty($res['client']['hysteria_password'])) {
+                $res['client']['hysteria_password'] = ConfigExporter::generatePassword(24);
+            }
+            if (empty($res['client']['awg_private_key']) || empty($res['client']['awg_public_key'])) {
+                try {
+                    $pair = ConfigExporter::generateWireGuardKeypair();
+                    $res['client']['awg_private_key'] = $pair['private_key'];
+                    $res['client']['awg_public_key'] = $pair['public_key'];
+                } catch (\Throwable $e) {
+                    // Leave blank if WireGuard keygen unavailable
+                }
+            }
+            if (empty($res['client']['awg_address'])) {
+                $subnet = trim((string)$general->awg_subnet) ?: '10.66.66.1/24';
+                $res['client']['awg_address'] = $clientModel->allocateNextAwgAddress($subnet);
+            }
+            if (empty($res['client']['awg_address_v6']) && (string)$general->ipv6_enabled === '1') {
+                $subnetV6 = trim((string)$general->awg_subnet_v6);
+                if ($subnetV6 !== '') {
+                    $res['client']['awg_address_v6'] = $clientModel->allocateNextAwgAddressV6($subnetV6);
+                }
+            }
+        }
+        return $res;
     }
 
     public function addAction()
@@ -280,5 +325,53 @@ class ClientController extends ApiMutableModelControllerBase
         $clientModel->serializeToConfig();
         Config::getInstance()->save();
         return ['status' => 'ok', 'subscription_token' => $newTok];
+    }
+
+    /**
+     * Bulk action across selected client UUIDs (enable, disable, reset_usage).
+     */
+    public function bulkAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'error', 'message' => 'POST required'];
+        }
+        $op = strtolower(trim((string)$this->request->getPost('op', 'string', '')));
+        if (!in_array($op, ['enable', 'disable', 'reset_usage'], true)) {
+            return ['status' => 'error', 'message' => 'Invalid bulk operation'];
+        }
+        $rawUuids = $this->request->getPost('uuids');
+        if (is_string($rawUuids)) {
+            $rawUuids = array_filter(array_map('trim', explode(',', $rawUuids)));
+        }
+        if (!is_array($rawUuids) || empty($rawUuids)) {
+            return ['status' => 'error', 'message' => 'No clients selected'];
+        }
+        $count = 0;
+        if ($op === 'reset_usage') {
+            $backend = new Backend();
+            foreach ($rawUuids as $u) {
+                $clean = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$u);
+                if ($clean !== '') {
+                    $backend->configdpRun('selfservicevpn resetusage', [$clean]);
+                    $count++;
+                }
+            }
+            return ['status' => 'ok', 'op' => $op, 'count' => $count];
+        }
+        $clientModel = new Client();
+        $flag = ($op === 'enable') ? '1' : '0';
+        foreach ($rawUuids as $u) {
+            $clean = (string)$u;
+            $node = $clientModel->clients->client->$clean ?? null;
+            if ($node !== null) {
+                $node->enabled = $flag;
+                $count++;
+            }
+        }
+        if ($count > 0) {
+            $clientModel->serializeToConfig();
+            Config::getInstance()->save();
+        }
+        return ['status' => 'ok', 'op' => $op, 'count' => $count];
     }
 }

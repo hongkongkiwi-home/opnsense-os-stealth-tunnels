@@ -88,6 +88,19 @@
         <type>text</type>
         <advanced>true</advanced>
     </field>
+    <field>
+        <id>general.xray_xhttp_enabled</id>
+        <label>Enable XHTTP / SplitHTTP Reality Inbound</label>
+        <type>checkbox</type>
+        <help>Adds a secondary VLESS+Reality XHTTP transport inbound (port + 1000 or 8444) for strict DPI / CDN-friendly fallback.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.xray_xhttp_path</id>
+        <label>XHTTP Path</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
 
     <field>
         <type>header</type>
@@ -119,6 +132,27 @@
         <id>general.hysteria_key_path</id>
         <label>TLS Private Key Path</label>
         <type>text</type>
+    </field>
+    <field>
+        <id>general.hysteria_cert_ref</id>
+        <label>OPNsense Trust / ACME Certificate</label>
+        <type>dropdown</type>
+        <help>Optional OPNsense managed certificate (overrides manual cert/key paths when selected and auto-syncs PEMs on reconfigure).</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.hysteria_up_mbps</id>
+        <label>Brutal Bandwidth Up (Mbps)</label>
+        <type>text</type>
+        <help>0 disables explicit Hysteria2 Brutal server upload cap.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.hysteria_down_mbps</id>
+        <label>Brutal Bandwidth Down (Mbps)</label>
+        <type>text</type>
+        <help>0 disables explicit Hysteria2 Brutal server download cap.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.hysteria_obfs_password</id>
@@ -266,6 +300,37 @@
         <advanced>true</advanced>
     </field>
     <field>
+        <id>general.awg_i1</id>
+        <label>I1 (AWG 1.5/2.0 CPS Signature Packet 1)</label>
+        <type>text</type>
+        <help>Optional AmneziaWG CPS init packet signature (e.g. &lt;b 0xc0ffee&gt;).</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.awg_i2</id>
+        <label>I2 (CPS Packet 2)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.awg_i3</id>
+        <label>I3 (CPS Packet 3)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.awg_i4</id>
+        <label>I4 (CPS Packet 4)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.awg_i5</id>
+        <label>I5 (CPS Packet 5)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+    </field>
+    <field>
         <id>general.awg_config_path</id>
         <label>AmneziaWG Config Path</label>
         <type>text</type>
@@ -307,6 +372,13 @@
         <label>Block Direct QUIC (UDP/443) in Subscriptions</label>
         <type>checkbox</type>
         <help>Rejects unproxied UDP/443 QUIC in Clash/Sing-Box subscriptions to prevent QUIC SNI leaks and force reliable TLS/TCP fallback.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.sub_preset_lists</id>
+        <label>Attached Preset Rule Lists (CSV)</label>
+        <type>text</type>
+        <help>Comma-separated catalog list IDs to inject into Clash (rule-providers) and Sing-Box (route.rule_set), e.g. openai,netflix,adblock.</help>
         <advanced>true</advanced>
     </field>
 

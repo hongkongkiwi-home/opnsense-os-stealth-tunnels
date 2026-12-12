@@ -69,6 +69,14 @@
                 <randomized>randomized</randomized>
             </OptionValues>
         </xray_fingerprint>
+        <xray_xhttp_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>N</Required>
+        </xray_xhttp_enabled>
+        <xray_xhttp_path type="TextField">
+            <Default>/xhttp</Default>
+            <Required>N</Required>
+        </xray_xhttp_path>
 
         <!-- Hysteria2 -->
         <hysteria_enabled type="BooleanField">
@@ -99,6 +107,21 @@
             <Default>/var/db/hysteria-acme/privkey.pem</Default>
             <Required>N</Required>
         </hysteria_key_path>
+        <hysteria_cert_ref type="CertificateField">
+            <Required>N</Required>
+        </hysteria_cert_ref>
+        <hysteria_up_mbps type="IntegerField">
+            <Default>0</Default>
+            <MinimumValue>0</MinimumValue>
+            <MaximumValue>100000</MaximumValue>
+            <Required>N</Required>
+        </hysteria_up_mbps>
+        <hysteria_down_mbps type="IntegerField">
+            <Default>0</Default>
+            <MinimumValue>0</MinimumValue>
+            <MaximumValue>100000</MaximumValue>
+            <Required>N</Required>
+        </hysteria_down_mbps>
         <hysteria_obfs_password type="TextField">
             <Default></Default>
             <Required>N</Required>
@@ -169,6 +192,10 @@
             <Default>1</Default>
             <Required>Y</Required>
         </sub_block_quic>
+        <sub_preset_lists type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </sub_preset_lists>
         <awg_dns type="TextField">
             <Default>1.1.1.1, 8.8.8.8</Default>
             <Required>N</Required>
@@ -233,6 +260,11 @@
             <Default>4</Default>
             <Required>Y</Required>
         </awg_h4>
+        <awg_i1 type="TextField"><Default></Default><Required>N</Required></awg_i1>
+        <awg_i2 type="TextField"><Default></Default><Required>N</Required></awg_i2>
+        <awg_i3 type="TextField"><Default></Default><Required>N</Required></awg_i3>
+        <awg_i4 type="TextField"><Default></Default><Required>N</Required></awg_i4>
+        <awg_i5 type="TextField"><Default></Default><Required>N</Required></awg_i5>
 
         <!-- Exit Node Failover & AmneziaWG Transparent Proxy Bridge -->
         <exit_healthcheck_enabled type="BooleanField">

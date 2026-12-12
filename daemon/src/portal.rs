@@ -587,6 +587,7 @@ fn handle_conn(
                     "mode": route.mode,
                     "tx_bytes": ustat.map(|u| u.tx_bytes).unwrap_or(0),
                     "rx_bytes": ustat.map(|u| u.rx_bytes).unwrap_or(0),
+                    "last_seen": ustat.map(|u| u.last_seen).unwrap_or(0),
                     "online": ustat.map(|u| u.online).unwrap_or(false),
                     "quota_gb": c.quota_gb,
                     "expiry_date": c.expiry_date,
@@ -643,6 +644,14 @@ fn handle_conn(
                 if full.is_empty() { p } else { full }
             })
             .unwrap_or_default();
+        let user_used_bytes: u64 = clients_out
+            .iter()
+            .map(|cv| {
+                cv.get("tx_bytes").and_then(|x| x.as_u64()).unwrap_or(0)
+                    .saturating_add(cv.get("rx_bytes").and_then(|x| x.as_u64()).unwrap_or(0))
+            })
+            .sum();
+        let user_quota_gb = active_user.map(|u| u.quota_gb).unwrap_or(0);
         return send_json(
             &mut stream,
             "200 OK",
@@ -661,7 +670,9 @@ fn handle_conn(
                     "allow_exit_node_pick": allow_exit_node_pick,
                     "allow_backup_servers": allow_backup_servers,
                     "max_clients": max_clients,
-                    "used_clients": clients_out.len()
+                    "used_clients": clients_out.len(),
+                    "user_quota_gb": user_quota_gb,
+                    "user_used_bytes": user_used_bytes
                 },
                 "server_protocols": {
                     "vless": cfg.general.xray_enabled,
@@ -778,6 +789,98 @@ fn handle_conn(
                 &mut stream,
                 "500 Internal Server Error",
                 &json!({"status":"error","message":"Failed to create client"}),
+                None,
+            ),
+        };
+    }
+
+    if method == "POST" && path == "/api/user/rotate_token" {
+        let Some(username) = authed_user else {
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"unauthorized"}), None);
+        };
+        let out = Command::new("/usr/local/bin/php")
+            .args([
+                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "rotate_user_token",
+                &username,
+            ])
+            .output();
+        return match out {
+            Ok(o) if o.status.success() => {
+                let raw = String::from_utf8_lossy(&o.stdout);
+                if let Ok(mut parsed) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    if parsed.get("status").and_then(|s| s.as_str()) == Some("ok") {
+                        audit_log(&format!("portal user_rotate_token user={}", username));
+                        let tok = parsed.get("subscription_token").and_then(|s| s.as_str()).unwrap_or("");
+                        let (sub_path, sub_full) = build_sub_links(&cfg, tok);
+                        parsed["user_sub_url"] = json!(if sub_full.is_empty() { sub_path } else { sub_full });
+                    }
+                    send_json(&mut stream, "200 OK", &parsed, None)
+                } else {
+                    send_resp(&mut stream, "200 OK", "application/json", raw.as_bytes(), None)
+                }
+            }
+            _ => send_json(
+                &mut stream,
+                "500 Internal Server Error",
+                &json!({"status":"error","message":"Failed to rotate user subscription token"}),
+                None,
+            ),
+        };
+    }
+
+    if method == "POST" && path.starts_with("/api/clients/") && path.ends_with("/edit") {
+        let Some(username) = authed_user else {
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"unauthorized"}), None);
+        };
+        let uuid = &path["/api/clients/".len()..path.len() - "/edit".len()];
+        let Some(c) = cfg.clients.get(uuid) else {
+            return send_json(&mut stream, "404 Not Found", &json!({"status":"error","message":"Client not found"}), None);
+        };
+        if !user_owns_client(&cfg, &username, c) {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Access denied"}), None);
+        }
+        let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let protocols_csv = match v.get("protocols") {
+            Some(serde_json::Value::Array(arr)) => arr
+                .iter()
+                .filter_map(|p| p.as_str())
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| matches!(s.as_str(), "vless" | "hysteria" | "awg"))
+                .collect::<Vec<_>>()
+                .join(","),
+            Some(serde_json::Value::String(s)) => s
+                .split(',')
+                .map(|p| p.trim().to_ascii_lowercase())
+                .filter(|p| matches!(p.as_str(), "vless" | "hysteria" | "awg"))
+                .collect::<Vec<_>>()
+                .join(","),
+            _ => String::new(),
+        };
+        let out = Command::new("/usr/local/bin/php")
+            .args([
+                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "edit_client",
+                &username,
+                uuid,
+                name,
+                &protocols_csv,
+            ])
+            .output();
+        return match out {
+            Ok(o) if o.status.success() => {
+                let raw = String::from_utf8_lossy(&o.stdout);
+                if php_result_ok(&raw) {
+                    audit_log(&format!("portal client_edit user={} client={}", username, uuid));
+                    let _ = crate::reconfigure_now(config_xml, health_file, usage_file);
+                }
+                send_resp(&mut stream, "200 OK", "application/json", raw.as_bytes(), None)
+            }
+            _ => send_json(
+                &mut stream,
+                "500 Internal Server Error",
+                &json!({"status":"error","message":"Failed to update device"}),
                 None,
             ),
         };
@@ -1094,11 +1197,28 @@ fn handle_subscription(
             let loon = build_loon_subscription(&cfg.general, &matched, &effective_backups);
             send_resp_headers(stream, "200 OK", "text/plain; charset=utf-8", loon.as_bytes(), &extra_headers)
         }
+        "wg" => {
+            let mut blocks = Vec::new();
+            for (c, _) in &matched {
+                if let Some(conf) = crate::exporter::build_wg_plain_conf(&cfg.general, c) {
+                    blocks.push(conf);
+                }
+            }
+            if blocks.is_empty() {
+                send_resp(stream, "404 Not Found", "text/plain", b"No WireGuard config available", None)
+            } else {
+                let body = blocks.join("\n\n");
+                send_resp_headers(stream, "200 OK", "text/plain; charset=utf-8", body.as_bytes(), &extra_headers)
+            }
+        }
         _ => {
             let mut uris = Vec::new();
             for (c, en) in &matched {
                 let b = export_client_bundle(&cfg.general, c, *en, &[]);
                 if let Some(u) = b.vless_uri {
+                    uris.push(u);
+                }
+                if let Some(u) = b.vless_xhttp_uri {
                     uris.push(u);
                 }
                 if let Some(u) = b.hysteria2_uri {
