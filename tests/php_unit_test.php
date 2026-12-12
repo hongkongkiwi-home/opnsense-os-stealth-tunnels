@@ -188,4 +188,29 @@ $exitNodesCap['en-us']['overload_action'] = 'failover_next';
 $rSpill = ExitNodeResolver::resolveForClient($client, $exitNodesCap, $healthCongested, 'fallback_then_direct');
 assertTrue($rSpill['outbound_tag'] === 'exit-uk-res' && $rSpill['failed_over'] === true, 'php resolver spills over from congested primary');
 
+// 7. Test OPNsense MVC API route resolution (case-sensitive + snake_case)
+$voltPath = __DIR__ . '/../src/opnsense/mvc/app/views/OPNsense/SelfServiceVPN/index.volt';
+$apiDir = __DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/SelfServiceVPN/Api';
+$volt = file_get_contents($voltPath);
+assertTrue($volt !== false, 'read index.volt');
+$apiFiles = scandir($apiDir);
+assertTrue(is_array($apiFiles), 'scan Api controllers dir');
+preg_match_all('#/api/selfservicevpn/([a-zA-Z0-9_]+)/([a-zA-Z0-9_]+)#', $volt, $matches, PREG_SET_ORDER);
+assertTrue(count($matches) > 0, 'found api routes in index.volt');
+foreach ($matches as $m) {
+    $controllerSeg = $m[1];
+    $actionSeg = $m[2];
+    assertTrue(preg_match('/^[a-z0-9_]+$/', $controllerSeg) === 1, "controller segment is snake_case: {$controllerSeg}");
+    assertTrue(preg_match('/^[a-z0-9_]+$/', $actionSeg) === 1, "action segment is snake_case: {$actionSeg}");
+    $controllerFile = str_replace('_', '', ucwords($controllerSeg, '_')) . 'Controller.php';
+    assertTrue(in_array($controllerFile, $apiFiles, true), "controller file matches exact case: {$controllerFile}");
+    $actionMethod = lcfirst(str_replace('_', '', ucwords($actionSeg, '_'))) . 'Action';
+    $controllerSrc = (string)file_get_contents($apiDir . '/' . $controllerFile);
+    $inheritedGeneral = ($controllerFile === 'GeneralController.php' && in_array($actionMethod, ['getAction', 'setAction'], true));
+    assertTrue(
+        $inheritedGeneral || preg_match('/function\s+' . preg_quote($actionMethod, '/') . '\s*\(/', $controllerSrc) === 1,
+        "action method exists: {$controllerFile}::{$actionMethod}"
+    );
+}
+
 echo "ALL PHP UNIT TESTS PASSED\n";

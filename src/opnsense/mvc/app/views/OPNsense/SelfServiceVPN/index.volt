@@ -120,7 +120,7 @@ $(document).ready(function () {
         gridClients.find('.command-reset-usage').off('click').on('click', function () {
             const uuid = $(this).data('row-id');
             if (!confirm('Reset traffic usage counter for this client?')) { return; }
-            ajaxCall('/api/selfservicevpn/client/resetUsage/' + uuid, {}, function () {
+            ajaxCall('/api/selfservicevpn/client/reset_usage/' + uuid, {}, function () {
                 $('#grid-clients').bootgrid('reload');
                 loadDashboardStats();
             });
@@ -128,7 +128,7 @@ $(document).ready(function () {
         gridClients.find('.command-rotate-token').off('click').on('click', function () {
             const uuid = $(this).data('row-id');
             if (!confirm('Rotate subscription token? Existing /sub/ links for this client will stop working.')) { return; }
-            ajaxCall('/api/selfservicevpn/client/rotateToken/' + uuid, {}, function (res) {
+            ajaxCall('/api/selfservicevpn/client/rotate_token/' + uuid, {}, function (res) {
                 if (res && res.status === 'ok') {
                     alert('Subscription token rotated.');
                 }
@@ -138,12 +138,12 @@ $(document).ready(function () {
 
     // Exit Nodes Grid
     const gridExitNodes = $('#grid-exitnodes').UIBootgrid({
-        search: '/api/selfservicevpn/exitnode/search',
-        get: '/api/selfservicevpn/exitnode/get/',
-        set: '/api/selfservicevpn/exitnode/set/',
-        add: '/api/selfservicevpn/exitnode/add/',
-        del: '/api/selfservicevpn/exitnode/del/',
-        toggle: '/api/selfservicevpn/exitnode/toggle/',
+        search: '/api/selfservicevpn/exit_node/search',
+        get: '/api/selfservicevpn/exit_node/get/',
+        set: '/api/selfservicevpn/exit_node/set/',
+        add: '/api/selfservicevpn/exit_node/add/',
+        del: '/api/selfservicevpn/exit_node/del/',
+        toggle: '/api/selfservicevpn/exit_node/toggle/',
         options: {
             formatters: {
                 country: function (column, row) {
@@ -191,7 +191,7 @@ $(document).ready(function () {
         gridExitNodes.find('.command-test-exit').off('click').on('click', function () {
             const btn = $(this).prop('disabled', true);
             const uuid = btn.data('row-id');
-            ajaxCall('/api/selfservicevpn/exitnode/test/' + uuid, {}, function (res) {
+            ajaxCall('/api/selfservicevpn/exit_node/test/' + uuid, {}, function (res) {
                 btn.prop('disabled', false);
                 $('#grid-exitnodes').bootgrid('reload');
                 loadDashboardStats();
@@ -225,17 +225,17 @@ $(document).ready(function () {
 
     // Emergency Backup Servers Grid (Cloudflare / Fallback Tier)
     $('#grid-backups').UIBootgrid({
-        search: '/api/selfservicevpn/backupserver/search',
-        get: '/api/selfservicevpn/backupserver/get/',
-        set: '/api/selfservicevpn/backupserver/set/',
-        add: '/api/selfservicevpn/backupserver/add/',
-        del: '/api/selfservicevpn/backupserver/del/',
-        toggle: '/api/selfservicevpn/backupserver/toggle/'
+        search: '/api/selfservicevpn/backup_server/search',
+        get: '/api/selfservicevpn/backup_server/get/',
+        set: '/api/selfservicevpn/backup_server/set/',
+        add: '/api/selfservicevpn/backup_server/add/',
+        del: '/api/selfservicevpn/backup_server/del/',
+        toggle: '/api/selfservicevpn/backup_server/toggle/'
     });
 
     $('#btn-mesh-invite').on('click', function () {
         const btn = $(this).prop('disabled', true);
-        ajaxCall('/api/selfservicevpn/mesh/createInvite', {}, function (res) {
+        ajaxCall('/api/selfservicevpn/mesh/create_invite', {}, function (res) {
             btn.prop('disabled', false);
             if (res && res.status === 'ok' && res.token) {
                 $('#mesh-invite-box').show();
@@ -343,7 +343,7 @@ $(document).ready(function () {
 
     $('#btn-check-exits').on('click', function () {
         const btn = $(this).prop('disabled', true);
-        ajaxCall('/api/selfservicevpn/exitnode/checkAll', {}, function () {
+        ajaxCall('/api/selfservicevpn/exit_node/check_all', {}, function () {
             btn.prop('disabled', false);
             $('#grid-exitnodes').bootgrid('reload');
             $('#grid-clients').bootgrid('reload');
@@ -356,7 +356,7 @@ $(document).ready(function () {
             return;
         }
         const btn = $(this).prop('disabled', true);
-        ajaxCall('/api/selfservicevpn/service/importLive', {}, function () {
+        ajaxCall('/api/selfservicevpn/service/import_live', {}, function () {
             btn.prop('disabled', false);
             mapDataToFormUI(data_get_map);
             $('#grid-clients').bootgrid('reload');
@@ -365,7 +365,7 @@ $(document).ready(function () {
     });
 
     $('#btn-gen-reality').on('click', function () {
-        ajaxGet('/api/selfservicevpn/general/generateRealityKeypair', {}, function (res) {
+        ajaxGet('/api/selfservicevpn/general/generate_reality_keypair', {}, function (res) {
             if (res && res.status === 'ok') {
                 $('#general\\.xray_reality_private_key').val(res.private_key);
                 $('#general\\.xray_reality_public_key').val(res.public_key);
@@ -375,7 +375,7 @@ $(document).ready(function () {
     });
 
     $('#btn-gen-awg').on('click', function () {
-        ajaxGet('/api/selfservicevpn/general/generateKeypair', {}, function (res) {
+        ajaxGet('/api/selfservicevpn/general/generate_keypair', {}, function (res) {
             if (res && res.status === 'ok') {
                 $('#general\\.awg_private_key').val(res.private_key);
                 $('#general\\.awg_public_key').val(res.public_key);
@@ -384,7 +384,7 @@ $(document).ready(function () {
     });
 
     $('#btn-rand-awg').on('click', function () {
-        ajaxGet('/api/selfservicevpn/general/randomizeAwgObfs', {}, function (res) {
+        ajaxGet('/api/selfservicevpn/general/randomize_awg_obfs', {}, function (res) {
             if (res && res.status === 'ok') {
                 ['awg_jc', 'awg_jmin', 'awg_jmax', 'awg_s1', 'awg_s2', 'awg_h1', 'awg_h2', 'awg_h3', 'awg_h4'].forEach(function (k) {
                     if (typeof res[k] !== 'undefined') { $('#general\\.' + k).val(res[k]); }
@@ -394,7 +394,7 @@ $(document).ready(function () {
     });
 
     $('#btn-gen-salamander').on('click', function () {
-        ajaxGet('/api/selfservicevpn/general/generateSalamander', {}, function (res) {
+        ajaxGet('/api/selfservicevpn/general/generate_salamander', {}, function (res) {
             if (res && res.status === 'ok' && res.password) {
                 $('#general\\.hysteria_obfs_password').val(res.password);
             }
@@ -406,7 +406,7 @@ $(document).ready(function () {
             return;
         }
         const btn = $(this).prop('disabled', true);
-        ajaxCall('/api/selfservicevpn/service/bootstrapCores', {}, function (res) {
+        ajaxCall('/api/selfservicevpn/service/bootstrap_cores', {}, function (res) {
             btn.prop('disabled', false);
             loadDashboardStats();
             alert('Core Bootstrap result: ' + JSON.stringify(res));
