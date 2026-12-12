@@ -1,0 +1,29 @@
+name: Feature Request
+description: Propose a new feature, subscription format, or anti-censorship enhancement.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What problem does this solve, and who benefits?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision it working (UI, daemon, defaults, security impact).
+    validations:
+      required: true
+  - type: checkboxes
+    id: defaults
+    attributes:
+      label: Safe Defaults Check
+      options:
+        - label: If this exposes a new listener or changes routing behavior, it should be opt-in / disabled by default.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered

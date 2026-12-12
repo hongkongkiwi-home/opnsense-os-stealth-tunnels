@@ -1,0 +1,62 @@
+name: Bug Report
+description: Report a bug, regression, or unexpected behavior in os-selfservicevpn.
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please remove any real private keys, subscription tokens, passwords, or public IPs before submitting.
+  - type: input
+    id: opnsense-version
+    attributes:
+      label: OPNsense / FreeBSD Version
+      placeholder: "e.g., OPNsense 25.1 / FreeBSD 14.4 amd64"
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin / Commit Version
+      placeholder: "e.g., v1.0.0 or main@1d79b40"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component
+      options:
+        - OPNsense Admin UI / MVC
+        - Rust daemon (selfservicevpn-daemon)
+        - VLESS + Reality (Xray)
+        - Hysteria2 / Salamander / mport
+        - AmneziaWG / Anti-DPI
+        - Residential Exit Nodes & Failover
+        - Router Mesh
+        - Emergency Backup Servers
+        - Smart Subscriptions (/sub)
+        - Self-Service Portal
+        - Installer / Packaging
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Go to VPN → Self-Service VPN → ...
+        2. Enable ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs / Audit Output (redacted)
+      render: text
