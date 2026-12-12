@@ -1,7 +1,8 @@
 {#
  # OPNsense Self-Service VPN — Unified Control Plane
- # Supports: VLESS+Reality (Xray), Hysteria2, AmneziaWG + Residential Exit Nodes, Mesh & Smart Subscriptions
+ # Sidebar sections: overview, clients, routing, settings, diagnostics
  #}
+{% set curSection = section|default('overview') %}
 <style>
     .ssvpn-header {
         display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
@@ -13,11 +14,14 @@
 
     .ssvpn-card-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
     .ssvpn-stat-card {
-        flex: 1 1 175px;
+        flex: 1 1 180px;
         background: rgba(128, 128, 128, 0.05);
         border: 1px solid rgba(128, 128, 128, 0.25);
         border-radius: 6px;
         padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
     }
     .ssvpn-stat-card h5 {
         margin: 0 0 6px; font-size: 11px; font-weight: 700;
@@ -25,6 +29,7 @@
     }
     .ssvpn-stat-val { font-size: 18px; font-weight: 700; line-height: 1.3; }
     .ssvpn-stat-sub { font-size: 11px; opacity: 0.72; margin-top: 4px; }
+    .ssvpn-stat-actions { margin-top: 8px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; min-height: 22px; }
 
     .ssvpn-badge {
         display: inline-block; padding: 2px 7px; border-radius: 3px;
@@ -34,6 +39,7 @@
     .ssvpn-badge-warn { background: rgba(240, 173, 78, 0.18); color: #b57310; border: 1px solid rgba(240, 173, 78, 0.4); }
     .ssvpn-badge-err { background: rgba(217, 83, 79, 0.16); color: #c9302c; border: 1px solid rgba(217, 83, 79, 0.35); }
     .ssvpn-badge-info { background: rgba(51, 122, 183, 0.16); color: #286090; border: 1px solid rgba(51, 122, 183, 0.35); }
+    .ssvpn-badge-muted { background: rgba(128, 128, 128, 0.12); color: #666; border: 1px solid rgba(128, 128, 128, 0.3); }
 
     .ssvpn-qr-box {
         text-align: center; padding: 14px; background: #ffffff; color: #0f172a;
@@ -65,14 +71,150 @@
         cursor: pointer; user-select: none;
     }
     .ssvpn-adv-toggle input { margin: 0; cursor: pointer; }
-    body:not(.ssvpn-show-advanced) .ssvpn-advanced-only { display: none !important; }
-    body:not(.ssvpn-mesh-enabled) .ssvpn-mesh-only { display: none !important; }
+    .ssvpn-panel-hdr {
+        display: flex; align-items: center; justify-content: space-between;
+        flex-wrap: wrap; gap: 8px;
+    }
+    .ssvpn-maint-grid { display: flex; flex-wrap: wrap; gap: 14px; }
+    .ssvpn-maint-card {
+        flex: 1 1 280px;
+        border: 1px solid rgba(128, 128, 128, 0.25);
+        border-radius: 6px;
+        padding: 14px 16px;
+        background: rgba(128, 128, 128, 0.04);
+    }
+    .ssvpn-maint-card h4 { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+    .ssvpn-maint-card p { font-size: 12px; opacity: 0.8; margin-bottom: 12px; }
+    .ssvpn-sec-hidden { display: none !important; }
+    .ssvpn-adv-hidden { display: none !important; }
     #ssvpn-alerts { margin-bottom: 12px; }
     #exportClientModal .nav-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
 </style>
 
 <script>
 $(document).ready(function () {
+    // --- Shared UI Helpers ---
+    function esc(s) {
+        return $('<div>').text(s === undefined || s === null ? '' : String(s)).html();
+    }
+
+    function fmtBytes(b) {
+        b = Number(b || 0);
+        if (b < 1024) return b + ' B';
+        if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+        if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB';
+        return (b / 1073741824).toFixed(2) + ' GB';
+    }
+
+    function showAlert(msg, kind) {
+        const cls = kind === 'err' ? 'alert-danger' : (kind === 'warn' ? 'alert-warning' : (kind === 'info' ? 'alert-info' : 'alert-success'));
+        const box = $('<div class="alert ' + cls + ' alert-dismissible" role="alert" style="margin-bottom:8px;">' +
+            '<button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>' +
+            '<span>' + esc(msg) + '</span></div>');
+        $('#ssvpn-alerts').empty().append(box);
+        if (kind !== 'err') {
+            setTimeout(function () { box.fadeOut(250, function () { $(this).remove(); }); }, 5000);
+        }
+    }
+
+    function copyText(text, $btn) {
+        if (!text) { showAlert('Nothing to copy yet.', 'warn'); return; }
+        function done(ok) {
+            if (ok) {
+                if ($btn && $btn.length) {
+                    const orig = $btn.text();
+                    $btn.text('Copied!');
+                    setTimeout(function () { $btn.text(orig); }, 1400);
+                }
+            } else {
+                showAlert('Browser blocked clipboard write — select text manually.', 'warn');
+            }
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+        } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch (_) {}
+            ta.remove();
+            done(ok);
+        }
+    }
+
+    function downloadText(filename, content) {
+        if (!content) return;
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+
+    function postApi(url, payload, $btn, onOk, errMsg) {
+        if ($btn && $btn.length) $btn.prop('disabled', true);
+        $.ajax({
+            url: url,
+            type: 'POST',
+            data: payload || {},
+            dataType: 'json'
+        }).done(function (res) {
+            if (onOk) onOk(res);
+        }).fail(function (xhr) {
+            showAlert((errMsg || 'Request failed') + (xhr && xhr.status ? ' (HTTP ' + xhr.status + ')' : ''), 'err');
+        }).always(function () {
+            if ($btn && $btn.length) $btn.prop('disabled', false);
+        });
+    }
+
+    function getApi(url, $btn, onOk, errMsg) {
+        if ($btn && $btn.length) $btn.prop('disabled', true);
+        $.ajax({
+            url: url,
+            type: 'GET',
+            dataType: 'json'
+        }).done(function (res) {
+            if (onOk) onOk(res);
+        }).fail(function (xhr) {
+            showAlert((errMsg || 'Request failed') + (xhr && xhr.status ? ' (HTTP ' + xhr.status + ')' : ''), 'err');
+        }).always(function () {
+            if ($btn && $btn.length) $btn.prop('disabled', false);
+        });
+    }
+
+    $(document).on('click', '.ssvpn-copy-btn', function () {
+        const $btn = $(this);
+        const target = $($btn.data('target'));
+        if (target.length) copyText(target.val(), $btn);
+    });
+
+    $(document).ajaxError(function (_evt, xhr, settings) {
+        if (!settings || !settings.url || settings.url.indexOf('/api/selfservicevpn/') === -1) return;
+        let detail = '';
+        try {
+            const j = xhr.responseJSON || JSON.parse(xhr.responseText || '{}');
+            detail = j.errorMessage || j.message || '';
+        } catch (_) {}
+        const status = xhr && xhr.status ? ('HTTP ' + xhr.status) : 'Network error';
+        showAlert('API error on ' + settings.url + ' (' + status + ')' + (detail ? ': ' + detail : ''), 'err');
+    });
+
+    function activateHashTab(selector) {
+        const hash = window.location.hash;
+        if (hash && $(selector + ' a[href="' + hash + '"]').length) {
+            $(selector + ' a[href="' + hash + '"]').tab('show');
+            return hash;
+        }
+        return '';
+    }
+
+    {% if curSection in ['clients', 'routing'] %}
     // --- Pure-JS ISO 18004 QR SVG Generator (Zero external CDN dependencies) ---
     const QR_AP = [
         [],[],[6,18],[6,22],[6,26],[6,30],[6,34],
@@ -228,101 +370,6 @@ $(document).ready(function () {
         return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + vb + ' ' + vb + '" width="' + px + '" height="' + px + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#ffffff"/><path d="' + path + '" fill="#0f172a"/></svg>';
     }
 
-    // --- UI Helpers ---
-    function esc(s) {
-        return $('<div>').text(s === undefined || s === null ? '' : String(s)).html();
-    }
-
-    function fmtBytes(b) {
-        b = Number(b || 0);
-        if (b < 1024) return b + ' B';
-        if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
-        if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB';
-        return (b / 1073741824).toFixed(2) + ' GB';
-    }
-
-    function showAlert(msg, kind) {
-        const cls = kind === 'err' ? 'alert-danger' : (kind === 'warn' ? 'alert-warning' : (kind === 'info' ? 'alert-info' : 'alert-success'));
-        const box = $('<div class="alert ' + cls + ' alert-dismissible" role="alert" style="margin-bottom:8px;">' +
-            '<button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>' +
-            '<span>' + esc(msg) + '</span></div>');
-        $('#ssvpn-alerts').empty().append(box);
-        if (kind !== 'err') {
-            setTimeout(function () { box.fadeOut(250, function () { $(this).remove(); }); }, 5000);
-        }
-    }
-
-    function copyText(text, $btn) {
-        if (!text) { showAlert('Nothing to copy yet.', 'warn'); return; }
-        function done(ok) {
-            if (ok) {
-                if ($btn && $btn.length) {
-                    const orig = $btn.text();
-                    $btn.text('Copied!');
-                    setTimeout(function () { $btn.text(orig); }, 1400);
-                }
-            } else {
-                showAlert('Browser blocked clipboard write — select text manually.', 'warn');
-            }
-        }
-        if (navigator.clipboard && window.isSecureContext) {
-            navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-        } else {
-            const ta = document.createElement('textarea');
-            ta.value = text;
-            ta.style.position = 'fixed';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            let ok = false;
-            try { ok = document.execCommand('copy'); } catch (_) {}
-            ta.remove();
-            done(ok);
-        }
-    }
-
-    function downloadText(filename, content) {
-        if (!content) return;
-        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-    }
-
-    function postApi(url, payload, $btn, onOk, errMsg) {
-        if ($btn && $btn.length) $btn.prop('disabled', true);
-        $.ajax({
-            url: url,
-            type: 'POST',
-            data: payload || {},
-            dataType: 'json'
-        }).done(function (res) {
-            if (onOk) onOk(res);
-        }).fail(function (xhr) {
-            showAlert((errMsg || 'Request failed') + (xhr && xhr.status ? ' (HTTP ' + xhr.status + ')' : ''), 'err');
-        }).always(function () {
-            if ($btn && $btn.length) $btn.prop('disabled', false);
-        });
-    }
-
-    function getApi(url, $btn, onOk, errMsg) {
-        if ($btn && $btn.length) $btn.prop('disabled', true);
-        $.ajax({
-            url: url,
-            type: 'GET',
-            dataType: 'json'
-        }).done(function (res) {
-            if (onOk) onOk(res);
-        }).fail(function (xhr) {
-            showAlert((errMsg || 'Request failed') + (xhr && xhr.status ? ' (HTTP ' + xhr.status + ')' : ''), 'err');
-        }).always(function () {
-            if ($btn && $btn.length) $btn.prop('disabled', false);
-        });
-    }
-
     function renderQr(containerId, text) {
         const el = $(containerId).empty();
         if (!text) {
@@ -338,94 +385,232 @@ $(document).ready(function () {
             el.html('<span class="text-muted">Config exceeds QR capacity — copy or download below</span>');
         }
     }
+    {% endif %}
 
-    // --- Initial Load ---
-    function applyAdvancedMode(enabled) {
-        $('body').toggleClass('ssvpn-show-advanced', !!enabled);
-        $('#toggle-advanced-mode').prop('checked', !!enabled);
-        try { localStorage.setItem('ssvpn_advanced_mode', enabled ? '1' : '0'); } catch (_) {}
+    {% if curSection == 'overview' %}
+    // --- Overview Page ---
+    function renderServiceCard(prefix, core, enabled, running, subText) {
+        const $val = $('#stat-' + prefix);
+        const $sub = $('#sub-' + prefix);
+        const $act = $('#act-' + prefix).empty();
+        $sub.text(subText);
         if (!enabled) {
-            const $activeLi = $('#maintabs li.active');
-            if ($activeLi.hasClass('ssvpn-advanced-only')) {
-                $('a[href="#tab-clients"]').tab('show');
-            }
+            $val.html('<span class="ssvpn-badge ssvpn-badge-muted">Disabled</span>');
+            return;
         }
-        // Sync OPNsense native base_form advanced toggle (if present) + fallback row visibility
-        const $nativeAdv = $('#frm_general_settings').find('input[type="checkbox"][id*="advanced"], .advanced_mode input[type="checkbox"]').first();
-        if ($nativeAdv.length && $nativeAdv.prop('checked') !== !!enabled) {
-            $nativeAdv.prop('checked', !!enabled).trigger('change');
-        }
-        $('#frm_general_settings tr[data-advanced="true"], #frm_general_settings .advanced')
-            .toggleClass('hidden', !enabled)
-            .toggle(!!enabled);
-    }
-
-    function applyMeshTabVisibility(enabled) {
-        $('body').toggleClass('ssvpn-mesh-enabled', !!enabled);
-        if (!enabled && $('#maintabs li.active a[href="#tab-mesh"]').length) {
-            $('a[href="#tab-clients"]').tab('show');
+        if (running) {
+            $val.html('<span class="ssvpn-badge ssvpn-badge-ok">Running</span>');
+            $act.append(
+                '<button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="' + core + '" data-action="restart" title="Restart"><i class="fa fa-refresh"></i> Restart</button>' +
+                '<button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="' + core + '" data-action="stop" title="Stop"><i class="fa fa-stop"></i> Stop</button>'
+            );
+        } else {
+            $val.html('<span class="ssvpn-badge ssvpn-badge-err">Stopped</span>');
+            $act.append(
+                '<button type="button" class="btn btn-xs btn-success ssvpn-core-ctl" data-core="' + core + '" data-action="start" title="Start"><i class="fa fa-play"></i> Start</button>'
+            );
         }
     }
 
-    const savedAdv = (() => {
-        try { return localStorage.getItem('ssvpn_advanced_mode') === '1'; } catch (_) { return false; }
-    })();
-
-    const data_get_map = { 'frm_general_settings': '/api/selfservicevpn/general/get' };
-    mapDataToFormUI(data_get_map).done(function () {
-        formatTokenizersUI();
-        $('.selectpicker').selectpicker('refresh');
-        applyAdvancedMode(savedAdv);
-        applyMeshTabVisibility($('#general\\.mesh_enabled').is(':checked'));
-    });
-    applyAdvancedMode(savedAdv);
-    applyMeshTabVisibility(false);
-    $('#toggle-advanced-mode').on('change', function () {
-        applyAdvancedMode($(this).prop('checked'));
-    });
-    $(document).on('change', '#general\\.mesh_enabled', function () {
-        applyMeshTabVisibility($(this).is(':checked'));
-    });
-    $(document).ajaxError(function (_evt, xhr, settings) {
-        if (!settings || !settings.url || settings.url.indexOf('/api/selfservicevpn/') === -1) return;
-        let detail = '';
-        try {
-            const j = xhr.responseJSON || JSON.parse(xhr.responseText || '{}');
-            detail = j.errorMessage || j.message || '';
-        } catch (_) {}
-        const status = xhr && xhr.status ? ('HTTP ' + xhr.status) : 'Network error';
-        showAlert('API error on ' + settings.url + ' (' + status + ')' + (detail ? ': ' + detail : ''), 'err');
-    });
-
-    function loadDashboardStats() {
+    function loadOverviewStats() {
         getApi('/api/selfservicevpn/service/stats', null, function (data) {
             if (!data || data.status === 'error') { return; }
             const svcs = data.services || {};
-            $('#stat-xray').html(svcs.xray ? '<span class="ssvpn-badge ssvpn-badge-ok">Running</span>' : '<span class="ssvpn-badge ssvpn-badge-err">Stopped</span>');
-            $('#stat-hysteria').html(svcs.hysteria ? '<span class="ssvpn-badge ssvpn-badge-ok">Running</span>' : '<span class="ssvpn-badge ssvpn-badge-err">Stopped</span>');
-            $('#stat-awg').html(svcs.awg ? '<span class="ssvpn-badge ssvpn-badge-ok">Running</span>' : '<span class="ssvpn-badge ssvpn-badge-err">Stopped</span>');
-            $('#stat-portal').html(svcs.portal ? '<span class="ssvpn-badge ssvpn-badge-ok">Enabled</span>' : '<span class="ssvpn-badge ssvpn-badge-info">Disabled (Admin Only)</span>');
-            if (typeof data.healthy_exit_nodes !== 'undefined') {
-                $('#stat-exits').text(data.healthy_exit_nodes + ' / ' + (data.total_exit_nodes || 0));
+            const cfg = data.config || {};
+            const hasCfg = typeof cfg.xray_enabled !== 'undefined';
+
+            const xrayEn = hasCfg ? !!cfg.xray_enabled : true;
+            const xraySub = xrayEn
+                ? ('TCP :' + (cfg.xray_port || 443) + (Number(cfg.xray_fallback_port || 0) > 0 ? (' · Fallback :' + cfg.xray_fallback_port) : ''))
+                : 'Disabled in Settings';
+            renderServiceCard('xray', 'xray', xrayEn, !!svcs.xray, xraySub);
+
+            const hyEn = hasCfg ? !!cfg.hysteria_enabled : true;
+            const hySub = hyEn
+                ? ('UDP :' + (cfg.hysteria_port || 443) + (cfg.hysteria_port_hopping ? (' · mport ' + cfg.hysteria_port_hopping) : ''))
+                : 'Disabled in Settings';
+            renderServiceCard('hysteria', 'hysteria', hyEn, !!svcs.hysteria, hySub);
+
+            const awgEn = hasCfg ? !!cfg.awg_enabled : true;
+            const awgSub = awgEn
+                ? ((cfg.awg_interface || 'awg0') + ' · UDP :' + (cfg.awg_port || 51820))
+                : 'Disabled in Settings';
+            renderServiceCard('awg', 'awg', awgEn, !!svcs.awg, awgSub);
+
+            const portalEn = hasCfg ? !!cfg.portal_enabled : !!svcs.portal;
+            if (svcs.portal) {
+                $('#stat-portal').html('<span class="ssvpn-badge ssvpn-badge-ok">Enabled</span>');
+            } else if (portalEn) {
+                $('#stat-portal').html('<span class="ssvpn-badge ssvpn-badge-warn">Starting / Down</span>');
+            } else {
+                $('#stat-portal').html('<span class="ssvpn-badge ssvpn-badge-muted">Admin Only</span>');
             }
-            if (typeof data.online_clients !== 'undefined') {
-                const totBytes = Number(data.total_tx_bytes || 0) + Number(data.total_rx_bytes || 0);
-                $('#stat-clients').html(data.online_clients + ' / ' + (data.total_clients || 0) + ' <small style="font-size:12px;opacity:0.7;">(' + fmtBytes(totBytes) + ')</small>');
+            const hostTxt = cfg.public_host ? cfg.public_host : 'Host not set';
+            $('#sub-portal').text((portalEn && cfg.portal_listen_port ? (':' + cfg.portal_listen_port + ' · ') : '') + hostTxt);
+
+            const totBytes = Number(data.total_tx_bytes || 0) + Number(data.total_rx_bytes || 0);
+            const onlineC = Number(data.online_clients || 0);
+            const totalC = Number(data.total_clients || 0);
+            $('#stat-clients').html(onlineC + ' / ' + totalC + ' <small style="font-size:12px;opacity:0.7;">online</small>');
+            $('#sub-clients').text(fmtBytes(totBytes) + ' total traffic');
+
+            const healthyE = Number(data.healthy_exit_nodes || 0);
+            const totalE = Number(data.total_exit_nodes || 0);
+            const congestedE = Number((data.exit_nodes && data.exit_nodes.congested) || 0);
+            $('#stat-exits').text(healthyE + ' / ' + totalE);
+            $('#sub-exits').text(congestedE > 0 ? (congestedE + ' congested (spillover)') : 'All checks normal');
+
+            if (sessionStorage.getItem('ssvpn_onb_dismissed') !== '1') {
+                const missing = Array.isArray(cfg.missing_setup) ? cfg.missing_setup : [];
+                if (missing.length) {
+                    $('#ssvpn-onboarding-text').text('Missing: ' + missing.join(', ') + '.');
+                    $('#ssvpn-onboarding').show();
+                } else {
+                    $('#ssvpn-onboarding').hide();
+                }
             }
         }, 'Could not load dashboard stats');
     }
-    loadDashboardStats();
-    $('#btn-refresh-stats').on('click', loadDashboardStats);
 
-    // --- Lazy Grid Registry (prevents OPNsense Tabulator hidden-tab spinner hang) ---
-    const INIT_GRIDS = {};
-    function reloadGrid(sel) {
-        if (INIT_GRIDS[sel]) {
-            $(sel).bootgrid('reload');
-        }
+    function loadOverviewClients() {
+        getApi('/api/selfservicevpn/client/search?rowCount=100&current=1', null, function (res) {
+            const rows = (res && Array.isArray(res.rows)) ? res.rows : [];
+            const now = Date.now();
+            const sevenDaysMs = 7 * 86400 * 1000;
+            const picked = rows.filter(function (r) {
+                if (r.enabled !== '1') return false;
+                if (r.online === '1') return true;
+                const used = Number(r.tx_bytes || 0) + Number(r.rx_bytes || 0);
+                const q = Number(r.quota_gb || 0);
+                if (q > 0 && (used / (q * 1073741824)) >= 0.8) return true;
+                if (r.expiry_date) {
+                    const exp = Date.parse(r.expiry_date);
+                    if (!isNaN(exp) && exp - now <= sevenDaysMs) return true;
+                }
+                return false;
+            });
+            const $tb = $('#ov-clients-body').empty();
+            if (!picked.length) {
+                $tb.html('<tr><td colspan="5" class="text-muted">No online clients or quota/expiry warnings right now.</td></tr>');
+                return;
+            }
+            picked.slice(0, 12).forEach(function (r) {
+                const protos = [];
+                if (r.enable_vless === '1') protos.push('<span class="ssvpn-badge ssvpn-badge-info">VLESS</span>');
+                if (r.enable_hysteria === '1') protos.push('<span class="ssvpn-badge ssvpn-badge-info">Hy2</span>');
+                if (r.enable_awg === '1') protos.push('<span class="ssvpn-badge ssvpn-badge-info">AWG</span>');
+
+                const used = Number(r.tx_bytes || 0) + Number(r.rx_bytes || 0);
+                const q = Number(r.quota_gb || 0);
+                let traffic = fmtBytes(used);
+                let warn = '';
+                if (q > 0) {
+                    const pct = Math.min(100, Math.round((used / (q * 1073741824)) * 100));
+                    traffic += ' / ' + q + ' GB (' + pct + '%)';
+                    if (pct >= 95) warn = ' <span class="ssvpn-badge ssvpn-badge-err">Quota!</span>';
+                    else if (pct >= 80) warn = ' <span class="ssvpn-badge ssvpn-badge-warn">' + pct + '%</span>';
+                }
+                if (r.expiry_date) {
+                    const exp = Date.parse(r.expiry_date);
+                    if (!isNaN(exp) && exp - now <= sevenDaysMs) {
+                        warn += ' <span class="ssvpn-badge ssvpn-badge-warn">Exp ' + esc(r.expiry_date) + '</span>';
+                    }
+                }
+                const stBadge = r.online === '1'
+                    ? '<span class="ssvpn-badge ssvpn-badge-ok">Online</span>'
+                    : '<span class="ssvpn-badge ssvpn-badge-muted">Idle</span>';
+                const route = esc(r.effective_exit_label || 'Direct (Router)');
+                $tb.append(
+                    '<tr>' +
+                    '<td><strong>' + esc(r.name || r.uuid) + '</strong></td>' +
+                    '<td>' + (protos.join('') || '<span class="text-muted">-</span>') + '</td>' +
+                    '<td>' + route + '</td>' +
+                    '<td>' + traffic + '</td>' +
+                    '<td>' + stBadge + warn + '</td>' +
+                    '</tr>'
+                );
+            });
+        }, 'Could not load client summary');
     }
 
-    // --- Clients Grid (lazy-initialized when tab becomes visible) ---
+    function loadOverviewExits() {
+        getApi('/api/selfservicevpn/exit_node/search?rowCount=100&current=1', null, function (res) {
+            const rows = (res && Array.isArray(res.rows)) ? res.rows.filter(function (r) { return r.enabled === '1'; }) : [];
+            const $tb = $('#ov-exits-body').empty();
+            if (!rows.length) {
+                $tb.html('<tr><td colspan="4" class="text-muted">No enabled exit nodes configured.</td></tr>');
+                return;
+            }
+            rows.slice(0, 12).forEach(function (r) {
+                let badge = '<span class="ssvpn-badge ssvpn-badge-warn">Unchecked</span>';
+                if (r.healthy === '1') {
+                    badge = r.congested === '1'
+                        ? '<span class="ssvpn-badge ssvpn-badge-warn">Congested</span>'
+                        : '<span class="ssvpn-badge ssvpn-badge-ok">Healthy</span>';
+                } else if (r.healthy === '0') {
+                    badge = '<span class="ssvpn-badge ssvpn-badge-err">Down</span>';
+                }
+                const ms = r.latency_ms ? (r.latency_ms + ' ms') : '-';
+                const ip = r.exit_ip_v4 || r.exit_ip || r.exit_ip_v6 || '-';
+                const name = [r.flag, r.name || r.uuid].filter(Boolean).join(' ');
+                const load = Number(r.max_connections || 0) > 0
+                    ? ((r.active_connections || 0) + '/' + r.max_connections)
+                    : String(r.active_connections || 0);
+                $tb.append(
+                    '<tr>' +
+                    '<td><strong>' + esc(name) + '</strong><br><small class="text-muted ssvpn-code">' + esc(ip) + '</small></td>' +
+                    '<td>' + badge + '</td>' +
+                    '<td>' + esc(ms) + '</td>' +
+                    '<td>' + esc(load) + '</td>' +
+                    '</tr>'
+                );
+            });
+        }, 'Could not load exit node summary');
+    }
+
+    function refreshOverview() {
+        loadOverviewStats();
+        loadOverviewClients();
+        loadOverviewExits();
+    }
+
+    refreshOverview();
+    $('#btn-refresh-stats').on('click', refreshOverview);
+    $('#btn-onb-dismiss').on('click', function () {
+        sessionStorage.setItem('ssvpn_onb_dismissed', '1');
+        $('#ssvpn-onboarding').hide();
+    });
+
+    $(document).on('click', '.ssvpn-core-ctl', function () {
+        const btn = $(this);
+        const core = btn.data('core');
+        const action = btn.data('action');
+        postApi('/api/selfservicevpn/service/core', { core: core, action: action }, btn, function (res) {
+            loadOverviewStats();
+            if (res && res.status === 'ok') {
+                showAlert('Service ' + core + ' ' + action + ' complete.', 'ok');
+            } else {
+                showAlert((res && res.message) ? res.message : ('Failed to ' + action + ' ' + core), 'err');
+            }
+        }, 'Core service action failed');
+    });
+
+    $('#btn-ov-probe-exits').on('click', function () {
+        postApi('/api/selfservicevpn/exit_node/check_all', {}, $(this), function () {
+            loadOverviewExits();
+            loadOverviewStats();
+            showAlert('Exit node health probes completed.', 'ok');
+        }, 'Exit node health check failed');
+    });
+    {% endif %}
+
+    {% if curSection == 'clients' %}
+    // --- Clients & Users Section ---
+    const INIT_GRIDS = {};
+    function reloadGrid(sel) {
+        if (INIT_GRIDS[sel]) { $(sel).bootgrid('reload'); }
+    }
+
     function initClientsGrid() {
         if (INIT_GRIDS['#grid-clients']) return;
         INIT_GRIDS['#grid-clients'] = true;
@@ -487,7 +672,6 @@ $(document).ready(function () {
                 if (!confirm('Reset traffic usage counter for this client?')) { return; }
                 postApi('/api/selfservicevpn/client/reset_usage/' + uuid, {}, btn, function () {
                     reloadGrid('#grid-clients');
-                    loadDashboardStats();
                     showAlert('Client traffic counter reset.', 'ok');
                 }, 'Failed to reset client usage');
             });
@@ -506,7 +690,178 @@ $(document).ready(function () {
         });
     }
 
-    // --- Exit Nodes Grid (lazy-initialized when tab becomes visible) ---
+    function initUsersGrid() {
+        if (INIT_GRIDS['#grid-users']) return;
+        INIT_GRIDS['#grid-users'] = true;
+        const gridUsers = $('#grid-users').UIBootgrid({
+            search: '/api/selfservicevpn/user/search',
+            get: '/api/selfservicevpn/user/get/',
+            set: '/api/selfservicevpn/user/set/',
+            add: '/api/selfservicevpn/user/add/',
+            del: '/api/selfservicevpn/user/del/',
+            toggle: '/api/selfservicevpn/user/toggle/',
+            options: {
+                formatters: {
+                    userActions: function (column, row) {
+                        return '<button type="button" class="btn btn-xs btn-primary command-user-export" data-row-id="' + row.uuid + '" title="All-Devices Subscription QR / URL" aria-label="User Subscription QR"><i class="fa fa-qrcode"></i></button> ' +
+                               '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '" title="Edit User" aria-label="Edit User"><span class="fa fa-pencil"></span></button> ' +
+                               '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '" title="Delete User" aria-label="Delete User"><span class="fa fa-trash-o"></span></button>';
+                    }
+                }
+            }
+        });
+
+        gridUsers.on('loaded.rs.jquery.bootgrid', function () {
+            gridUsers.find('.command-user-export').off('click').on('click', function () {
+                const btn = $(this);
+                const uuid = btn.data('row-id');
+                getApi('/api/selfservicevpn/user/export/' + uuid, btn, function (res) {
+                    if (!res || res.status !== 'ok') {
+                        showAlert('Could not load user subscription.', 'err');
+                        return;
+                    }
+                    const url = res.sub_url || res.sub_path || '';
+                    $('#user-sub-title').text('All-Devices Subscription: ' + (res.username || uuid));
+                    $('#user-sub-url').val(url);
+                    $('#userSubModal').data('user-uuid', uuid);
+                    renderQr('#qr-user-sub', url);
+                    $('#userSubModal').modal('show');
+                }, 'Failed to load user subscription');
+            });
+        });
+    }
+
+    $('a[href="#tab-clients"]').one('shown.bs.tab', initClientsGrid);
+    $('a[href="#tab-users"]').one('shown.bs.tab', initUsersGrid);
+    const activeClientHash = activateHashTab('#maintabs');
+    if (activeClientHash === '#tab-users') {
+        initUsersGrid();
+    } else {
+        initClientsGrid();
+    }
+
+    let CURRENT_EXPORT_UUID = '';
+    function openExportModal(uuid) {
+        CURRENT_EXPORT_UUID = uuid;
+        getApi('/api/selfservicevpn/client/export/' + uuid, null, function (data) {
+            if (!data || data.status !== 'ok') { showAlert('Failed to load client export bundle.', 'err'); return; }
+            $('#export-modal-title').text('Export Config: ' + (data.name || uuid));
+            $('#export-vless-uri').val(data.vless_uri || '');
+            $('#export-vless-xhttp-uri').val(data.vless_xhttp_uri || '');
+            $('#export-hysteria-uri').val(data.hysteria2_uri || '');
+            $('#export-awg-conf').val(data.awg_conf || '');
+            $('#export-wg-plain-conf').val(data.wg_plain_conf || '');
+            $('#export-amnezia-uri').val(data.amnezia_vpn_uri || '');
+            $('#export-clash-yaml').val(data.clash_yaml || '');
+            $('#export-singbox-json').val(data.singbox_json || '');
+            $('#export-surge-conf').val(data.surge_conf || '');
+            $('#export-qx-conf').val(data.qx_conf || '');
+            $('#export-loon-conf').val(data.loon_conf || '');
+            $('#export-backup-uris').val((data.backup_uris || []).join('\n'));
+            $('#export-sub-url').val(data.sub_url || 'Enable Portal & set Portal Public URL in Settings to use /sub/ links');
+            renderQr('#qr-vless', data.vless_uri);
+            renderQr('#qr-hysteria', data.hysteria2_uri);
+            renderQr('#qr-awg', data.awg_conf);
+            renderQr('#qr-amnezia', data.amnezia_vpn_uri);
+            $('#exportClientModal').data('client-name', data.name || uuid).modal('show');
+        }, 'Failed to export client config');
+    }
+
+    $(document).on('click', '.ssvpn-dl-btn', function () {
+        const $btn = $(this);
+        const target = $($btn.data('target'));
+        const ext = $btn.data('ext') || 'txt';
+        const cname = ($('#exportClientModal').data('client-name') || 'vpn-client').replace(/[^a-zA-Z0-9._-]/g, '_');
+        if (target.length && target.val()) downloadText(cname + '.' + ext, target.val());
+    });
+
+    $('#btn-export-rotate').on('click', function () {
+        if (!CURRENT_EXPORT_UUID) return;
+        if (!confirm('Rotate subscription token for this client? Existing /sub/ links will stop working.')) return;
+        postApi('/api/selfservicevpn/client/rotate_token/' + CURRENT_EXPORT_UUID, {}, $(this), function (res) {
+            if (res && res.status === 'ok') {
+                showAlert('Subscription token rotated.', 'ok');
+                openExportModal(CURRENT_EXPORT_UUID);
+            }
+        }, 'Failed to rotate token');
+    });
+
+    $('#btn-user-rotate-token').on('click', function () {
+        const uuid = $('#userSubModal').data('user-uuid');
+        if (!uuid) return;
+        if (!confirm('Rotate this user\'s All-Devices subscription token? Existing apps using the old link will stop updating.')) return;
+        postApi('/api/selfservicevpn/user/rotate_token/' + uuid, {}, $(this), function (res) {
+            if (res && res.status === 'ok') {
+                const url = res.sub_url || res.sub_path || '';
+                $('#user-sub-url').val(url);
+                renderQr('#qr-user-sub', url);
+                showAlert('User subscription token rotated.', 'ok');
+            }
+        }, 'Failed to rotate user token');
+    });
+
+    $('.ssvpn-bulk-btn').on('click', function () {
+        const op = $(this).data('op');
+        const sel = $('#grid-clients').bootgrid('getSelectedRows') || [];
+        if (!sel.length) {
+            showAlert('Select one or more clients first.', 'warn');
+            return;
+        }
+        if (op === 'reset_usage' && !confirm('Reset traffic usage for ' + sel.length + ' selected client(s)?')) return;
+        postApi('/api/selfservicevpn/client/bulk', { op: op, uuids: sel }, $(this), function (res) {
+            reloadGrid('#grid-clients');
+            showAlert('Bulk ' + op + ' applied to ' + ((res && res.count) || 0) + ' client(s).', 'ok');
+        }, 'Bulk action failed');
+    });
+    {% endif %}
+
+    {% if curSection == 'routing' %}
+    // --- Routing & Exits Section ---
+    const INIT_GRIDS = {};
+    function reloadGrid(sel) {
+        if (INIT_GRIDS[sel]) { $(sel).bootgrid('reload'); }
+    }
+
+    let currentHealthExitUuid = '';
+    function openExitHealthModal(row) {
+        currentHealthExitUuid = row.uuid || '';
+        $('#exit-health-title').text('Health: ' + (row.name || row.uuid));
+        const rows = [
+            ['Status', row.healthy === '1' ? (row.congested === '1' ? 'Congested' : 'Healthy') : (row.healthy === '0' ? 'Down' : 'Unchecked')],
+            ['Exit IPv4', row.exit_ip_v4 || row.exit_ip || '-'],
+            ['Exit IPv6', row.exit_ip_v6 || '-'],
+            ['Latency', row.latency_ms ? (row.latency_ms + ' ms') : '-'],
+            ['Connections', (row.active_connections || 0) + (Number(row.max_connections || 0) > 0 ? (' / ' + row.max_connections) : ' (Unlimited)')],
+            ['Bandwidth', (row.current_mbps ? Number(row.current_mbps).toFixed(2) + ' Mbps' : '0 Mbps') + (Number(row.max_bandwidth_mbps || 0) > 0 ? (' / ' + row.max_bandwidth_mbps + ' Mbps') : '')],
+            ['Last Checked', row.checked_at ? new Date(Number(row.checked_at) * 1000).toLocaleString() : '-'],
+            ['Last Error', row.last_error || 'None']
+        ];
+        const html = '<table class="table table-condensed" style="margin:0;">' +
+            rows.map(function (kv) { return '<tr><th style="width:40%;">' + esc(kv[0]) + '</th><td class="ssvpn-code">' + esc(String(kv[1])) + '</td></tr>'; }).join('') +
+            '</table>';
+        $('#exit-health-body').html(html);
+        $('#exitHealthModal').modal('show');
+    }
+
+    $('#btn-exit-health-probe').on('click', function () {
+        if (!currentHealthExitUuid) return;
+        postApi('/api/selfservicevpn/exit_node/test/' + currentHealthExitUuid, {}, $(this), function (res) {
+            reloadGrid('#grid-exitnodes');
+            if (res && res.result) {
+                const r = res.result;
+                openExitHealthModal({
+                    uuid: currentHealthExitUuid,
+                    name: $('#exit-health-title').text().replace(/^Health:\s*/, ''),
+                    healthy: r.healthy ? '1' : '0',
+                    congested: r.congested ? '1' : '0',
+                    exit_ip: r.exit_ip, exit_ip_v4: r.exit_ip_v4, exit_ip_v6: r.exit_ip_v6,
+                    latency_ms: r.latency_ms, active_connections: r.active_connections,
+                    current_mbps: r.current_mbps, checked_at: r.checked_at, last_error: r.error
+                });
+            }
+        }, 'Failed to probe exit node');
+    });
+
     function initExitNodesGrid() {
         if (INIT_GRIDS['#grid-exitnodes']) return;
         INIT_GRIDS['#grid-exitnodes'] = true;
@@ -572,7 +927,6 @@ $(document).ready(function () {
                 const uuid = btn.data('row-id');
                 postApi('/api/selfservicevpn/exit_node/test/' + uuid, {}, btn, function (res) {
                     reloadGrid('#grid-exitnodes');
-                    loadDashboardStats();
                     if (res && res.result) {
                         const r = res.result;
                         showAlert(r.healthy ? ('Exit node healthy — IP: ' + (r.exit_ip || 'n/a') + ' (' + (r.latency_ms || 0) + ' ms)') : ('Exit node probe failed: ' + (r.error || 'unreachable')), r.healthy ? 'ok' : 'err');
@@ -582,49 +936,6 @@ $(document).ready(function () {
         });
     }
 
-    // --- Portal Users Grid (lazy-initialized) ---
-    function initUsersGrid() {
-        if (INIT_GRIDS['#grid-users']) return;
-        INIT_GRIDS['#grid-users'] = true;
-        const gridUsers = $('#grid-users').UIBootgrid({
-            search: '/api/selfservicevpn/user/search',
-            get: '/api/selfservicevpn/user/get/',
-            set: '/api/selfservicevpn/user/set/',
-            add: '/api/selfservicevpn/user/add/',
-            del: '/api/selfservicevpn/user/del/',
-            toggle: '/api/selfservicevpn/user/toggle/',
-            options: {
-                formatters: {
-                    userActions: function (column, row) {
-                        return '<button type="button" class="btn btn-xs btn-primary command-user-export" data-row-id="' + row.uuid + '" title="All-Devices Subscription QR / URL" aria-label="User Subscription QR"><i class="fa fa-qrcode"></i></button> ' +
-                               '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '" title="Edit User" aria-label="Edit User"><span class="fa fa-pencil"></span></button> ' +
-                               '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '" title="Delete User" aria-label="Delete User"><span class="fa fa-trash-o"></span></button>';
-                    }
-                }
-            }
-        });
-
-        gridUsers.on('loaded.rs.jquery.bootgrid', function () {
-            gridUsers.find('.command-user-export').off('click').on('click', function () {
-                const btn = $(this);
-                const uuid = btn.data('row-id');
-                getApi('/api/selfservicevpn/user/export/' + uuid, btn, function (res) {
-                    if (!res || res.status !== 'ok') {
-                        showAlert('Could not load user subscription.', 'err');
-                        return;
-                    }
-                    const url = res.sub_url || res.sub_path || '';
-                    $('#user-sub-title').text('All-Devices Subscription: ' + (res.username || uuid));
-                    $('#user-sub-url').val(url);
-                    $('#userSubModal').data('user-uuid', uuid);
-                    renderQr('#qr-user-sub', url);
-                    $('#userSubModal').modal('show');
-                }, 'Failed to load user subscription');
-            });
-        });
-    }
-
-    // --- Mesh Peers & Backups Grids (lazy-initialized) ---
     function initMeshGrid() {
         if (INIT_GRIDS['#grid-meshpeers']) return;
         INIT_GRIDS['#grid-meshpeers'] = true;
@@ -694,102 +1005,6 @@ $(document).ready(function () {
         });
     }
 
-    $('a[href="#tab-clients"]').one('shown.bs.tab', initClientsGrid);
-    $('a[href="#tab-exitnodes"]').one('shown.bs.tab', initExitNodesGrid);
-    $('a[href="#tab-mesh"]').one('shown.bs.tab', initMeshGrid);
-    $('a[href="#tab-backups"]').one('shown.bs.tab', initBackupsGrid);
-    $('a[href="#tab-users"]').one('shown.bs.tab', initUsersGrid);
-
-    $('#btn-mesh-invite').on('click', function () {
-        postApi('/api/selfservicevpn/mesh/create_invite', {}, $(this), function (res) {
-            if (res && res.status === 'ok' && res.token) {
-                $('#mesh-invite-box').show();
-                $('#mesh-invite-token').val(res.token);
-                renderQr('#qr-mesh-invite', res.token);
-            } else {
-                showAlert((res && res.message) ? res.message : 'Failed to generate mesh invite (check Portal Public URL and Mesh Settings)', 'err');
-            }
-        }, 'Failed to create mesh invite');
-    });
-
-    $('#btn-mesh-join').on('click', function () {
-        const token = ($('#mesh-join-token').val() || '').trim();
-        if (!token) { showAlert('Paste an ssvpn-mesh:// invite token first.', 'warn'); return; }
-        postApi('/api/selfservicevpn/mesh/join', { token: token }, $(this), function (res) {
-            if (res && res.status === 'ok') {
-                $('#mesh-join-token').val('');
-                reloadGrid('#grid-exitnodes');
-                reloadGrid('#grid-meshpeers');
-                loadDashboardStats();
-                showAlert('Paired remote mesh router: ' + (res.name || res.peer_id || 'OK'), 'ok');
-            } else {
-                showAlert((res && res.message) ? res.message : 'Failed to pair remote mesh router', 'err');
-            }
-        }, 'Failed to join mesh router');
-    });
-
-    $('#btn-mesh-sync').on('click', function () {
-        postApi('/api/selfservicevpn/mesh/sync', {}, $(this), function (res) {
-            reloadGrid('#grid-exitnodes');
-            loadDashboardStats();
-            showAlert(res && res.status === 'ok' ? 'Mesh sync complete.' : ((res && res.message) || 'Mesh sync finished'), 'info');
-        }, 'Failed to sync mesh peers');
-    });
-
-    // --- Export Modal ---
-    let CURRENT_EXPORT_UUID = '';
-    function openExportModal(uuid) {
-        CURRENT_EXPORT_UUID = uuid;
-        getApi('/api/selfservicevpn/client/export/' + uuid, null, function (data) {
-            if (!data || data.status !== 'ok') { showAlert('Failed to load client export bundle.', 'err'); return; }
-            $('#export-modal-title').text('Export Config: ' + (data.name || uuid));
-            $('#export-vless-uri').val(data.vless_uri || '');
-            $('#export-vless-xhttp-uri').val(data.vless_xhttp_uri || '');
-            $('#export-hysteria-uri').val(data.hysteria2_uri || '');
-            $('#export-awg-conf').val(data.awg_conf || '');
-            $('#export-wg-plain-conf').val(data.wg_plain_conf || '');
-            $('#export-amnezia-uri').val(data.amnezia_vpn_uri || '');
-            $('#export-clash-yaml').val(data.clash_yaml || '');
-            $('#export-singbox-json').val(data.singbox_json || '');
-            $('#export-surge-conf').val(data.surge_conf || '');
-            $('#export-qx-conf').val(data.qx_conf || '');
-            $('#export-loon-conf').val(data.loon_conf || '');
-            $('#export-backup-uris').val((data.backup_uris || []).join('\n'));
-            $('#export-sub-url').val(data.sub_url || 'Enable Portal & set Portal Public URL in General Settings to use /sub/ links');
-            renderQr('#qr-vless', data.vless_uri);
-            renderQr('#qr-hysteria', data.hysteria2_uri);
-            renderQr('#qr-awg', data.awg_conf);
-            renderQr('#qr-amnezia', data.amnezia_vpn_uri);
-            $('#exportClientModal').data('client-name', data.name || uuid).modal('show');
-        }, 'Failed to export client config');
-    }
-
-    $(document).on('click', '.ssvpn-copy-btn', function () {
-        const $btn = $(this);
-        const target = $($btn.data('target'));
-        if (target.length) copyText(target.val(), $btn);
-    });
-
-    $(document).on('click', '.ssvpn-dl-btn', function () {
-        const $btn = $(this);
-        const target = $($btn.data('target'));
-        const ext = $btn.data('ext') || 'txt';
-        const cname = ($('#exportClientModal').data('client-name') || 'vpn-client').replace(/[^a-zA-Z0-9._-]/g, '_');
-        if (target.length && target.val()) downloadText(cname + '.' + ext, target.val());
-    });
-
-    $('#btn-export-rotate').on('click', function () {
-        if (!CURRENT_EXPORT_UUID) return;
-        if (!confirm('Rotate subscription token for this client? Existing /sub/ links will stop working.')) return;
-        postApi('/api/selfservicevpn/client/rotate_token/' + CURRENT_EXPORT_UUID, {}, $(this), function (res) {
-            if (res && res.status === 'ok') {
-                showAlert('Subscription token rotated.', 'ok');
-                openExportModal(CURRENT_EXPORT_UUID);
-            }
-        }, 'Failed to rotate token');
-    });
-
-    // --- Preset Lists Tab (Admin Catalog Browser) ---
     let ADMIN_LISTS = null;
     function loadAdminLists() {
         getApi('/api/selfservicevpn/service/lists', $('#btn-refresh-lists'), function (res) {
@@ -841,55 +1056,161 @@ $(document).ready(function () {
         });
     }
 
+    $('a[href="#tab-exitnodes"]').one('shown.bs.tab', initExitNodesGrid);
+    $('a[href="#tab-mesh"]').one('shown.bs.tab', initMeshGrid);
+    $('a[href="#tab-backups"]').one('shown.bs.tab', initBackupsGrid);
     $('a[href="#tab-lists"]').one('shown.bs.tab', loadAdminLists);
-    $('#btn-refresh-lists').on('click', loadAdminLists);
-    $('#admin-list-cat, #admin-list-fmt').on('change', renderAdminLists);
-    $('#admin-list-q').on('input', renderAdminLists);
-
-    // --- General Settings, Keygens & Service Actions ---
-    $('#btn-save-general').on('click', function () {
-        const btn = $(this).prop('disabled', true);
-        saveFormToEndpoint('/api/selfservicevpn/general/set', 'frm_general_settings', function () {
-            applyMeshTabVisibility($('#general\\.mesh_enabled').is(':checked'));
-            postApi('/api/selfservicevpn/service/reconfigure', {}, btn, function () {
-                loadDashboardStats();
-                reloadGrid('#grid-clients');
-                showAlert('General settings saved and services reconfigured.', 'ok');
-            }, 'Settings saved, but reconfigure failed');
-        }, function () {
-            btn.prop('disabled', false);
-            showAlert('Validation error — check highlighted fields.', 'err');
-        });
-    });
-
-    $('#btn-reconfigure').SimpleActionButton({
-        onAction: function () {
-            loadDashboardStats();
-            reloadGrid('#grid-clients');
-            reloadGrid('#grid-exitnodes');
-            showAlert('Services reloaded and configurations synchronized.', 'ok');
-        }
-    });
+    const activeRoutingHash = activateHashTab('#maintabs');
+    if (activeRoutingHash === '#tab-mesh') {
+        initMeshGrid();
+    } else if (activeRoutingHash === '#tab-backups') {
+        initBackupsGrid();
+    } else if (activeRoutingHash === '#tab-lists') {
+        loadAdminLists();
+    } else {
+        initExitNodesGrid();
+    }
 
     $('#btn-check-exits').on('click', function () {
         postApi('/api/selfservicevpn/exit_node/check_all', {}, $(this), function () {
             reloadGrid('#grid-exitnodes');
-            reloadGrid('#grid-clients');
-            loadDashboardStats();
             showAlert('Exit node health probes completed.', 'ok');
         }, 'Exit node health check failed');
     });
 
-    $('#btn-import-live').on('click', function () {
-        if (!confirm('Import existing Xray, Hysteria2, and AmneziaWG settings from /usr/local/etc into Self-Service VPN config?')) return;
-        postApi('/api/selfservicevpn/service/import_live', {}, $(this), function (res) {
-            mapDataToFormUI(data_get_map).done(function () {
-                applyMeshTabVisibility($('#general\\.mesh_enabled').is(':checked'));
-            });
-            reloadGrid('#grid-clients');
-            loadDashboardStats();
-            showAlert((res && res.message) ? res.message : 'Imported live router configs into OPNsense config.xml.', 'ok');
-        }, 'Live config import failed');
+    $('#btn-mesh-invite').on('click', function () {
+        postApi('/api/selfservicevpn/mesh/create_invite', {}, $(this), function (res) {
+            if (res && res.status === 'ok' && res.token) {
+                $('#mesh-invite-box').show();
+                $('#mesh-invite-token').val(res.token);
+                renderQr('#qr-mesh-invite', res.token);
+            } else {
+                showAlert((res && res.message) ? res.message : 'Failed to generate mesh invite (check Portal Public URL and Mesh Settings)', 'err');
+            }
+        }, 'Failed to create mesh invite');
+    });
+
+    $('#btn-mesh-join').on('click', function () {
+        const token = ($('#mesh-join-token').val() || '').trim();
+        if (!token) { showAlert('Paste an ssvpn-mesh:// invite token first.', 'warn'); return; }
+        postApi('/api/selfservicevpn/mesh/join', { token: token }, $(this), function (res) {
+            if (res && res.status === 'ok') {
+                $('#mesh-join-token').val('');
+                reloadGrid('#grid-exitnodes');
+                reloadGrid('#grid-meshpeers');
+                showAlert('Paired remote mesh router: ' + (res.name || res.peer_id || 'OK'), 'ok');
+            } else {
+                showAlert((res && res.message) ? res.message : 'Failed to pair remote mesh router', 'err');
+            }
+        }, 'Failed to join mesh router');
+    });
+
+    $('#btn-mesh-sync').on('click', function () {
+        postApi('/api/selfservicevpn/mesh/sync', {}, $(this), function (res) {
+            reloadGrid('#grid-exitnodes');
+            showAlert(res && res.status === 'ok' ? 'Mesh sync complete.' : ((res && res.message) || 'Mesh sync finished'), 'info');
+        }, 'Failed to sync mesh peers');
+    });
+
+    $('#btn-refresh-lists').on('click', loadAdminLists);
+    $('#admin-list-cat, #admin-list-fmt').on('change', renderAdminLists);
+    $('#admin-list-q').on('input', renderAdminLists);
+    {% endif %}
+
+    {% if curSection == 'settings' %}
+    // --- Settings Section (Protocol Tabs over 1 Unified Form) ---
+    let currentSettingsSec = 'general';
+    let currentAdvMode = (() => {
+        try { return localStorage.getItem('ssvpn_advanced_mode') === '1'; } catch (_) { return false; }
+    })();
+
+    function mapHeaderToSec(text) {
+        const t = (text || '').trim().toLowerCase();
+        if (!t) return '';
+        if (t.indexOf('vless') !== -1 || t.indexOf('xray') !== -1) return 'vless';
+        if (t.indexOf('hysteria') !== -1) return 'hysteria';
+        if (t.indexOf('amneziawg') !== -1) return 'awg';
+        if (t.indexOf('self-service user portal') !== -1 || t.indexOf('portal') !== -1) return 'general';
+        if (t.indexOf('ipv6') !== -1 || t.indexOf('gfw') !== -1 || t.indexOf('upstream exit') !== -1 || t.indexOf('residential router mesh') !== -1 || t.indexOf('notifications') !== -1) return 'routing';
+        return '';
+    }
+
+    function partitionSettingsForm() {
+        let sec = 'general';
+        $('#frm_general_settings tr').each(function () {
+            const $tr = $(this);
+            const hasInput = $tr.find('input, select, textarea').length > 0;
+            if (!hasInput) {
+                const mapped = mapHeaderToSec($tr.text());
+                if (mapped) sec = mapped;
+            }
+            $tr.attr('data-ssvpn-sec', sec);
+        });
+    }
+
+    function updateSettingsVisibility() {
+        $('#toggle-advanced-mode').prop('checked', !!currentAdvMode);
+        const $nativeAdv = $('#frm_general_settings').find('input[type="checkbox"][id*="advanced"], .advanced_mode input[type="checkbox"]').first();
+        if ($nativeAdv.length && $nativeAdv.prop('checked') !== !!currentAdvMode) {
+            $nativeAdv.prop('checked', !!currentAdvMode).trigger('change');
+        }
+        $('.ssvpn-settings-toolbar').each(function () {
+            const tSec = $(this).attr('data-ssvpn-sec');
+            $(this).toggleClass('ssvpn-sec-hidden', tSec !== currentSettingsSec);
+        });
+        $('#frm_general_settings tr').each(function () {
+            const $tr = $(this);
+            const rowSec = $tr.attr('data-ssvpn-sec');
+            const isAdv = $tr.attr('data-advanced') === 'true' || $tr.hasClass('advanced');
+            const secMatch = !rowSec || rowSec === currentSettingsSec;
+            const advMatch = !isAdv || currentAdvMode;
+            $tr.toggleClass('ssvpn-sec-hidden', !secMatch);
+            $tr.toggleClass('ssvpn-adv-hidden', !advMatch);
+            $tr.toggle(secMatch && advMatch);
+        });
+    }
+
+    function switchSettingsSec(sec) {
+        currentSettingsSec = sec || 'general';
+        $('#settings-tabs li').removeClass('active');
+        $('#settings-tabs a[data-sec="' + currentSettingsSec + '"]').closest('li').addClass('active');
+        updateSettingsVisibility();
+    }
+
+    partitionSettingsForm();
+    const data_get_map = { 'frm_general_settings': '/api/selfservicevpn/general/get' };
+    mapDataToFormUI(data_get_map).done(function () {
+        formatTokenizersUI();
+        $('.selectpicker').selectpicker('refresh');
+        partitionSettingsForm();
+        updateSettingsVisibility();
+    });
+    updateSettingsVisibility();
+
+    $('#settings-tabs a[data-sec]').on('click', function (e) {
+        e.preventDefault();
+        switchSettingsSec($(this).data('sec'));
+    });
+
+    $('#toggle-advanced-mode').on('change', function () {
+        currentAdvMode = !!$(this).prop('checked');
+        try { localStorage.setItem('ssvpn_advanced_mode', currentAdvMode ? '1' : '0'); } catch (_) {}
+        updateSettingsVisibility();
+    });
+
+    $('#btn-save-general').on('click', function () {
+        const btn = $(this).prop('disabled', true);
+        saveFormToEndpoint('/api/selfservicevpn/general/set', 'frm_general_settings', function () {
+            postApi('/api/selfservicevpn/service/reconfigure', {}, btn, function () {
+                showAlert('Settings saved and services reconfigured.', 'ok');
+            }, 'Settings saved, but reconfigure failed');
+        }, function () {
+            btn.prop('disabled', false);
+            const $errRow = $('#frm_general_settings .has-error').first().closest('tr');
+            const errSec = $errRow.attr('data-ssvpn-sec');
+            if (errSec) switchSettingsSec(errSec);
+            showAlert('Validation error — check highlighted fields.', 'err');
+        });
     });
 
     $('#btn-gen-reality').on('click', function () {
@@ -898,9 +1219,18 @@ $(document).ready(function () {
                 $('#general\\.xray_reality_private_key').val(res.private_key);
                 $('#general\\.xray_reality_public_key').val(res.public_key);
                 $('#general\\.xray_reality_short_ids').val(res.short_id);
-                showAlert('Generated Reality X25519 keypair and Short ID. Click "Save & Apply" to activate.', 'info');
+                showAlert('Generated Reality X25519 keypair and Short ID. Click "Save Settings & Apply" to activate.', 'info');
             }
         }, 'Failed to generate Reality keypair');
+    });
+
+    $('#btn-gen-salamander').on('click', function () {
+        getApi('/api/selfservicevpn/general/generate_salamander', $(this), function (res) {
+            if (res && res.status === 'ok' && res.password) {
+                $('#general\\.hysteria_obfs_password').val(res.password);
+                showAlert('Generated Hysteria2 Salamander password. Click "Save Settings & Apply" to activate.', 'info');
+            }
+        }, 'Failed to generate Salamander password');
     });
 
     $('#btn-gen-awg').on('click', function () {
@@ -908,7 +1238,7 @@ $(document).ready(function () {
             if (res && res.status === 'ok') {
                 $('#general\\.awg_private_key').val(res.private_key);
                 $('#general\\.awg_public_key').val(res.public_key);
-                showAlert('Generated AmneziaWG server keypair. Click "Save & Apply" to activate.', 'info');
+                showAlert('Generated AmneziaWG server keypair. Click "Save Settings & Apply" to activate.', 'info');
             }
         }, 'Failed to generate AWG keypair');
     });
@@ -919,41 +1249,82 @@ $(document).ready(function () {
                 ['awg_jc', 'awg_jmin', 'awg_jmax', 'awg_s1', 'awg_s2', 'awg_h1', 'awg_h2', 'awg_h3', 'awg_h4'].forEach(function (k) {
                     if (typeof res[k] !== 'undefined') $('#general\\.' + k).val(res[k]);
                 });
-                showAlert('Randomized AmneziaWG anti-DPI parameters. Click "Save & Apply" to activate.', 'info');
+                showAlert('Randomized AmneziaWG anti-DPI parameters. Click "Save Settings & Apply" to activate.', 'info');
             }
         }, 'Failed to randomize AWG parameters');
     });
+    {% endif %}
 
-    $('#btn-gen-salamander').on('click', function () {
-        getApi('/api/selfservicevpn/general/generate_salamander', $(this), function (res) {
-            if (res && res.status === 'ok' && res.password) {
-                $('#general\\.hysteria_obfs_password').val(res.password);
-                showAlert('Generated Hysteria2 Salamander password. Click "Save & Apply" to activate.', 'info');
-            }
-        }, 'Failed to generate Salamander password');
+    {% if curSection == 'diagnostics' %}
+    // --- Diagnostics & Logs Section ---
+    let logsTimer = null;
+    let logsLoaded = false;
+    let rawLogText = '';
+
+    function renderLogs() {
+        const q = ($('#logs-filter').val() || '').trim().toLowerCase();
+        const errsOnly = $('#logs-errors-only').is(':checked');
+        if (!rawLogText) {
+            $('#logs-output').val('(no log output)');
+            return;
+        }
+        const errRe = /\b(warn|warning|err|error|fatal|panic|crit|critical|fail|failed)\b/i;
+        const lines = rawLogText.split(/\r?\n/).filter(function (ln) {
+            if (errsOnly && !errRe.test(ln)) return false;
+            if (q && ln.toLowerCase().indexOf(q) === -1) return false;
+            return true;
+        });
+        $('#logs-output').val(lines.length ? lines.join('\n') : '(no lines match current filter)');
+    }
+
+    function loadLogs() {
+        logsLoaded = true;
+        const src = $('#logs-source').val() || 'all';
+        const lines = $('#logs-lines').val() || '120';
+        getApi('/api/selfservicevpn/service/logs?source=' + encodeURIComponent(src) + '&lines=' + encodeURIComponent(lines), $('#btn-logs-refresh'), function (res) {
+            rawLogText = ((res && res.text) ? res.text : '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+            renderLogs();
+        }, 'Failed to load logs');
+    }
+
+    const activeDiagHash = activateHashTab('#maintabs');
+    if (!activeDiagHash || activeDiagHash === '#tab-diag-logs') {
+        loadLogs();
+    }
+    $('a[href="#tab-diag-logs"]').on('shown.bs.tab', function () {
+        if (!logsLoaded) loadLogs();
+    });
+    $('a[href="#tab-diag-logs"]').on('hidden.bs.tab', function () {
+        if (logsTimer) { clearInterval(logsTimer); logsTimer = null; }
+        $('#logs-auto-refresh').prop('checked', false);
+    });
+    $('#btn-logs-refresh, #logs-source, #logs-lines').on('click change', function (e) {
+        if (e.type === 'click' && this.tagName === 'SELECT') return;
+        loadLogs();
+    });
+    $('#logs-filter').on('input', renderLogs);
+    $('#logs-errors-only').on('change', renderLogs);
+    $('#logs-auto-refresh').on('change', function () {
+        if (logsTimer) { clearInterval(logsTimer); logsTimer = null; }
+        if ($(this).is(':checked')) {
+            logsTimer = setInterval(loadLogs, 5000);
+        }
+    });
+    $('#btn-logs-download').on('click', function () {
+        const src = $('#logs-source').val() || 'all';
+        downloadText('selfservicevpn-' + src + '.log', $('#logs-output').val() || rawLogText);
     });
 
-    $('#btn-bootstrap-cores').on('click', function () {
-        if (!confirm('Install or update Xray-core, Hysteria2, and AmneziaWG binaries on this OPNsense router? Existing configs will NOT be overwritten.')) return;
-        postApi('/api/selfservicevpn/service/bootstrap_cores', {}, $(this), function (res) {
-            loadDashboardStats();
-            if (res && res.status === 'ok') {
-                showAlert('Core binaries synced — Xray: ' + (res.xray || 'ok') + ', Hysteria2: ' + (res.hysteria || 'ok') + ', AmneziaWG: ' + (res.amneziawg || 'ok'), 'ok');
-            } else {
-                showAlert((res && res.message) ? res.message : 'Core bootstrap completed.', 'info');
-            }
-        }, 'Core binary bootstrap failed');
-    });
-
-    function runAudit($btn) {
-        getApi('/api/selfservicevpn/service/audit', $btn, function (res) {
+    // Audit & Probes
+    $('#btn-run-audit').on('click', function () {
+        getApi('/api/selfservicevpn/service/audit', $(this), function (res) {
             const box = $('#audit-results-box').empty().show();
             if (!res || !res.checks) {
                 box.html('<div class="alert alert-warning">Audit unavailable (ensure selfservicevpn-daemon is installed).</div>');
                 return;
             }
             const s = res.summary || {};
-            let html = '<div class="panel panel-default"><div class="panel-heading"><strong>Censorship &amp; Core Audit</strong> — ' +
+            let html = '<div class="panel panel-default" style="margin-bottom:0;"><div class="panel-heading"><strong>Censorship &amp; Core Audit</strong> — ' +
                 '<span class="ssvpn-badge ssvpn-badge-ok">' + (s.pass || 0) + ' Pass</span> ' +
                 '<span class="ssvpn-badge ssvpn-badge-warn">' + (s.warn || 0) + ' Warn</span> ' +
                 '<span class="ssvpn-badge ssvpn-badge-err">' + (s.fail || 0) + ' Fail</span></div><div class="panel-body"><ul style="margin-bottom:0;">';
@@ -965,190 +1336,65 @@ $(document).ready(function () {
             html += '</ul></div></div>';
             box.html(html);
         }, 'Failed to run censorship audit');
-    }
-
-    $('#btn-run-audit').on('click', function () { runAudit($(this)); });
+    });
 
     $('#btn-test-reality').on('click', function () {
         const btn = $(this);
-        const box = $('#audit-results-box');
-        btn.prop('disabled', true);
-        box.html('<div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Probing Reality target over TLS 1.3 + HTTP/2...</div>');
-        ajaxGet('/api/selfservicevpn/service/test_reality', {}, function (res) {
-            btn.prop('disabled', false);
+        const box = $('#audit-results-box').html('<div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Probing Reality target over TLS 1.3 + HTTP/2...</div>');
+        getApi('/api/selfservicevpn/service/test_reality', btn, function (res) {
             if (res && res.ok) {
                 box.html('<div class="alert alert-success" style="margin:0;"><strong>Reality target OK:</strong> '
-                    + escHtml(res.dest || '') + ' (HTTP ' + escHtml(res.http_code || '')
-                    + ' / v' + escHtml(res.http_version || '')
-                    + ', connect ' + escHtml(String(res.connect_ms || 0))
-                    + 'ms, TLS ' + escHtml(String(res.tls_ms || 0)) + 'ms)</div>');
+                    + esc(res.dest || '') + ' (HTTP ' + esc(res.http_code || '')
+                    + ' / v' + esc(res.http_version || '')
+                    + ', connect ' + esc(String(res.connect_ms || 0))
+                    + 'ms, TLS ' + esc(String(res.tls_ms || 0)) + 'ms)</div>');
             } else {
                 box.html('<div class="alert alert-warning" style="margin:0;"><strong>Reality target probe failed:</strong> '
-                    + escHtml((res && res.error) ? res.error : 'Unknown error') + '</div>');
+                    + esc((res && res.error) ? res.error : 'Unknown error') + '</div>');
             }
-        });
+        }, 'Reality target probe failed');
     });
 
     $('#btn-test-notify').on('click', function () {
         const btn = $(this);
-        const box = $('#audit-results-box');
-        btn.prop('disabled', true);
-        box.html('<div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Sending test notification...</div>');
-        ajaxCall('/api/selfservicevpn/service/test_notify', {}, function (res) {
-            btn.prop('disabled', false);
+        const box = $('#audit-results-box').html('<div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Sending test notification...</div>');
+        postApi('/api/selfservicevpn/service/test_notify', {}, btn, function (res) {
             if (res && res.status === 'ok') {
                 box.html('<div class="alert alert-success" style="margin:0;"><strong>Notification sent:</strong> '
-                    + escHtml(res.message || 'OK') + '</div>');
+                    + esc(res.message || 'OK') + '</div>');
             } else {
                 box.html('<div class="alert alert-danger" style="margin:0;"><strong>Notification failed:</strong> '
-                    + escHtml((res && res.message) ? res.message : 'Check Webhook / Telegram settings') + '</div>');
+                    + esc((res && res.message) ? res.message : 'Check Webhook / Telegram settings') + '</div>');
             }
-        });
+        }, 'Failed to send test notification');
     });
 
-    // --- First-Run Onboarding Banner ---
-    function checkOnboarding() {
-        if (sessionStorage.getItem('ssvpn_onb_dismissed') === '1') return;
-        const pub = ($('#general\\.public_host').val() || '').trim();
-        const rpub = ($('#general\\.xray_reality_public_key').val() || '').trim();
-        const awgpub = ($('#general\\.awg_public_key').val() || '').trim();
-        const missing = [];
-        if (!pub) missing.push('Public Host');
-        if (!rpub) missing.push('Reality Keypair');
-        if (!awgpub) missing.push('AmneziaWG Keypair');
-        if (missing.length) {
-            $('#ssvpn-onboarding-text').text('Missing: ' + missing.join(', ') + '.');
-            $('#ssvpn-onboarding').show();
-        } else {
-            $('#ssvpn-onboarding').hide();
-        }
-    }
-    setTimeout(checkOnboarding, 900);
-    $('#btn-onb-dismiss').on('click', function () {
-        sessionStorage.setItem('ssvpn_onb_dismissed', '1');
-        $('#ssvpn-onboarding').hide();
-    });
-    $('.ssvpn-goto-settings').on('click', function () {
-        $('a[href="#tab-general"]').tab('show');
-    });
-    $('#btn-onb-bootstrap').on('click', function () {
-        $('#btn-bootstrap-cores').trigger('click');
+    $('#btn-diag-check-exits').on('click', function () {
+        const box = $('#audit-results-box').html('<div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Probing all exit nodes...</div>');
+        postApi('/api/selfservicevpn/exit_node/check_all', {}, $(this), function () {
+            box.html('<div class="alert alert-success" style="margin:0;">Exit node health probes completed. Check <a href="/ui/selfservicevpn/index/routing">Routing &amp; Exits</a> for details.</div>');
+        }, 'Exit node health check failed');
     });
 
-    // --- Per-Core Service Controls ---
-    $(document).on('click', '.ssvpn-core-ctl', function () {
-        const btn = $(this);
-        const core = btn.data('core');
-        const action = btn.data('action');
-        postApi('/api/selfservicevpn/service/core', { core: core, action: action }, btn, function (res) {
-            loadDashboardStats();
+    // Maintenance & Backup
+    $('#btn-bootstrap-cores').on('click', function () {
+        if (!confirm('Install or update Xray-core, Hysteria2, and AmneziaWG binaries on this OPNsense router? Existing configs will NOT be overwritten.')) return;
+        postApi('/api/selfservicevpn/service/bootstrap_cores', {}, $(this), function (res) {
             if (res && res.status === 'ok') {
-                showAlert('Service ' + core + ' ' + action + ' complete.', 'ok');
+                showAlert('Core binaries synced — Xray: ' + (res.xray || 'ok') + ', Hysteria2: ' + (res.hysteria || 'ok') + ', AmneziaWG: ' + (res.amneziawg || 'ok'), 'ok');
             } else {
-                showAlert((res && res.message) ? res.message : ('Failed to ' + action + ' ' + core), 'err');
+                showAlert((res && res.message) ? res.message : 'Core bootstrap completed.', 'info');
             }
-        }, 'Core service action failed');
+        }, 'Core binary bootstrap failed');
     });
 
-    // --- Live Logs (inline in Status tab) ---
-    let logsTimer = null;
-    function loadLogs() {
-        const src = $('#logs-source').val() || 'all';
-        const lines = $('#logs-lines').val() || '120';
-        getApi('/api/selfservicevpn/service/logs?source=' + encodeURIComponent(src) + '&lines=' + encodeURIComponent(lines), $('#btn-logs-refresh'), function (res) {
-            const clean = ((res && res.text) ? res.text : '(no log output)').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
-            $('#logs-output').val(clean);
-        }, 'Failed to load logs');
-    }
-    loadLogs();
-    $('a[href="#tab-status"]').on('hidden.bs.tab', function () {
-        if (logsTimer) { clearInterval(logsTimer); logsTimer = null; }
-        $('#logs-auto-refresh').prop('checked', false);
-    });
-    $('#btn-logs-refresh, #logs-source, #logs-lines').on('click change', function (e) {
-        if (e.type === 'click' && this.tagName === 'SELECT') return;
-        loadLogs();
-    });
-    $('#logs-auto-refresh').on('change', function () {
-        if (logsTimer) { clearInterval(logsTimer); logsTimer = null; }
-        if ($(this).is(':checked')) {
-            logsTimer = setInterval(loadLogs, 5000);
-        }
+    $('#btn-import-live').on('click', function () {
+        if (!confirm('Import existing Xray, Hysteria2, and AmneziaWG settings from /usr/local/etc into Self-Service VPN config?')) return;
+        postApi('/api/selfservicevpn/service/import_live', {}, $(this), function (res) {
+            showAlert((res && res.message) ? res.message : 'Imported live router configs into OPNsense config.xml.', 'ok');
+        }, 'Live config import failed');
     });
 
-    // --- Exit Node Health Detail Modal ---
-    let currentHealthExitUuid = '';
-    function openExitHealthModal(row) {
-        currentHealthExitUuid = row.uuid || '';
-        $('#exit-health-title').text('Health: ' + (row.name || row.uuid));
-        const rows = [
-            ['Status', row.healthy === '1' ? (row.congested === '1' ? 'Congested' : 'Healthy') : (row.healthy === '0' ? 'Down' : 'Unchecked')],
-            ['Exit IPv4', row.exit_ip_v4 || row.exit_ip || '-'],
-            ['Exit IPv6', row.exit_ip_v6 || '-'],
-            ['Latency', row.latency_ms ? (row.latency_ms + ' ms') : '-'],
-            ['Connections', (row.active_connections || 0) + (Number(row.max_connections || 0) > 0 ? (' / ' + row.max_connections) : ' (Unlimited)')],
-            ['Bandwidth', (row.current_mbps ? Number(row.current_mbps).toFixed(2) + ' Mbps' : '0 Mbps') + (Number(row.max_bandwidth_mbps || 0) > 0 ? (' / ' + row.max_bandwidth_mbps + ' Mbps') : '')],
-            ['Last Checked', row.checked_at ? new Date(Number(row.checked_at) * 1000).toLocaleString() : '-'],
-            ['Last Error', row.last_error || 'None']
-        ];
-        const html = '<table class="table table-condensed" style="margin:0;">' +
-            rows.map(function (kv) { return '<tr><th style="width:40%;">' + esc(kv[0]) + '</th><td class="ssvpn-code">' + esc(String(kv[1])) + '</td></tr>'; }).join('') +
-            '</table>';
-        $('#exit-health-body').html(html);
-        $('#exitHealthModal').modal('show');
-    }
-    $('#btn-exit-health-probe').on('click', function () {
-        if (!currentHealthExitUuid) return;
-        postApi('/api/selfservicevpn/exit_node/test/' + currentHealthExitUuid, {}, $(this), function (res) {
-            reloadGrid('#grid-exitnodes');
-            loadDashboardStats();
-            if (res && res.result) {
-                const r = res.result;
-                openExitHealthModal({
-                    uuid: currentHealthExitUuid,
-                    name: $('#exit-health-title').text().replace(/^Health:\s*/, ''),
-                    healthy: r.healthy ? '1' : '0',
-                    congested: r.congested ? '1' : '0',
-                    exit_ip: r.exit_ip, exit_ip_v4: r.exit_ip_v4, exit_ip_v6: r.exit_ip_v6,
-                    latency_ms: r.latency_ms, active_connections: r.active_connections,
-                    current_mbps: r.current_mbps, checked_at: r.checked_at, last_error: r.error
-                });
-            }
-        }, 'Failed to probe exit node');
-    });
-
-    // --- Portal User Rotate Token ---
-    $('#btn-user-rotate-token').on('click', function () {
-        const uuid = $('#userSubModal').data('user-uuid');
-        if (!uuid) return;
-        if (!confirm('Rotate this user\'s All-Devices subscription token? Existing apps using the old link will stop updating.')) return;
-        postApi('/api/selfservicevpn/user/rotate_token/' + uuid, {}, $(this), function (res) {
-            if (res && res.status === 'ok') {
-                const url = res.sub_url || res.sub_path || '';
-                $('#user-sub-url').val(url);
-                renderQr('#qr-user-sub', url);
-                showAlert('User subscription token rotated.', 'ok');
-            }
-        }, 'Failed to rotate user token');
-    });
-
-    // --- Clients Bulk Actions ---
-    $('.ssvpn-bulk-btn').on('click', function () {
-        const op = $(this).data('op');
-        const sel = $('#grid-clients').bootgrid('getSelectedRows') || [];
-        if (!sel.length) {
-            showAlert('Select one or more clients first.', 'warn');
-            return;
-        }
-        if (op === 'reset_usage' && !confirm('Reset traffic usage for ' + sel.length + ' selected client(s)?')) return;
-        postApi('/api/selfservicevpn/client/bulk', { op: op, uuids: sel }, $(this), function (res) {
-            reloadGrid('#grid-clients');
-            loadDashboardStats();
-            showAlert('Bulk ' + op + ' applied to ' + ((res && res.count) || 0) + ' client(s).', 'ok');
-        }, 'Bulk action failed');
-    });
-
-    // --- Export / Import Plugin Config JSON ---
     $('#btn-export-plugin-cfg').on('click', function () {
         getApi('/api/selfservicevpn/service/export_config', $(this), function (res) {
             if (res && res.snapshot) {
@@ -1157,6 +1403,7 @@ $(document).ready(function () {
             }
         }, 'Failed to export config snapshot');
     });
+
     $('#input-import-plugin-cfg').on('change', function () {
         const file = this.files && this.files[0];
         if (!file) return;
@@ -1165,7 +1412,6 @@ $(document).ready(function () {
             postApi('/api/selfservicevpn/service/import_config', { snapshot: String(ev.target.result || '') }, null, function (res) {
                 if (res && res.status === 'ok') {
                     showAlert(res.message || 'Config imported.', 'ok');
-                    mapDataToFormUI({ 'frm_general_settings': '/api/selfservicevpn/general/get' });
                 } else {
                     showAlert((res && res.message) || 'Import failed.', 'err');
                 }
@@ -1174,6 +1420,21 @@ $(document).ready(function () {
         reader.readAsText(file);
         this.value = '';
     });
+    {% endif %}
+
+    // --- Shared Apply Button ---
+    $('#btn-reconfigure').SimpleActionButton({
+        onAction: function () {
+            showAlert('Services reloaded and configurations synchronized.', 'ok');
+            {% if curSection == 'overview' %}
+            refreshOverview();
+            {% elseif curSection == 'clients' %}
+            reloadGrid('#grid-clients');
+            {% elseif curSection == 'routing' %}
+            reloadGrid('#grid-exitnodes');
+            {% endif %}
+        }
+    });
 });
 </script>
 
@@ -1181,16 +1442,35 @@ $(document).ready(function () {
 
 <div class="ssvpn-header">
     <div class="ssvpn-header-title">
-        <h3>{{ lang._('Self-Service VPN') }} <span class="ssvpn-badge ssvpn-badge-info">os-selfservicevpn</span></h3>
-        <p>{{ lang._('Unified control plane for VLESS+Reality, Hysteria2, AmneziaWG, Residential Exit Nodes & Smart Subscriptions') }}</p>
+        <h3>
+            {{ lang._('Self-Service VPN') }}
+            <span class="ssvpn-badge ssvpn-badge-info">
+                {% if curSection == 'clients' %}{{ lang._('Clients & Users') }}
+                {% elseif curSection == 'routing' %}{{ lang._('Routing & Exits') }}
+                {% elseif curSection == 'settings' %}{{ lang._('Settings') }}
+                {% elseif curSection == 'diagnostics' %}{{ lang._('Diagnostics & Logs') }}
+                {% else %}{{ lang._('Overview') }}{% endif %}
+            </span>
+        </h3>
+        <p>
+            {% if curSection == 'clients' %}{{ lang._('Manage VPN client devices, quotas, QR exports, and self-service portal accounts') }}
+            {% elseif curSection == 'routing' %}{{ lang._('Upstream residential exit nodes, router mesh peers, backup servers, and preset rule lists') }}
+            {% elseif curSection == 'settings' %}{{ lang._('Protocol configuration, keys, portal access, failover policies, and alerts') }}
+            {% elseif curSection == 'diagnostics' %}{{ lang._('Live service logs, censorship & Reality probes, core binary updates, and config backups') }}
+            {% else %}{{ lang._('Live health overview for VLESS+Reality, Hysteria2, AmneziaWG, clients, and exit nodes') }}{% endif %}
+        </p>
     </div>
     <div class="ssvpn-header-actions">
-        <label class="ssvpn-adv-toggle" title="Show advanced tabs, obfuscation, mesh, backup & routing options">
+        {% if curSection == 'settings' %}
+        <label class="ssvpn-adv-toggle" title="Show advanced protocol, obfuscation, routing, and mesh fields">
             <input type="checkbox" id="toggle-advanced-mode"> {{ lang._('Advanced') }}
         </label>
+        {% endif %}
+        {% if curSection == 'overview' %}
         <button id="btn-refresh-stats" type="button" class="btn btn-sm btn-default">
             <i class="fa fa-refresh"></i> {{ lang._('Refresh') }}
         </button>
+        {% endif %}
         <button id="btn-reconfigure"
                 type="button"
                 class="btn btn-sm btn-primary"
@@ -1201,139 +1481,141 @@ $(document).ready(function () {
     </div>
 </div>
 
-<ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
-    <li class="active"><a data-toggle="tab" href="#tab-status"><i class="fa fa-heartbeat"></i> {{ lang._('Status') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-clients"><i class="fa fa-users"></i> {{ lang._('Clients') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-exitnodes"><i class="fa fa-globe"></i> {{ lang._('Exit Nodes') }}</a></li>
-    <li class="ssvpn-mesh-only"><a data-toggle="tab" href="#tab-mesh"><i class="fa fa-share-alt"></i> {{ lang._('Mesh Network') }}</a></li>
-    <li class="ssvpn-advanced-only"><a data-toggle="tab" href="#tab-backups"><i class="fa fa-cloud"></i> {{ lang._('Backup Servers') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-users"><i class="fa fa-user-circle"></i> {{ lang._('Portal Users') }}</a></li>
-    <li class="ssvpn-advanced-only"><a data-toggle="tab" href="#tab-lists"><i class="fa fa-list-alt"></i> {{ lang._('Preset Rule Lists') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-general"><i class="fa fa-cogs"></i> {{ lang._('Settings') }}</a></li>
-</ul>
-
-<div class="tab-content content-box">
-    <!-- Status & Diagnostics Tab -->
-    <div id="tab-status" class="tab-pane fade in active">
-        <div class="row" style="margin:0;">
-            <div class="col-md-12" style="padding: 14px 15px;">
-                <div id="ssvpn-onboarding" class="alert alert-warning" style="display:none; margin-bottom:12px;">
-                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-                        <div>
-                            <strong><i class="fa fa-rocket"></i> First-Run Setup Checklist:</strong>
-                            <span id="ssvpn-onboarding-text">Complete basic setup to start serving VPN clients.</span>
-                        </div>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                            <button type="button" class="btn btn-xs btn-default ssvpn-goto-settings"><i class="fa fa-cogs"></i> Open Settings</button>
-                            <button type="button" class="btn btn-xs btn-success" id="btn-onb-bootstrap"><i class="fa fa-cube"></i> Install Cores</button>
-                            <button type="button" class="btn btn-xs btn-default" id="btn-onb-dismiss" aria-label="Dismiss">&times;</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="ssvpn-card-grid" style="margin-bottom: 16px;">
-                    <div class="ssvpn-stat-card">
-                        <h5>VLESS + Reality (Xray)</h5>
-                        <div class="ssvpn-stat-val" id="stat-xray"><span class="ssvpn-badge ssvpn-badge-warn">...</span></div>
-                        <div class="ssvpn-stat-sub">TCP/443 &amp; non-443 fallback</div>
-                        <div style="margin-top:6px;display:flex;gap:4px;">
-                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="xray" data-action="start" title="Start Xray"><i class="fa fa-play"></i></button>
-                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="xray" data-action="restart" title="Restart Xray"><i class="fa fa-refresh"></i></button>
-                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="xray" data-action="stop" title="Stop Xray"><i class="fa fa-stop"></i></button>
-                        </div>
-                    </div>
-                    <div class="ssvpn-stat-card">
-                        <h5>Hysteria2 (QUIC)</h5>
-                        <div class="ssvpn-stat-val" id="stat-hysteria"><span class="ssvpn-badge ssvpn-badge-warn">...</span></div>
-                        <div class="ssvpn-stat-sub">Salamander + UDP mport</div>
-                        <div style="margin-top:6px;display:flex;gap:4px;">
-                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="hysteria" data-action="start" title="Start Hysteria2"><i class="fa fa-play"></i></button>
-                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="hysteria" data-action="restart" title="Restart Hysteria2"><i class="fa fa-refresh"></i></button>
-                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="hysteria" data-action="stop" title="Stop Hysteria2"><i class="fa fa-stop"></i></button>
-                        </div>
-                    </div>
-                    <div class="ssvpn-stat-card">
-                        <h5>AmneziaWG (UDP)</h5>
-                        <div class="ssvpn-stat-val" id="stat-awg"><span class="ssvpn-badge ssvpn-badge-warn">...</span></div>
-                        <div class="ssvpn-stat-sub">Anti-DPI randomized headers</div>
-                        <div style="margin-top:6px;display:flex;gap:4px;">
-                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="awg" data-action="start" title="Start AmneziaWG"><i class="fa fa-play"></i></button>
-                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="awg" data-action="restart" title="Restart AmneziaWG"><i class="fa fa-refresh"></i></button>
-                            <button type="button" class="btn btn-xs btn-default ssvpn-core-ctl" data-core="awg" data-action="stop" title="Stop AmneziaWG"><i class="fa fa-stop"></i></button>
-                        </div>
-                    </div>
-                    <div class="ssvpn-stat-card">
-                        <h5>Online Clients / Traffic</h5>
-                        <div class="ssvpn-stat-val" id="stat-clients">-</div>
-                        <div class="ssvpn-stat-sub">Quota &amp; expiry enforced</div>
-                    </div>
-                    <div class="ssvpn-stat-card">
-                        <h5>Healthy Exit Nodes</h5>
-                        <div class="ssvpn-stat-val" id="stat-exits">-</div>
-                        <div class="ssvpn-stat-sub">Hysteresis &amp; 90% spillover</div>
-                    </div>
-                    <div class="ssvpn-stat-card">
-                        <h5>Self-Service Portal</h5>
-                        <div class="ssvpn-stat-val" id="stat-portal"><span class="ssvpn-badge ssvpn-badge-info">...</span></div>
-                        <div class="ssvpn-stat-sub">Toggleable end-user UI</div>
-                    </div>
-                </div>
-
-                <div class="panel panel-default" style="margin-bottom: 16px;">
-                    <div class="panel-heading" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-                        <strong><i class="fa fa-shield"></i> {{ lang._('Censorship Audit') }}</strong>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                            <button id="btn-test-reality" type="button" class="btn btn-xs btn-default">
-                                <i class="fa fa-lock"></i> {{ lang._('Test Reality Target') }}
-                            </button>
-                            <button id="btn-test-notify" type="button" class="btn btn-xs btn-default">
-                                <i class="fa fa-bell"></i> {{ lang._('Test Notification') }}
-                            </button>
-                            <button id="btn-run-audit" type="button" class="btn btn-xs btn-info">
-                                <i class="fa fa-shield"></i> {{ lang._('Run Censorship Audit') }}
-                            </button>
-                        </div>
-                    </div>
-                    <div class="panel-body">
-                        <div id="audit-results-box">
-                            <span class="text-muted">Click <strong>Run Censorship Audit</strong> to verify obfuscation, fallback ports, QUIC blocking, and listener safety.</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="panel panel-default" style="margin-bottom: 0;">
-                    <div class="panel-heading" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-                        <strong><i class="fa fa-file-text-o"></i> {{ lang._('Live Service Logs') }}</strong>
-                        <div class="ssvpn-toolbar" style="margin:0;">
-                            <select id="logs-source" class="form-control input-sm" style="width:auto;height:30px;padding:3px 8px;line-height:1.4;">
-                                <option value="all">All Sources</option>
-                                <option value="daemon">selfservicevpn-daemon</option>
-                                <option value="xray">Xray-core</option>
-                                <option value="hysteria">Hysteria2</option>
-                            </select>
-                            <select id="logs-lines" class="form-control input-sm" style="width:auto;height:30px;padding:3px 8px;line-height:1.4;">
-                                <option value="80">80 lines</option>
-                                <option value="120" selected>120 lines</option>
-                                <option value="250">250 lines</option>
-                                <option value="500">500 lines</option>
-                            </select>
-                            <button type="button" class="btn btn-xs btn-primary" id="btn-logs-refresh"><i class="fa fa-refresh"></i> Refresh</button>
-                            <label style="margin:0 0 0 6px;font-weight:normal;font-size:12px;">
-                                <input type="checkbox" id="logs-auto-refresh"> Auto (5s)
-                            </label>
-                            <button type="button" class="btn btn-xs btn-default ssvpn-copy-btn" data-target="#logs-output"><i class="fa fa-copy"></i> Copy</button>
-                        </div>
-                    </div>
-                    <div class="panel-body" style="padding:10px;">
-                        <textarea id="logs-output" class="form-control ssvpn-code" rows="14" readonly style="width:100%;max-width:100%;font-size:11.5px;white-space:pre;overflow-x:auto;resize:vertical;"></textarea>
-                    </div>
-                </div>
+{% if curSection == 'overview' %}
+<div class="content-box" style="padding: 16px;">
+    <div id="ssvpn-onboarding" class="alert alert-warning" style="display:none; margin-bottom:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <div>
+                <strong><i class="fa fa-rocket"></i> First-Run Setup Checklist:</strong>
+                <span id="ssvpn-onboarding-text">Complete basic setup to start serving VPN clients.</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <a class="btn btn-xs btn-default" href="/ui/selfservicevpn/index/settings"><i class="fa fa-cogs"></i> Open Settings</a>
+                <a class="btn btn-xs btn-success" href="/ui/selfservicevpn/index/diagnostics#tab-diag-maint"><i class="fa fa-cube"></i> Install Cores</a>
+                <button type="button" class="btn btn-xs btn-default" id="btn-onb-dismiss" aria-label="Dismiss">&times;</button>
             </div>
         </div>
     </div>
 
-    <!-- Clients Tab -->
-    <div id="tab-clients" class="tab-pane fade">
+    <div class="ssvpn-card-grid">
+        <div class="ssvpn-stat-card">
+            <div>
+                <h5>VLESS + Reality (Xray)</h5>
+                <div class="ssvpn-stat-val" id="stat-xray"><span class="ssvpn-badge ssvpn-badge-muted">...</span></div>
+                <div class="ssvpn-stat-sub" id="sub-xray">&nbsp;</div>
+            </div>
+            <div class="ssvpn-stat-actions" id="act-xray"></div>
+        </div>
+        <div class="ssvpn-stat-card">
+            <div>
+                <h5>Hysteria2 (QUIC)</h5>
+                <div class="ssvpn-stat-val" id="stat-hysteria"><span class="ssvpn-badge ssvpn-badge-muted">...</span></div>
+                <div class="ssvpn-stat-sub" id="sub-hysteria">&nbsp;</div>
+            </div>
+            <div class="ssvpn-stat-actions" id="act-hysteria"></div>
+        </div>
+        <div class="ssvpn-stat-card">
+            <div>
+                <h5>AmneziaWG (UDP)</h5>
+                <div class="ssvpn-stat-val" id="stat-awg"><span class="ssvpn-badge ssvpn-badge-muted">...</span></div>
+                <div class="ssvpn-stat-sub" id="sub-awg">&nbsp;</div>
+            </div>
+            <div class="ssvpn-stat-actions" id="act-awg"></div>
+        </div>
+        <div class="ssvpn-stat-card">
+            <div>
+                <h5>Self-Service Portal</h5>
+                <div class="ssvpn-stat-val" id="stat-portal"><span class="ssvpn-badge ssvpn-badge-muted">...</span></div>
+                <div class="ssvpn-stat-sub" id="sub-portal">&nbsp;</div>
+            </div>
+            <div class="ssvpn-stat-actions">
+                <a href="/ui/selfservicevpn/index/diagnostics#tab-diag-audit" style="font-size:12px;">Diagnostics &amp; Logs &rarr;</a>
+            </div>
+        </div>
+        <div class="ssvpn-stat-card">
+            <div>
+                <h5>Online Clients / Traffic</h5>
+                <div class="ssvpn-stat-val" id="stat-clients">-</div>
+                <div class="ssvpn-stat-sub" id="sub-clients">Quota &amp; expiry enforced</div>
+            </div>
+            <div class="ssvpn-stat-actions">
+                <a href="/ui/selfservicevpn/index/clients" style="font-size:12px;">Manage Clients &rarr;</a>
+            </div>
+        </div>
+        <div class="ssvpn-stat-card">
+            <div>
+                <h5>Healthy Exit Nodes</h5>
+                <div class="ssvpn-stat-val" id="stat-exits">-</div>
+                <div class="ssvpn-stat-sub" id="sub-exits">Hysteresis &amp; 90% spillover</div>
+            </div>
+            <div class="ssvpn-stat-actions">
+                <a href="/ui/selfservicevpn/index/routing" style="font-size:12px;">Manage Exits &rarr;</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-7">
+            <div class="panel panel-default" style="margin-bottom:14px;">
+                <div class="panel-heading ssvpn-panel-hdr">
+                    <strong><i class="fa fa-users"></i> {{ lang._('Active & Attention Clients') }}</strong>
+                    <a href="/ui/selfservicevpn/index/clients" class="btn btn-xs btn-default">{{ lang._('Manage Clients') }} &rarr;</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-condensed table-hover" style="margin-bottom:0;font-size:12.5px;">
+                        <thead>
+                            <tr>
+                                <th>{{ lang._('Client') }}</th>
+                                <th>{{ lang._('Protocols') }}</th>
+                                <th>{{ lang._('Exit Route') }}</th>
+                                <th>{{ lang._('Traffic') }}</th>
+                                <th>{{ lang._('Status') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ov-clients-body">
+                            <tr><td colspan="5" class="text-muted">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-5">
+            <div class="panel panel-default" style="margin-bottom:0;">
+                <div class="panel-heading ssvpn-panel-hdr">
+                    <strong><i class="fa fa-globe"></i> {{ lang._('Exit Node Health') }}</strong>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" id="btn-ov-probe-exits" class="btn btn-xs btn-info"><i class="fa fa-bolt"></i> {{ lang._('Probe Now') }}</button>
+                        <a href="/ui/selfservicevpn/index/routing" class="btn btn-xs btn-default">{{ lang._('Manage Exits') }} &rarr;</a>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-condensed table-hover" style="margin-bottom:0;font-size:12.5px;">
+                        <thead>
+                            <tr>
+                                <th>{{ lang._('Node / Exit IP') }}</th>
+                                <th>{{ lang._('Health') }}</th>
+                                <th>{{ lang._('RTT') }}</th>
+                                <th>{{ lang._('Load') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ov-exits-body">
+                            <tr><td colspan="4" class="text-muted">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if curSection == 'clients' %}
+<ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
+    <li class="active"><a data-toggle="tab" href="#tab-clients"><i class="fa fa-users"></i> {{ lang._('VPN Clients') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-users"><i class="fa fa-user-circle"></i> {{ lang._('Portal Users') }}</a></li>
+</ul>
+<div class="tab-content content-box">
+    <div id="tab-clients" class="tab-pane fade in active">
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
                 <div class="ssvpn-toolbar" style="margin-bottom:8px;">
@@ -1371,147 +1653,6 @@ $(document).ready(function () {
         </div>
     </div>
 
-    <!-- Exit Nodes Tab -->
-    <div id="tab-exitnodes" class="tab-pane fade">
-        <div class="row" style="margin:0;">
-            <div class="col-md-12" style="padding: 14px 15px;">
-                <div class="ssvpn-toolbar">
-                    <button id="btn-check-exits" type="button" class="btn btn-sm btn-info">
-                        <i class="fa fa-heartbeat"></i> {{ lang._('Run Exit Node Health Check Now') }}
-                    </button>
-                    <span class="text-muted" style="font-size:12px;">Probes SOCKS5/HTTP upstreams with hysteresis and updates 90% spillover status.</span>
-                </div>
-                <table id="grid-exitnodes" class="table table-condensed table-hover table-striped" data-editDialog="dialogExitNode">
-                    <thead>
-                        <tr>
-                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
-                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                            <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
-                            <th data-column-id="country_code" data-formatter="country">{{ lang._('Country / City') }}</th>
-                            <th data-column-id="protocol" data-type="string" data-width="7em">{{ lang._('Proto') }}</th>
-                            <th data-column-id="host" data-type="string">{{ lang._('Proxy Host') }}</th>
-                            <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
-                            <th data-column-id="max_connections" data-formatter="capacity" data-sortable="false">{{ lang._('Limits / Load') }}</th>
-                            <th data-column-id="healthy" data-formatter="health" data-sortable="false">{{ lang._('Health') }}</th>
-                            <th data-column-id="commands" data-width="9em" data-formatter="exitActions" data-sortable="false">{{ lang._('Actions') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                    <tfoot>
-                        <tr>
-                            <td></td>
-                            <td>
-                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Exit Node"><span class="fa fa-plus"></span></button>
-                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Exit Nodes"><span class="fa fa-trash-o"></span></button>
-                            </td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Mesh Network Tab -->
-    <div id="tab-mesh" class="tab-pane fade">
-        <div class="row" style="margin:0;">
-            <div class="col-md-12" style="padding: 14px 15px;">
-                <div class="alert alert-info" style="margin-bottom: 12px;">
-                    <strong>{{ lang._('Residential Router Mesh:') }}</strong>
-                    {{ lang._('Disabled by default to minimize exposure. Enable Mesh REST API under Server & Portal Settings when pairing or syncing with another OPNsense router.') }}
-                </div>
-                <div class="ssvpn-toolbar">
-                    <button id="btn-mesh-invite" type="button" class="btn btn-sm btn-primary">
-                        <i class="fa fa-ticket"></i> {{ lang._('1-Click Generate Mesh Invite') }}
-                    </button>
-                    <button id="btn-mesh-sync" type="button" class="btn btn-sm btn-info">
-                        <i class="fa fa-refresh"></i> {{ lang._('Sync Mesh Peers Now') }}
-                    </button>
-                    <div class="input-group input-group-sm" style="max-width: 460px; flex: 1;">
-                        <input id="mesh-join-token" type="text" class="form-control ssvpn-code" placeholder="Paste ssvpn-mesh://... invite token" aria-label="Mesh invite token">
-                        <span class="input-group-btn">
-                            <button id="btn-mesh-join" type="button" class="btn btn-success">
-                                <i class="fa fa-link"></i> {{ lang._('Join Remote Mesh Router') }}
-                            </button>
-                        </span>
-                    </div>
-                </div>
-                <div id="mesh-invite-box" class="panel panel-default" style="display:none; margin-bottom: 12px;">
-                    <div class="panel-heading"><strong>{{ lang._('One-Time Mesh Invite Token (valid 15m)') }}</strong></div>
-                    <div class="panel-body">
-                        <div class="ssvpn-qr-box" id="qr-mesh-invite"></div>
-                        <div class="input-group input-group-sm">
-                            <input id="mesh-invite-token" type="text" class="form-control ssvpn-code" readonly aria-label="Generated mesh invite token">
-                            <span class="input-group-btn">
-                                <button type="button" class="btn btn-default ssvpn-copy-btn" data-target="#mesh-invite-token">Copy</button>
-                            </span>
-                        </div>
-                    </div>
-                </div>
-                <table id="grid-meshpeers" class="table table-condensed table-hover table-striped" data-editDialog="dialogMeshPeer">
-                    <thead>
-                        <tr>
-                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
-                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                            <th data-column-id="peer_name" data-type="string">{{ lang._('Peer Name') }}</th>
-                            <th data-column-id="peer_id" data-type="string">{{ lang._('Peer ID') }}</th>
-                            <th data-column-id="peer_api_url" data-type="string">{{ lang._('Peer API URL') }}</th>
-                            <th data-column-id="max_connections" data-type="string" data-width="7em">{{ lang._('Max Conn') }}</th>
-                            <th data-column-id="max_bandwidth_mbps" data-type="string" data-width="7em">{{ lang._('Max Mbps') }}</th>
-                            <th data-column-id="commands" data-width="9em" data-formatter="meshActions" data-sortable="false">{{ lang._('Actions') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                    <tfoot>
-                        <tr>
-                            <td></td>
-                            <td>
-                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Mesh Peer"><span class="fa fa-plus"></span></button>
-                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Mesh Peers"><span class="fa fa-trash-o"></span></button>
-                            </td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Emergency Backup Servers Tab -->
-    <div id="tab-backups" class="tab-pane fade">
-        <div class="row" style="margin:0;">
-            <div class="col-md-12" style="padding: 14px 15px;">
-                <div class="alert alert-info" style="margin-bottom: 12px;">
-                    <strong>{{ lang._('Emergency Backup Cloudflare Servers:') }}</strong>
-                    {{ lang._('Opt-in fallback tier strictly ordered after primary router nodes in Auto-Failover and excluded from Auto-Fastest.') }}
-                </div>
-                <table id="grid-backups" class="table table-condensed table-hover table-striped" data-editDialog="dialogBackupServer">
-                    <thead>
-                        <tr>
-                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
-                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                            <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
-                            <th data-column-id="provider_type" data-type="string">{{ lang._('Type') }}</th>
-                            <th data-column-id="address" data-type="string">{{ lang._('Address') }}</th>
-                            <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
-                            <th data-column-id="priority" data-type="string" data-width="6em">{{ lang._('Priority') }}</th>
-                            <th data-column-id="commands" data-width="9em" data-formatter="backupActions" data-sortable="false">{{ lang._('Actions') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                    <tfoot>
-                        <tr>
-                            <td></td>
-                            <td>
-                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Backup Server"><span class="fa fa-plus"></span></button>
-                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Backup Servers"><span class="fa fa-trash-o"></span></button>
-                            </td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Portal Users Tab -->
     <div id="tab-users" class="tab-pane fade">
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
@@ -1540,85 +1681,6 @@ $(document).ready(function () {
                         </tr>
                     </tfoot>
                 </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Preset Rule Lists Tab -->
-    <div id="tab-lists" class="tab-pane fade">
-        <div class="row" style="margin:0;">
-            <div class="col-md-12" style="padding: 14px 15px;">
-                <div class="ssvpn-toolbar">
-                    <select id="admin-list-cat" class="form-control input-sm" style="width:auto;min-width:190px;" aria-label="Filter by category">
-                        <option value="">All Categories</option>
-                    </select>
-                    <input id="admin-list-q" type="text" class="form-control input-sm" style="flex:1;min-width:200px;" placeholder="Search lists (e.g. cn, openai, netflix, telegram)" aria-label="Search preset lists">
-                    <select id="admin-list-fmt" class="form-control input-sm" style="width:auto;min-width:180px;" aria-label="Output format"></select>
-                    <button id="btn-refresh-lists" type="button" class="btn btn-sm btn-default">
-                        <i class="fa fa-refresh"></i> {{ lang._('Reload Catalog') }}
-                    </button>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-condensed table-hover table-striped">
-                        <thead>
-                            <tr>
-                                <th>{{ lang._('List') }}</th>
-                                <th>{{ lang._('Category') }}</th>
-                                <th>{{ lang._('Policy') }}</th>
-                                <th>{{ lang._('Source / Size') }}</th>
-                                <th>{{ lang._('Mirror URL') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody id="admin-lists-body">
-                            <tr><td colspan="5" class="text-muted">Open this tab to load the Preset Rule &amp; GeoIP catalog...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- General Settings Tab -->
-    <div id="tab-general" class="tab-pane fade">
-        <div class="row" style="margin:0;">
-            <div class="col-md-12" style="padding: 14px 15px;">
-                <div class="ssvpn-toolbar">
-                    <span class="ssvpn-toolbar-label">Setup</span>
-                    <button id="btn-bootstrap-cores" type="button" class="btn btn-sm btn-success">
-                        <i class="fa fa-cube"></i> {{ lang._('Install / Update Core Binaries') }}
-                    </button>
-                    <button id="btn-import-live" type="button" class="btn btn-sm btn-warning">
-                        <i class="fa fa-download"></i> {{ lang._('Import Live Config (/usr/local/etc)') }}
-                    </button>
-                </div>
-                <div class="ssvpn-toolbar">
-                    <span class="ssvpn-toolbar-label">Key &amp; Anti-DPI Generators</span>
-                    <button id="btn-gen-reality" type="button" class="btn btn-sm btn-default">
-                        <i class="fa fa-key"></i> {{ lang._('Reality Keypair + ShortID') }}
-                    </button>
-                    <button id="btn-gen-salamander" type="button" class="btn btn-sm btn-default">
-                        <i class="fa fa-lock"></i> {{ lang._('Salamander Password') }}
-                    </button>
-                    <button id="btn-gen-awg" type="button" class="btn btn-sm btn-default">
-                        <i class="fa fa-key"></i> {{ lang._('AWG Server Keypair') }}
-                    </button>
-                    <button id="btn-rand-awg" type="button" class="btn btn-sm btn-default ssvpn-advanced-only">
-                        <i class="fa fa-random"></i> {{ lang._('Randomize AWG Obfuscation') }}
-                    </button>
-                    <button id="btn-export-plugin-cfg" type="button" class="btn btn-sm btn-default ssvpn-advanced-only">
-                        <i class="fa fa-upload"></i> {{ lang._('Export Config JSON') }}
-                    </button>
-                    <label class="btn btn-sm btn-default ssvpn-advanced-only" style="margin:0;">
-                        <i class="fa fa-download"></i> {{ lang._('Import Config JSON') }}
-                        <input id="input-import-plugin-cfg" type="file" accept=".json,application/json" style="display:none;">
-                    </label>
-                </div>
-                {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general_settings']) }}
-                <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(128,128,128,0.2);">
-                    <button id="btn-save-general" type="button" class="btn btn-primary">
-                        <i class="fa fa-save"></i> {{ lang._('Save General Settings & Apply') }}
-                    </button>
-                </div>
             </div>
         </div>
     </div>
@@ -1759,6 +1821,189 @@ $(document).ready(function () {
     </div>
 </div>
 
+{{ partial("layout_partials/base_dialog", ['fields': formDialogClient, 'id': 'dialogClient', 'label': lang._('Edit VPN Client')]) }}
+{{ partial("layout_partials/base_dialog", ['fields': formDialogUser, 'id': 'dialogUser', 'label': lang._('Edit Portal User')]) }}
+{% endif %}
+
+{% if curSection == 'routing' %}
+<ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
+    <li class="active"><a data-toggle="tab" href="#tab-exitnodes"><i class="fa fa-globe"></i> {{ lang._('Exit Nodes') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-mesh"><i class="fa fa-share-alt"></i> {{ lang._('Mesh Network') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-backups"><i class="fa fa-cloud"></i> {{ lang._('Backup Servers') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-lists"><i class="fa fa-list-alt"></i> {{ lang._('Preset Rule Lists') }}</a></li>
+</ul>
+<div class="tab-content content-box">
+    <div id="tab-exitnodes" class="tab-pane fade in active">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <div class="ssvpn-toolbar">
+                    <button id="btn-check-exits" type="button" class="btn btn-sm btn-info">
+                        <i class="fa fa-heartbeat"></i> {{ lang._('Run Exit Node Health Check Now') }}
+                    </button>
+                    <span class="text-muted" style="font-size:12px;">Probes SOCKS5/HTTP upstreams with hysteresis and updates 90% spillover status.</span>
+                </div>
+                <table id="grid-exitnodes" class="table table-condensed table-hover table-striped" data-editDialog="dialogExitNode">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
+                            <th data-column-id="country_code" data-formatter="country">{{ lang._('Country / City') }}</th>
+                            <th data-column-id="protocol" data-type="string" data-width="7em">{{ lang._('Proto') }}</th>
+                            <th data-column-id="host" data-type="string">{{ lang._('Proxy Host') }}</th>
+                            <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
+                            <th data-column-id="max_connections" data-formatter="capacity" data-sortable="false">{{ lang._('Limits / Load') }}</th>
+                            <th data-column-id="healthy" data-formatter="health" data-sortable="false">{{ lang._('Health') }}</th>
+                            <th data-column-id="commands" data-width="9em" data-formatter="exitActions" data-sortable="false">{{ lang._('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Exit Node"><span class="fa fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Exit Nodes"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-mesh" class="tab-pane fade">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <div class="alert alert-info" style="margin-bottom: 12px;">
+                    <strong>{{ lang._('Residential Router Mesh:') }}</strong>
+                    {{ lang._('Disabled by default to minimize exposure. Enable Mesh REST API under Settings → Failover & Alerts when pairing or syncing with another OPNsense router.') }}
+                </div>
+                <div class="ssvpn-toolbar">
+                    <button id="btn-mesh-invite" type="button" class="btn btn-sm btn-primary">
+                        <i class="fa fa-ticket"></i> {{ lang._('1-Click Generate Mesh Invite') }}
+                    </button>
+                    <button id="btn-mesh-sync" type="button" class="btn btn-sm btn-info">
+                        <i class="fa fa-refresh"></i> {{ lang._('Sync Mesh Peers Now') }}
+                    </button>
+                    <div class="input-group input-group-sm" style="max-width: 460px; flex: 1;">
+                        <input id="mesh-join-token" type="text" class="form-control ssvpn-code" placeholder="Paste ssvpn-mesh://... invite token" aria-label="Mesh invite token">
+                        <span class="input-group-btn">
+                            <button id="btn-mesh-join" type="button" class="btn btn-success">
+                                <i class="fa fa-link"></i> {{ lang._('Join Remote Mesh Router') }}
+                            </button>
+                        </span>
+                    </div>
+                </div>
+                <div id="mesh-invite-box" class="panel panel-default" style="display:none; margin-bottom: 12px;">
+                    <div class="panel-heading"><strong>{{ lang._('One-Time Mesh Invite Token (valid 15m)') }}</strong></div>
+                    <div class="panel-body">
+                        <div class="ssvpn-qr-box" id="qr-mesh-invite"></div>
+                        <div class="input-group input-group-sm">
+                            <input id="mesh-invite-token" type="text" class="form-control ssvpn-code" readonly aria-label="Generated mesh invite token">
+                            <span class="input-group-btn">
+                                <button type="button" class="btn btn-default ssvpn-copy-btn" data-target="#mesh-invite-token">Copy</button>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                <table id="grid-meshpeers" class="table table-condensed table-hover table-striped" data-editDialog="dialogMeshPeer">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="peer_name" data-type="string">{{ lang._('Peer Name') }}</th>
+                            <th data-column-id="peer_id" data-type="string">{{ lang._('Peer ID') }}</th>
+                            <th data-column-id="peer_api_url" data-type="string">{{ lang._('Peer API URL') }}</th>
+                            <th data-column-id="max_connections" data-type="string" data-width="7em">{{ lang._('Max Conn') }}</th>
+                            <th data-column-id="max_bandwidth_mbps" data-type="string" data-width="7em">{{ lang._('Max Mbps') }}</th>
+                            <th data-column-id="commands" data-width="9em" data-formatter="meshActions" data-sortable="false">{{ lang._('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Mesh Peer"><span class="fa fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Mesh Peers"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-backups" class="tab-pane fade">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <div class="alert alert-info" style="margin-bottom: 12px;">
+                    <strong>{{ lang._('Emergency Backup Cloudflare Servers:') }}</strong>
+                    {{ lang._('Opt-in fallback tier strictly ordered after primary router nodes in Auto-Failover and excluded from Auto-Fastest.') }}
+                </div>
+                <table id="grid-backups" class="table table-condensed table-hover table-striped" data-editDialog="dialogBackupServer">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
+                            <th data-column-id="provider_type" data-type="string">{{ lang._('Type') }}</th>
+                            <th data-column-id="address" data-type="string">{{ lang._('Address') }}</th>
+                            <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
+                            <th data-column-id="priority" data-type="string" data-width="6em">{{ lang._('Priority') }}</th>
+                            <th data-column-id="commands" data-width="9em" data-formatter="backupActions" data-sortable="false">{{ lang._('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Backup Server"><span class="fa fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Backup Servers"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-lists" class="tab-pane fade">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <div class="ssvpn-toolbar">
+                    <select id="admin-list-cat" class="form-control input-sm" style="width:auto;min-width:190px;" aria-label="Filter by category">
+                        <option value="">All Categories</option>
+                    </select>
+                    <input id="admin-list-q" type="text" class="form-control input-sm" style="flex:1;min-width:200px;" placeholder="Search lists (e.g. cn, openai, netflix, telegram)" aria-label="Search preset lists">
+                    <select id="admin-list-fmt" class="form-control input-sm" style="width:auto;min-width:180px;" aria-label="Output format"></select>
+                    <button id="btn-refresh-lists" type="button" class="btn btn-sm btn-default">
+                        <i class="fa fa-refresh"></i> {{ lang._('Reload Catalog') }}
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-condensed table-hover table-striped">
+                        <thead>
+                            <tr>
+                                <th>{{ lang._('List') }}</th>
+                                <th>{{ lang._('Category') }}</th>
+                                <th>{{ lang._('Policy') }}</th>
+                                <th>{{ lang._('Source / Size') }}</th>
+                                <th>{{ lang._('Mirror URL') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-lists-body">
+                            <tr><td colspan="5" class="text-muted">Open this tab to load the Preset Rule &amp; GeoIP catalog...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Exit Node Health Detail Modal -->
 <div class="modal fade" id="exitHealthModal" tabindex="-1" role="dialog" aria-labelledby="exit-health-title">
     <div class="modal-dialog modal-sm" role="document">
@@ -1776,8 +2021,149 @@ $(document).ready(function () {
     </div>
 </div>
 
-{{ partial("layout_partials/base_dialog", ['fields': formDialogClient, 'id': 'dialogClient', 'label': lang._('Edit VPN Client')]) }}
 {{ partial("layout_partials/base_dialog", ['fields': formDialogExitNode, 'id': 'dialogExitNode', 'label': lang._('Edit Upstream Exit Node')]) }}
 {{ partial("layout_partials/base_dialog", ['fields': formDialogMeshPeer, 'id': 'dialogMeshPeer', 'label': lang._('Edit Inbound Mesh Peer')]) }}
 {{ partial("layout_partials/base_dialog", ['fields': formDialogBackupServer, 'id': 'dialogBackupServer', 'label': lang._('Edit Emergency Backup Server')]) }}
-{{ partial("layout_partials/base_dialog", ['fields': formDialogUser, 'id': 'dialogUser', 'label': lang._('Edit Portal User')]) }}
+{% endif %}
+
+{% if curSection == 'settings' %}
+<ul class="nav nav-tabs" id="settings-tabs">
+    <li class="active"><a href="#" data-sec="general"><i class="fa fa-sliders"></i> {{ lang._('General & Portal') }}</a></li>
+    <li><a href="#" data-sec="vless"><i class="fa fa-lock"></i> {{ lang._('VLESS + Reality') }}</a></li>
+    <li><a href="#" data-sec="hysteria"><i class="fa fa-bolt"></i> {{ lang._('Hysteria2') }}</a></li>
+    <li><a href="#" data-sec="awg"><i class="fa fa-shield"></i> {{ lang._('AmneziaWG') }}</a></li>
+    <li><a href="#" data-sec="routing"><i class="fa fa-random"></i> {{ lang._('Failover & Alerts') }}</a></li>
+</ul>
+<div class="content-box" style="padding: 14px 15px;">
+    <div class="ssvpn-toolbar ssvpn-settings-toolbar ssvpn-sec-hidden" data-ssvpn-sec="vless">
+        <span class="ssvpn-toolbar-label">VLESS + Reality Tools</span>
+        <button id="btn-gen-reality" type="button" class="btn btn-sm btn-default">
+            <i class="fa fa-key"></i> {{ lang._('Generate Reality Keypair + ShortID') }}
+        </button>
+    </div>
+    <div class="ssvpn-toolbar ssvpn-settings-toolbar ssvpn-sec-hidden" data-ssvpn-sec="hysteria">
+        <span class="ssvpn-toolbar-label">Hysteria2 Tools</span>
+        <button id="btn-gen-salamander" type="button" class="btn btn-sm btn-default">
+            <i class="fa fa-lock"></i> {{ lang._('Generate Salamander Password') }}
+        </button>
+    </div>
+    <div class="ssvpn-toolbar ssvpn-settings-toolbar ssvpn-sec-hidden" data-ssvpn-sec="awg">
+        <span class="ssvpn-toolbar-label">AmneziaWG Tools</span>
+        <button id="btn-gen-awg" type="button" class="btn btn-sm btn-default">
+            <i class="fa fa-key"></i> {{ lang._('Generate AWG Server Keypair') }}
+        </button>
+        <button id="btn-rand-awg" type="button" class="btn btn-sm btn-default">
+            <i class="fa fa-random"></i> {{ lang._('Randomize AWG Obfuscation') }}
+        </button>
+    </div>
+
+    {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general_settings']) }}
+
+    <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(128,128,128,0.2);">
+        <button id="btn-save-general" type="button" class="btn btn-primary">
+            <i class="fa fa-save"></i> {{ lang._('Save Settings & Apply') }}
+        </button>
+    </div>
+</div>
+{% endif %}
+
+{% if curSection == 'diagnostics' %}
+<ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
+    <li class="active"><a data-toggle="tab" href="#tab-diag-logs"><i class="fa fa-file-text-o"></i> {{ lang._('Live Logs') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-diag-audit"><i class="fa fa-shield"></i> {{ lang._('Audit & Probes') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-diag-maint"><i class="fa fa-wrench"></i> {{ lang._('Maintenance & Backup') }}</a></li>
+</ul>
+<div class="tab-content content-box">
+    <div id="tab-diag-logs" class="tab-pane fade in active">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <div class="ssvpn-toolbar">
+                    <select id="logs-source" class="form-control input-sm" style="width:auto;height:30px;padding:3px 8px;line-height:1.4;" aria-label="Log source">
+                        <option value="all">All Sources</option>
+                        <option value="daemon">selfservicevpn-daemon</option>
+                        <option value="xray">Xray-core</option>
+                        <option value="hysteria">Hysteria2</option>
+                    </select>
+                    <select id="logs-lines" class="form-control input-sm" style="width:auto;height:30px;padding:3px 8px;line-height:1.4;" aria-label="Line count">
+                        <option value="80">80 lines</option>
+                        <option value="120" selected>120 lines</option>
+                        <option value="250">250 lines</option>
+                        <option value="500">500 lines</option>
+                    </select>
+                    <input id="logs-filter" type="text" class="form-control input-sm" style="flex:1;min-width:180px;max-width:300px;height:30px;" placeholder="Filter log text..." aria-label="Filter log lines">
+                    <label style="margin:0 4px;font-weight:normal;font-size:12px;">
+                        <input type="checkbox" id="logs-errors-only"> Warn / Error
+                    </label>
+                    <button type="button" class="btn btn-xs btn-primary" id="btn-logs-refresh"><i class="fa fa-refresh"></i> Refresh</button>
+                    <label style="margin:0 4px;font-weight:normal;font-size:12px;">
+                        <input type="checkbox" id="logs-auto-refresh"> Auto (5s)
+                    </label>
+                    <button type="button" class="btn btn-xs btn-default ssvpn-copy-btn" data-target="#logs-output"><i class="fa fa-copy"></i> Copy</button>
+                    <button type="button" class="btn btn-xs btn-default" id="btn-logs-download"><i class="fa fa-download"></i> Download .log</button>
+                </div>
+                <textarea id="logs-output" class="form-control ssvpn-code" rows="24" readonly style="width:100%;max-width:100%;font-size:11.5px;white-space:pre;overflow-x:auto;resize:vertical;"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-diag-audit" class="tab-pane fade">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <div class="ssvpn-toolbar">
+                    <button id="btn-run-audit" type="button" class="btn btn-sm btn-info">
+                        <i class="fa fa-shield"></i> {{ lang._('Run Censorship Audit') }}
+                    </button>
+                    <button id="btn-test-reality" type="button" class="btn btn-sm btn-default">
+                        <i class="fa fa-lock"></i> {{ lang._('Test Reality Target') }}
+                    </button>
+                    <button id="btn-test-notify" type="button" class="btn btn-sm btn-default">
+                        <i class="fa fa-bell"></i> {{ lang._('Test Notification') }}
+                    </button>
+                    <button id="btn-diag-check-exits" type="button" class="btn btn-sm btn-default">
+                        <i class="fa fa-heartbeat"></i> {{ lang._('Probe All Exit Nodes') }}
+                    </button>
+                </div>
+                <div id="audit-results-box">
+                    <span class="text-muted">Click <strong>Run Censorship Audit</strong> or a probe button above to inspect obfuscation, TLS 1.3 camouflage, notifications, and exit node reachability.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-diag-maint" class="tab-pane fade">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <div class="ssvpn-maint-grid">
+                    <div class="ssvpn-maint-card">
+                        <h4><i class="fa fa-cube"></i> {{ lang._('Core Binaries') }}</h4>
+                        <p>{{ lang._('Install or update Xray-core, Hysteria2, and AmneziaWG binaries on this router. Existing configs are preserved.') }}</p>
+                        <button id="btn-bootstrap-cores" type="button" class="btn btn-sm btn-success">
+                            <i class="fa fa-cube"></i> {{ lang._('Install / Update Core Binaries') }}
+                        </button>
+                    </div>
+                    <div class="ssvpn-maint-card">
+                        <h4><i class="fa fa-download"></i> {{ lang._('Live Router Import') }}</h4>
+                        <p>{{ lang._('Scan /usr/local/etc and import existing Xray, Hysteria2, and AmneziaWG configurations into OPNsense config.xml.') }}</p>
+                        <button id="btn-import-live" type="button" class="btn btn-sm btn-warning">
+                            <i class="fa fa-download"></i> {{ lang._('Import Live Config (/usr/local/etc)') }}
+                        </button>
+                    </div>
+                    <div class="ssvpn-maint-card">
+                        <h4><i class="fa fa-archive"></i> {{ lang._('Plugin Config Snapshot') }}</h4>
+                        <p>{{ lang._('Export or restore a validated JSON snapshot of Self-Service VPN settings, clients, users, exits, mesh peers, and backups.') }}</p>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <button id="btn-export-plugin-cfg" type="button" class="btn btn-sm btn-default">
+                                <i class="fa fa-upload"></i> {{ lang._('Export Config JSON') }}
+                            </button>
+                            <label class="btn btn-sm btn-default" style="margin:0;">
+                                <i class="fa fa-download"></i> {{ lang._('Import Config JSON') }}
+                                <input id="input-import-plugin-cfg" type="file" accept=".json,application/json" style="display:none;">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}

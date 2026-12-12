@@ -1,5 +1,11 @@
 <menu>
     <VPN>
-        <SelfServiceVPN VisibleName="Self-Service VPN" cssClass="fa fa-shield fa-fw" url="/ui/selfservicevpn/index"/>
+        <SelfServiceVPN VisibleName="Self-Service VPN" cssClass="fa fa-shield fa-fw">
+            <Overview VisibleName="Overview" url="/ui/selfservicevpn/index" order="10"/>
+            <Clients VisibleName="Clients &amp; Users" url="/ui/selfservicevpn/index/clients" order="20"/>
+            <Routing VisibleName="Routing &amp; Exits" url="/ui/selfservicevpn/index/routing" order="30"/>
+            <Settings VisibleName="Settings" url="/ui/selfservicevpn/index/settings" order="40"/>
+            <Diagnostics VisibleName="Diagnostics &amp; Logs" url="/ui/selfservicevpn/index/diagnostics" order="50"/>
+        </SelfServiceVPN>
     </VPN>
 </menu>
