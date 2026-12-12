@@ -10,6 +10,7 @@ mod portal;
 mod render;
 mod stats;
 mod usage;
+mod webauthn;
 
 use crate::audit::run_audit;
 use crate::config::load_from_opnsense_xml;
@@ -159,16 +160,18 @@ fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<bool, String> {
 
 fn validate_with_stage_file(
     label: &str,
+    ext: &str,
     content: &str,
     mode: u32,
     bin: &str,
     args_prefix: &[&str],
 ) -> Result<(), String> {
     let stage = format!(
-        "/tmp/ssvpn-validate-{}-{}-{}",
+        "/tmp/ssvpn-validate-{}-{}-{}{}",
         label,
         std::process::id(),
-        now_epoch()
+        now_epoch(),
+        ext
     );
     fs::write(&stage, content).map_err(|e| format!("write stage {}: {}", stage, e))?;
     #[cfg(unix)]
@@ -200,11 +203,26 @@ fn validate_xray_config(xray_bin: &str, content: &str) -> Result<(), String> {
     } else {
         xray_bin.trim()
     };
-    validate_with_stage_file("xray", content, 0o600, bin, &["run", "-test", "-c"])
+    validate_with_stage_file("xray", ".json", content, 0o600, bin, &["run", "-test", "-c"])
 }
 
 fn validate_pf_config(content: &str) -> Result<(), String> {
-    validate_with_stage_file("pf", content, 0o644, "pfctl", &["-nf"])
+    validate_with_stage_file("pf", ".conf", content, 0o644, "pfctl", &["-nf"])
+}
+
+fn recommend_reconfigure_error(err: &str) -> &'static str {
+    let lower = err.to_ascii_lowercase();
+    if lower.contains("hysteria") && (lower.contains("cert") || lower.contains("key")) {
+        "Select a valid OPNsense Trust certificate or set existing TLS cert/key paths in Settings -> Hysteria2, then click Apply & Reload Services."
+    } else if lower.contains("xray") {
+        "Review Xray settings (ports, Reality keys, SNI) in Settings -> Xray and check Diagnostics -> Live Logs for details."
+    } else if lower.contains("pfctl") || lower.contains("pf ") {
+        "Check PF anchor rules, port hopping range, and AmneziaWG subnet syntax in Settings, then click Apply & Reload Services."
+    } else if lower.contains("config.xml") || lower.contains("xml") {
+        "Verify OPNsense /conf/config.xml is readable and valid, then re-save Settings."
+    } else {
+        "Check Diagnostics -> Live Logs and run the Censorship & Core Audit for specific remediation steps."
+    }
 }
 
 fn validate_hysteria_prereqs(cfg: &config::PluginConfig) -> Result<(), String> {
@@ -450,11 +468,9 @@ fn apply_reconfigure(
         reload_service("service", &["xray", "stop"]);
     }
     if cfg.general.hysteria_enabled {
+        validate_hysteria_prereqs(&cfg)?;
         let old_hy = fs::read_to_string(&cfg.general.hysteria_config_path).unwrap_or_default();
         if old_hy != hy_yaml {
-            if let Err(e) = validate_hysteria_prereqs(&cfg) {
-                return Err(e);
-            }
             write_atomic(&cfg.general.hysteria_config_path, &hy_yaml, 0o600)?;
             reload_service("service", &["hysteria", "restart"]);
         }
@@ -644,6 +660,66 @@ fn cmd_test_notify(config_xml: &str) -> Result<(), String> {
         "Notification delivery is working.",
     )?;
     println!("{}", json!({"status": "ok", "message": "Test notification sent"}));
+    Ok(())
+}
+
+fn cmd_send_invite(config_xml: &str, uuid: &str) -> Result<(), String> {
+    let cfg = load_from_opnsense_xml(config_xml)?;
+    let user = cfg
+        .users
+        .get(uuid)
+        .ok_or_else(|| format!("User not found: {}", uuid))?;
+    if !user.enabled {
+        return Err("Cannot send invitation to a disabled user.".into());
+    }
+    let to_email = user.email.trim();
+    if to_email.is_empty() {
+        return Err("User has no email address set.".into());
+    }
+    let base = cfg.general.portal_public_url.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Err("Portal Public URL must be configured in General Settings before sending invitations".into());
+    }
+    notify::validate_smtp_config(&cfg.general)?;
+
+    let ttl_hours = cfg.general.invite_ttl_hours.clamp(1, 720);
+    let rec = portal::create_magic_link(
+        portal::DEFAULT_MAGIC_LINKS_FILE,
+        &user.uuid,
+        &user.username,
+        ttl_hours.saturating_mul(3600),
+    )?;
+    let name = if user.display_name.trim().is_empty() {
+        user.username.trim()
+    } else {
+        user.display_name.trim()
+    };
+    let mut body = format!(
+        "Hello {},\n\nYou have been invited to the Self-Service VPN Portal.\n\nOne-time sign-in link (single-use, expires in {} hours):\n{}/?magic={}\n\nPortal URL:\n{}\n",
+        name, ttl_hours, base, rec.token, base
+    );
+    if !user.subscription_token.trim().is_empty() {
+        body.push_str(&format!(
+            "\nBundle Subscription URL:\n{}/sub/{}\n",
+            base,
+            user.subscription_token.trim()
+        ));
+    }
+    notify::send_smtp_email(
+        &cfg.general,
+        to_email,
+        "Your Self-Service VPN Portal Invitation",
+        &body,
+    )?;
+    println!(
+        "{}",
+        json!({
+            "status": "ok",
+            "message": format!("Invitation email sent to {}", to_email),
+            "email": to_email,
+            "expires_at": rec.expires_at
+        })
+    );
     Ok(())
 }
 
@@ -855,19 +931,26 @@ fn main() {
         "mesh-revoke" => mesh::cmd_mesh_revoke(&config_xml, &health_file, &usage_file, &target_uuid),
         "test-notify" => cmd_test_notify(&config_xml),
         "test-reality" => cmd_test_reality(&config_xml),
+        "send-invite" => cmd_send_invite(&config_xml, &target_uuid),
         "list-presets" => {
             println!("{}", serde_json::to_string_pretty(&lists::catalog_json(lists::DEFAULT_LISTS_DIR)).unwrap_or_default());
             Ok(())
         }
         "serve" => cmd_serve(&config_xml, &health_file, &usage_file),
         _ => {
-            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|mesh-revoke|list-presets|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--dry-run]");
+            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|mesh-revoke|send-invite|list-presets|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--dry-run]");
             exit(2);
         }
     };
 
     if let Err(err) = res {
-        eprintln!("{}", json!({"status": "error", "message": err}));
+        let payload = json!({
+            "status": "error",
+            "message": err,
+            "recommendation": recommend_reconfigure_error(&err)
+        });
+        println!("{}", payload);
+        eprintln!("{}", payload);
         exit(1);
     }
 }
@@ -1656,5 +1739,49 @@ mod tests {
 
         let hy = render_hysteria_yaml(&cfg, &health, &usage, 1_700_000_000);
         assert!(hy.contains("exit-cf-warp") && hy.contains("127.0.0.1:10900"));
+    }
+
+    #[test]
+    fn test_unlimited_max_clients_parsing() {
+        let xml_unlimited = r#"<opnsense>
+  <OPNsense>
+    <SelfServiceVPN>
+      <general>
+        <portal_default_max_clients>0</portal_default_max_clients>
+      </general>
+      <users>
+        <users>
+          <user uuid="u-unlim">
+            <enabled>1</enabled>
+            <username>alice</username>
+            <max_clients>0</max_clients>
+          </user>
+        </users>
+      </users>
+    </SelfServiceVPN>
+  </OPNsense>
+</opnsense>"#;
+        let cfg = parse_opnsense_xml(xml_unlimited).expect("parse unlimited xml");
+        assert_eq!(cfg.general.portal_default_max_clients, 0);
+        assert_eq!(cfg.users.get("u-unlim").unwrap().max_clients, 0);
+
+        let xml_default = r#"<opnsense>
+  <OPNsense>
+    <SelfServiceVPN>
+      <general></general>
+      <users>
+        <users>
+          <user uuid="u-def">
+            <enabled>1</enabled>
+            <username>bob</username>
+          </user>
+        </users>
+      </users>
+    </SelfServiceVPN>
+  </OPNsense>
+</opnsense>"#;
+        let cfg_def = parse_opnsense_xml(xml_default).expect("parse default xml");
+        assert_eq!(cfg_def.general.portal_default_max_clients, 5);
+        assert_eq!(cfg_def.users.get("u-def").unwrap().max_clients, 5);
     }
 }

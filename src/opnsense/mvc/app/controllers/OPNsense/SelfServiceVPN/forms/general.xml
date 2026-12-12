@@ -470,7 +470,7 @@
     </field>
     <field>
         <id>general.portal_default_max_clients</id>
-        <label>Default Max Clients per User</label>
+        <label>Default Max Clients per User (0 = unlimited)</label>
         <type>text</type>
         <advanced>true</advanced>
     </field>
@@ -605,5 +605,48 @@
         <type>checkbox</type>
         <advanced>true</advanced>
         <help>Exposes /metrics on the portal listener for loopback scrapers only.</help>
+    </field>
+
+    <field>
+        <type>header</type>
+        <label>SMTP Email (User Invitations)</label>
+    </field>
+    <field>
+        <id>general.smtp_host</id>
+        <label>SMTP Host</label>
+        <type>text</type>
+        <help>Hostname or IP of the SMTP server used to send user portal invitations.</help>
+    </field>
+    <field>
+        <id>general.smtp_port</id>
+        <label>SMTP Port</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.smtp_security</id>
+        <label>SMTP Security</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <id>general.smtp_username</id>
+        <label>SMTP Username</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.smtp_password</id>
+        <label>SMTP Password</label>
+        <type>password</type>
+    </field>
+    <field>
+        <id>general.smtp_from</id>
+        <label>SMTP From Address</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>general.invite_ttl_hours</id>
+        <label>Invitation Magic-Link Expiry (hours)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>How long one-time invitation login links remain valid (1–720 hours, default 72).</help>
     </field>
 </form>

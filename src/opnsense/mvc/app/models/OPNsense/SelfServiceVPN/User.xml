@@ -21,6 +21,10 @@
                     <Default></Default>
                     <Required>N</Required>
                 </email>
+                <send_invite type="BooleanField">
+                    <Default>0</Default>
+                    <Required>N</Required>
+                </send_invite>
                 <opnsense_user type="TextField">
                     <Default></Default>
                     <Required>N</Required>
@@ -31,7 +35,7 @@
                 </subscription_token>
                 <max_clients type="IntegerField">
                     <Default>5</Default>
-                    <MinimumValue>1</MinimumValue>
+                    <MinimumValue>0</MinimumValue>
                     <MaximumValue>100</MaximumValue>
                     <Required>Y</Required>
                 </max_clients>

@@ -16,9 +16,15 @@
     </field>
     <field>
         <id>user.email</id>
-        <label>Email</label>
+        <label>Email (optional)</label>
         <type>text</type>
-        <advanced>true</advanced>
+        <help>Optional. Enables email-based portal login matching and invitation emails.</help>
+    </field>
+    <field>
+        <id>user.send_invite</id>
+        <label>Send Invitation Email on Save</label>
+        <type>checkbox</type>
+        <help>Off by default. When checked and Email is set, sends a self-service portal invitation with a one-time magic login link and bundle subscription URL via SMTP, then resets to unchecked.</help>
     </field>
     <field>
         <id>user.opnsense_user</id>
@@ -29,7 +35,7 @@
     </field>
     <field>
         <id>user.max_clients</id>
-        <label>Max Clients</label>
+        <label>Max Clients (0 = unlimited)</label>
         <type>text</type>
     </field>
     <field>

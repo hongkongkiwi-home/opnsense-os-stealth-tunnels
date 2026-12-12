@@ -192,6 +192,8 @@ struct SessionStore {
     rate_limit: Arc<Mutex<HashMap<String, (u32, u64)>>>,
     user_rate_limit: Arc<Mutex<HashMap<String, (u32, u64)>>>,
     sub_hits: Arc<Mutex<HashMap<String, (u32, u64)>>>,
+    webauthn_challenges: Arc<Mutex<HashMap<String, (String, String, String, u64)>>>,
+    totp_challenges: Arc<Mutex<HashMap<String, (String, String, u64)>>>,
 }
 
 impl SessionStore {
@@ -201,6 +203,8 @@ impl SessionStore {
             rate_limit: Arc::new(Mutex::new(HashMap::new())),
             user_rate_limit: Arc::new(Mutex::new(HashMap::new())),
             sub_hits: Arc::new(Mutex::new(HashMap::new())),
+            webauthn_challenges: Arc::new(Mutex::new(HashMap::new())),
+            totp_challenges: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -301,6 +305,53 @@ impl SessionStore {
             entry.0 = entry.0.saturating_add(1);
             true
         }
+    }
+
+    fn create_webauthn_challenge(&self, kind: &str, user_uuid: &str, username: &str) -> String {
+        let ch = crate::webauthn::gen_b64url_challenge();
+        let now = now_epoch();
+        let mut map = self.webauthn_challenges.lock().unwrap();
+        map.retain(|_, (_, _, _, e)| *e > now);
+        map.insert(
+            ch.clone(),
+            (kind.to_string(), user_uuid.to_string(), username.to_string(), now + 300),
+        );
+        ch
+    }
+
+    fn consume_webauthn_challenge(&self, ch: &str, expected_kind: &str) -> Option<(String, String)> {
+        let now = now_epoch();
+        let mut map = self.webauthn_challenges.lock().unwrap();
+        map.retain(|_, (_, _, _, e)| *e > now);
+        if let Some((kind, _, _, _)) = map.get(ch) {
+            if kind == expected_kind {
+                return map.remove(ch).map(|(_, uid, uname, _)| (uid, uname));
+            }
+        }
+        None
+    }
+
+    fn create_totp_challenge(&self, user_uuid: &str, username: &str) -> String {
+        let tok = crate::webauthn::gen_b64url_challenge();
+        let now = now_epoch();
+        let mut map = self.totp_challenges.lock().unwrap();
+        map.retain(|_, (_, _, e)| *e > now);
+        map.insert(
+            tok.clone(),
+            (user_uuid.to_string(), username.to_string(), now + 300),
+        );
+        tok
+    }
+
+    fn peek_totp_challenge(&self, tok: &str) -> Option<(String, String)> {
+        let now = now_epoch();
+        let map = self.totp_challenges.lock().unwrap();
+        map.get(tok)
+            .and_then(|(uid, uname, e)| if *e > now { Some((uid.clone(), uname.clone())) } else { None })
+    }
+
+    fn remove_totp_challenge(&self, tok: &str) {
+        self.totp_challenges.lock().unwrap().remove(tok);
     }
 }
 
@@ -800,6 +851,35 @@ fn handle_conn(
         if verify_opnsense_auth(&cfg.general.portal_auth_server, u, p) {
             sessions.clear_login_fail(&client_ip);
             sessions.clear_user_login_fail(u);
+            if let Some(ur) = find_user_by_name(&cfg, u) {
+                let mut auth_store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+                let totp_enabled = auth_store.totp.get(&ur.uuid).map(|t| t.enabled).unwrap_or(false);
+                if totp_enabled {
+                    let inline_code = v.get("totp").and_then(|x| x.as_str()).unwrap_or("");
+                    if let Some(rec) = auth_store.totp.get_mut(&ur.uuid) {
+                        if let Some(step) = crate::webauthn::verify_totp(
+                            &rec.secret_base32,
+                            inline_code,
+                            now_epoch(),
+                            rec.last_used_step,
+                        ) {
+                            rec.last_used_step = step;
+                            let _ = crate::webauthn::save_auth_store(
+                                crate::webauthn::DEFAULT_AUTH_STORE_FILE,
+                                &auth_store,
+                            );
+                        } else {
+                            let ch = sessions.create_totp_challenge(&ur.uuid, &ur.username);
+                            return send_json(
+                                &mut stream,
+                                "200 OK",
+                                &json!({"status": "totp_required", "challenge": ch}),
+                                None,
+                            );
+                        }
+                    }
+                }
+            }
             let tok = sessions.create(u);
             let secure_flag = if is_https { "; Secure" } else { "" };
             let cookie = format!(
@@ -826,6 +906,261 @@ fn handle_conn(
             &json!({"status":"error","message":"Invalid credentials"}),
             None,
         );
+    }
+
+    if method == "POST" && path == "/api/magic-login" {
+        if sessions.is_rate_limited(&client_ip) {
+            audit_log(&format!("portal magic-login rate-limited ip={}", client_ip));
+            return send_json(
+                &mut stream,
+                "429 Too Many Requests",
+                &json!({"status":"error","message":"Too many failed attempts. Try again in 5 minutes."}),
+                None,
+            );
+        }
+        let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        let token = v.get("token").and_then(|x| x.as_str()).unwrap_or("").trim();
+        if token.is_empty() {
+            return send_json(
+                &mut stream,
+                "400 Bad Request",
+                &json!({"status":"error","message":"Invitation token required."}),
+                None,
+            );
+        }
+        let Some(rec) = consume_magic_link(DEFAULT_MAGIC_LINKS_FILE, token) else {
+            sessions.record_login_fail(&client_ip);
+            audit_log(&format!("portal magic-login invalid ip={}", client_ip));
+            return send_json(
+                &mut stream,
+                "401 Unauthorized",
+                &json!({"status":"error","message":"Invitation link is invalid or expired."}),
+                None,
+            );
+        };
+        let user_opt = cfg
+            .users
+            .get(&rec.user_uuid)
+            .or_else(|| find_user_by_name(&cfg, &rec.username));
+        let Some(user) = user_opt else {
+            audit_log(&format!("portal magic-login missing-user uuid={} ip={}", rec.user_uuid, client_ip));
+            return send_json(
+                &mut stream,
+                "403 Forbidden",
+                &json!({"status":"error","message":"Account is disabled or expired."}),
+                None,
+            );
+        };
+        if !user.enabled || crate::usage::is_user_expired(user, now_epoch()) {
+            audit_log(&format!("portal magic-login disabled-or-expired user={} ip={}", user.username, client_ip));
+            return send_json(
+                &mut stream,
+                "403 Forbidden",
+                &json!({"status":"error","message":"Account is disabled or expired."}),
+                None,
+            );
+        }
+        sessions.clear_login_fail(&client_ip);
+        let tok = sessions.create(&user.username);
+        let secure_flag = if is_https { "; Secure" } else { "" };
+        let cookie = format!(
+            "ssvpn_session={}; HttpOnly; SameSite=Strict; Path=/{}",
+            tok, secure_flag
+        );
+        audit_log(&format!("portal magic-login ok user={} ip={}", user.username, client_ip));
+        return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), Some(&cookie));
+    }
+
+    if method == "POST" && path == "/api/login/totp" {
+        if sessions.is_rate_limited(&client_ip) {
+            return send_json(
+                &mut stream,
+                "429 Too Many Requests",
+                &json!({"status":"error","message":"Too many failed attempts. Try again in 5 minutes."}),
+                None,
+            );
+        }
+        let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        let ch = v.get("challenge").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let code = v.get("code").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let Some((user_uuid, username)) = sessions.peek_totp_challenge(ch) else {
+            return send_json(
+                &mut stream,
+                "401 Unauthorized",
+                &json!({"status":"error","message":"Verification session expired. Sign in again."}),
+                None,
+            );
+        };
+        let mut auth_store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+        let verified_step = auth_store
+            .totp
+            .get(&user_uuid)
+            .filter(|t| t.enabled)
+            .and_then(|t| crate::webauthn::verify_totp(&t.secret_base32, code, now_epoch(), t.last_used_step));
+        let Some(step) = verified_step else {
+            sessions.record_login_fail(&client_ip);
+            audit_log(&format!("portal totp failed user={} ip={}", username, client_ip));
+            return send_json(
+                &mut stream,
+                "401 Unauthorized",
+                &json!({"status":"error","message":"Invalid 6-digit authenticator code."}),
+                None,
+            );
+        };
+        let Some(user) = cfg.users.get(&user_uuid).or_else(|| find_user_by_name(&cfg, &username)) else {
+            return send_json(
+                &mut stream,
+                "403 Forbidden",
+                &json!({"status":"error","message":"Account is disabled or expired."}),
+                None,
+            );
+        };
+        if !user.enabled || crate::usage::is_user_expired(user, now_epoch()) {
+            return send_json(
+                &mut stream,
+                "403 Forbidden",
+                &json!({"status":"error","message":"Account is disabled or expired."}),
+                None,
+            );
+        }
+        if let Some(rec) = auth_store.totp.get_mut(&user_uuid) {
+            rec.last_used_step = step;
+            let _ = crate::webauthn::save_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE, &auth_store);
+        }
+        sessions.remove_totp_challenge(ch);
+        sessions.clear_login_fail(&client_ip);
+        let tok = sessions.create(&user.username);
+        let secure_flag = if is_https { "; Secure" } else { "" };
+        let cookie = format!("ssvpn_session={}; HttpOnly; SameSite=Strict; Path=/{}", tok, secure_flag);
+        audit_log(&format!("portal totp login ok user={} ip={}", user.username, client_ip));
+        return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), Some(&cookie));
+    }
+
+    if method == "POST" && path == "/api/auth/passkey/login/start" {
+        if sessions.is_rate_limited(&client_ip) {
+            return send_json(
+                &mut stream,
+                "429 Too Many Requests",
+                &json!({"status":"error","message":"Too many failed attempts. Try again in 5 minutes."}),
+                None,
+            );
+        }
+        let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        let req_user = v.get("username").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let (rp_id, _origin) = crate::webauthn::derive_rp_and_origin(&cfg.general.portal_public_url, effective_host, is_https);
+        let store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+        let allow_creds: Vec<serde_json::Value> = if !req_user.is_empty() {
+            if let Some(u) = find_user_by_name(&cfg, req_user) {
+                store
+                    .passkeys
+                    .iter()
+                    .filter(|pk| pk.user_uuid == u.uuid)
+                    .map(|pk| json!({"type": "public-key", "id": pk.id}))
+                    .collect()
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+        let ch = sessions.create_webauthn_challenge("login", "", req_user);
+        return send_json(
+            &mut stream,
+            "200 OK",
+            &json!({
+                "status": "ok",
+                "challenge": ch,
+                "rpId": rp_id,
+                "allowCredentials": allow_creds,
+                "userVerification": "preferred"
+            }),
+            None,
+        );
+    }
+
+    if method == "POST" && path == "/api/auth/passkey/login/finish" {
+        if sessions.is_rate_limited(&client_ip) {
+            return send_json(
+                &mut stream,
+                "429 Too Many Requests",
+                &json!({"status":"error","message":"Too many failed attempts. Try again in 5 minutes."}),
+                None,
+            );
+        }
+        let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        let challenge = v.get("challenge").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let cred_id = v.get("credential_id").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let cd_b64 = v.get("client_data_json").and_then(|x| x.as_str()).unwrap_or("");
+        let ad_b64 = v.get("authenticator_data").and_then(|x| x.as_str()).unwrap_or("");
+        let sig_b64 = v.get("signature").and_then(|x| x.as_str()).unwrap_or("");
+        if sessions.consume_webauthn_challenge(challenge, "login").is_none() {
+            sessions.record_login_fail(&client_ip);
+            return send_json(
+                &mut stream,
+                "401 Unauthorized",
+                &json!({"status":"error","message":"Passkey challenge invalid or expired."}),
+                None,
+            );
+        }
+        let (rp_id, origin) = crate::webauthn::derive_rp_and_origin(&cfg.general.portal_public_url, effective_host, is_https);
+        let cd_raw = match crate::webauthn::parse_client_data(cd_b64, "webauthn.get", challenge, &origin) {
+            Ok(r) => r,
+            Err(e) => {
+                sessions.record_login_fail(&client_ip);
+                return send_json(&mut stream, "401 Unauthorized", &json!({"status":"error","message":e}), None);
+            }
+        };
+        let (ad_raw, sign_count) = match crate::webauthn::parse_and_verify_auth_data(ad_b64, &rp_id) {
+            Ok(r) => r,
+            Err(e) => {
+                sessions.record_login_fail(&client_ip);
+                return send_json(&mut stream, "401 Unauthorized", &json!({"status":"error","message":e}), None);
+            }
+        };
+        let mut store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+        let Some(idx) = store.passkeys.iter().position(|pk| pk.id == cred_id) else {
+            sessions.record_login_fail(&client_ip);
+            return send_json(
+                &mut stream,
+                "401 Unauthorized",
+                &json!({"status":"error","message":"Passkey not recognized."}),
+                None,
+            );
+        };
+        if let Err(e) = crate::webauthn::verify_webauthn_signature(&store.passkeys[idx].public_key_pem, &ad_raw, &cd_raw, sig_b64) {
+            sessions.record_login_fail(&client_ip);
+            audit_log(&format!("portal passkey sig failed cred={} ip={}", cred_id, client_ip));
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"error","message":e}), None);
+        }
+        let prev_count = store.passkeys[idx].sign_count;
+        if prev_count > 0 && sign_count > 0 && sign_count <= prev_count {
+            audit_log(&format!("portal passkey replay/clone cred={} ip={}", cred_id, client_ip));
+            return send_json(
+                &mut stream,
+                "401 Unauthorized",
+                &json!({"status":"error","message":"Passkey signature counter mismatch."}),
+                None,
+            );
+        }
+        let user_uuid = store.passkeys[idx].user_uuid.clone();
+        let pk_username = store.passkeys[idx].username.clone();
+        let Some(user) = cfg.users.get(&user_uuid).or_else(|| find_user_by_name(&cfg, &pk_username)) else {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Account is disabled or expired."}), None);
+        };
+        if !user.enabled || crate::usage::is_user_expired(user, now_epoch()) {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Account is disabled or expired."}), None);
+        }
+        if sign_count > 0 {
+            store.passkeys[idx].sign_count = sign_count;
+        }
+        store.passkeys[idx].last_used_at = now_epoch();
+        let _ = crate::webauthn::save_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE, &store);
+        sessions.clear_login_fail(&client_ip);
+        let tok = sessions.create(&user.username);
+        let secure_flag = if is_https { "; Secure" } else { "" };
+        let cookie = format!("ssvpn_session={}; HttpOnly; SameSite=Strict; Path=/{}", tok, secure_flag);
+        audit_log(&format!("portal passkey login ok user={} ip={}", user.username, client_ip));
+        return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), Some(&cookie));
     }
 
     if method == "POST" && path == "/api/logout" {
@@ -975,6 +1310,26 @@ fn handle_conn(
             })
             .sum();
         let user_quota_gb = active_user.map(|u| u.quota_gb).unwrap_or(0);
+        let (totp_enabled, passkeys_out) = if let Some(ur) = active_user {
+            let store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+            let te = store.totp.get(&ur.uuid).map(|t| t.enabled).unwrap_or(false);
+            let pks: Vec<serde_json::Value> = store
+                .passkeys
+                .iter()
+                .filter(|pk| pk.user_uuid == ur.uuid)
+                .map(|pk| {
+                    json!({
+                        "id": pk.id,
+                        "name": pk.name,
+                        "created_at": pk.created_at,
+                        "last_used_at": pk.last_used_at
+                    })
+                })
+                .collect();
+            (te, pks)
+        } else {
+            (false, Vec::new())
+        };
         return send_json(
             &mut stream,
             "200 OK",
@@ -989,6 +1344,10 @@ fn handle_conn(
                 "clients": clients_out,
                 "exit_nodes": exits_out,
                 "allow_backup_servers": allow_backup_servers,
+                "auth_methods": {
+                    "totp_enabled": totp_enabled,
+                    "passkeys": passkeys_out
+                },
                 "policy": {
                     "allow_client_create": allow_client_create,
                     "allow_exit_node_pick": allow_exit_node_pick,
@@ -1006,6 +1365,206 @@ fn handle_conn(
             }),
             None,
         );
+    }
+
+    if method == "POST" && path == "/api/auth/passkey/register/start" {
+        let Some(username) = authed_user else {
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"unauthorized"}), None);
+        };
+        let Some(user) = find_user_by_name(&cfg, &username).filter(|u| u.enabled) else {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Active user profile required."}), None);
+        };
+        use base64::Engine;
+        let (rp_id, _origin) = crate::webauthn::derive_rp_and_origin(&cfg.general.portal_public_url, effective_host, is_https);
+        let store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+        let exclude: Vec<serde_json::Value> = store
+            .passkeys
+            .iter()
+            .filter(|pk| pk.user_uuid == user.uuid)
+            .map(|pk| json!({"type": "public-key", "id": pk.id}))
+            .collect();
+        let ch = sessions.create_webauthn_challenge("register", &user.uuid, &user.username);
+        let user_id_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(user.uuid.as_bytes());
+        let display = if user.display_name.trim().is_empty() { &user.username } else { &user.display_name };
+        return send_json(
+            &mut stream,
+            "200 OK",
+            &json!({
+                "status": "ok",
+                "challenge": ch,
+                "rp": { "name": "Self-Service VPN", "id": rp_id },
+                "user": { "id": user_id_b64, "name": user.username, "displayName": display },
+                "pubKeyCredParams": [
+                    { "type": "public-key", "alg": -7 },
+                    { "type": "public-key", "alg": -257 }
+                ],
+                "authenticatorSelection": { "residentKey": "preferred", "userVerification": "preferred" },
+                "excludeCredentials": exclude
+            }),
+            None,
+        );
+    }
+
+    if method == "POST" && path == "/api/auth/passkey/register/finish" {
+        let Some(username) = authed_user else {
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"unauthorized"}), None);
+        };
+        let Some(user) = find_user_by_name(&cfg, &username).filter(|u| u.enabled) else {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Active user profile required."}), None);
+        };
+        use base64::Engine;
+        let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        let challenge = v.get("challenge").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let cred_id = v.get("credential_id").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("Passkey").trim();
+        let cd_b64 = v.get("client_data_json").and_then(|x| x.as_str()).unwrap_or("");
+        let ad_b64 = v.get("authenticator_data").and_then(|x| x.as_str()).unwrap_or("");
+        let spki_b64 = v.get("public_key_spki").and_then(|x| x.as_str()).unwrap_or("");
+        if cred_id.is_empty() || cred_id.len() > 512 {
+            return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":"Invalid credential ID."}), None);
+        }
+        let Some((ch_uid, _)) = sessions.consume_webauthn_challenge(challenge, "register") else {
+            return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":"Registration challenge invalid or expired."}), None);
+        };
+        if ch_uid != user.uuid {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Challenge mismatch."}), None);
+        }
+        let (rp_id, origin) = crate::webauthn::derive_rp_and_origin(&cfg.general.portal_public_url, effective_host, is_https);
+        if let Err(e) = crate::webauthn::parse_client_data(cd_b64, "webauthn.create", challenge, &origin) {
+            return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":e}), None);
+        }
+        let (_ad_raw, sign_count) = match crate::webauthn::parse_and_verify_auth_data(ad_b64, &rp_id) {
+            Ok(r) => r,
+            Err(e) => return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":e}), None),
+        };
+        let spki_der = match base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(spki_b64.trim().trim_end_matches('=')) {
+            Ok(b) if !b.is_empty() => b,
+            _ => return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":"Invalid public key encoding."}), None),
+        };
+        let pem = crate::webauthn::spki_der_to_pem(&spki_der);
+        if let Err(e) = crate::webauthn::validate_spki_pem(&pem) {
+            return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":e}), None);
+        }
+        let mut store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+        if store.passkeys.iter().any(|pk| pk.id == cred_id) {
+            return send_json(&mut stream, "409 Conflict", &json!({"status":"error","message":"This passkey is already registered."}), None);
+        }
+        if store.passkeys.iter().filter(|pk| pk.user_uuid == user.uuid).count() >= 10 {
+            return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":"Maximum of 10 passkeys per user reached."}), None);
+        }
+        let label = if name.is_empty() { "Passkey".to_string() } else { name.chars().take(64).collect() };
+        store.passkeys.push(crate::webauthn::PasskeyRecord {
+            id: cred_id.to_string(),
+            user_uuid: user.uuid.clone(),
+            username: user.username.clone(),
+            name: label,
+            public_key_pem: pem,
+            sign_count,
+            created_at: now_epoch(),
+            last_used_at: 0,
+        });
+        if let Err(e) = crate::webauthn::save_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE, &store) {
+            return send_json(&mut stream, "500 Internal Server Error", &json!({"status":"error","message":e}), None);
+        }
+        audit_log(&format!("portal passkey registered user={} ip={}", user.username, client_ip));
+        return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), None);
+    }
+
+    if method == "DELETE" && path.starts_with("/api/auth/passkeys/") {
+        let Some(username) = authed_user else {
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"unauthorized"}), None);
+        };
+        let Some(user) = find_user_by_name(&cfg, &username).filter(|u| u.enabled) else {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Active user profile required."}), None);
+        };
+        let id = path["/api/auth/passkeys/".len()..].trim();
+        let mut store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+        let before = store.passkeys.len();
+        store.passkeys.retain(|pk| !(pk.id == id && pk.user_uuid == user.uuid));
+        if store.passkeys.len() == before {
+            return send_json(&mut stream, "404 Not Found", &json!({"status":"error","message":"Passkey not found."}), None);
+        }
+        if let Err(e) = crate::webauthn::save_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE, &store) {
+            return send_json(&mut stream, "500 Internal Server Error", &json!({"status":"error","message":e}), None);
+        }
+        audit_log(&format!("portal passkey deleted user={} ip={}", user.username, client_ip));
+        return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), None);
+    }
+
+    if method == "POST" && path == "/api/auth/totp/setup" {
+        let Some(username) = authed_user else {
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"unauthorized"}), None);
+        };
+        let Some(user) = find_user_by_name(&cfg, &username).filter(|u| u.enabled) else {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Active user profile required."}), None);
+        };
+        let secret = crate::webauthn::generate_totp_secret();
+        let account = if !user.email.trim().is_empty() { user.email.trim() } else { user.username.trim() };
+        let uri = crate::webauthn::totp_uri("Self-Service VPN", account, &secret);
+        let mut store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+        store.totp.insert(
+            user.uuid.clone(),
+            crate::webauthn::TotpRecord {
+                secret_base32: secret.clone(),
+                enabled: false,
+                created_at: now_epoch(),
+                last_used_step: 0,
+            },
+        );
+        if let Err(e) = crate::webauthn::save_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE, &store) {
+            return send_json(&mut stream, "500 Internal Server Error", &json!({"status":"error","message":e}), None);
+        }
+        return send_json(&mut stream, "200 OK", &json!({"status":"ok","secret":secret,"uri":uri}), None);
+    }
+
+    if method == "POST" && path == "/api/auth/totp/verify" {
+        let Some(username) = authed_user else {
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"unauthorized"}), None);
+        };
+        let Some(user) = find_user_by_name(&cfg, &username).filter(|u| u.enabled) else {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Active user profile required."}), None);
+        };
+        let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        let code = v.get("code").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let mut store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+        let Some(rec) = store.totp.get_mut(&user.uuid) else {
+            return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":"Start TOTP setup first."}), None);
+        };
+        let Some(step) = crate::webauthn::verify_totp(&rec.secret_base32, code, now_epoch(), rec.last_used_step) else {
+            return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":"Invalid 6-digit code."}), None);
+        };
+        rec.enabled = true;
+        rec.last_used_step = step;
+        if let Err(e) = crate::webauthn::save_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE, &store) {
+            return send_json(&mut stream, "500 Internal Server Error", &json!({"status":"error","message":e}), None);
+        }
+        audit_log(&format!("portal totp enabled user={} ip={}", user.username, client_ip));
+        return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), None);
+    }
+
+    if method == "POST" && path == "/api/auth/totp/disable" {
+        let Some(username) = authed_user else {
+            return send_json(&mut stream, "401 Unauthorized", &json!({"status":"unauthorized"}), None);
+        };
+        let Some(user) = find_user_by_name(&cfg, &username).filter(|u| u.enabled) else {
+            return send_json(&mut stream, "403 Forbidden", &json!({"status":"error","message":"Active user profile required."}), None);
+        };
+        let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        let code = v.get("code").and_then(|x| x.as_str()).unwrap_or("").trim();
+        let mut store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
+        if let Some(rec) = store.totp.get(&user.uuid) {
+            if rec.enabled
+                && crate::webauthn::verify_totp(&rec.secret_base32, code, now_epoch(), rec.last_used_step).is_none()
+            {
+                return send_json(&mut stream, "400 Bad Request", &json!({"status":"error","message":"Valid 6-digit code required to disable TOTP."}), None);
+            }
+        }
+        store.totp.remove(&user.uuid);
+        if let Err(e) = crate::webauthn::save_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE, &store) {
+            return send_json(&mut stream, "500 Internal Server Error", &json!({"status":"error","message":e}), None);
+        }
+        audit_log(&format!("portal totp disabled user={} ip={}", user.username, client_ip));
+        return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), None);
     }
 
     if method == "GET" && path.starts_with("/api/clients/") && path.ends_with("/export") {
@@ -1365,9 +1924,101 @@ fn handle_conn(
     send_json(&mut stream, "404 Not Found", &json!({"status":"not_found"}), None)
 }
 
+pub const DEFAULT_MAGIC_LINKS_FILE: &str = "/var/db/selfservicevpn_magic_links.json";
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MagicLinkRecord {
+    pub token: String,
+    pub user_uuid: String,
+    pub username: String,
+    pub expires_at: u64,
+    pub created_at: u64,
+}
+
+fn gen_magic_token() -> String {
+    let mut b = [0u8; 32];
+    let mut f = std::fs::File::open("/dev/urandom").expect("failed to open /dev/urandom");
+    f.read_exact(&mut b).expect("failed to read /dev/urandom");
+    b.iter().map(|byte| format!("{:02x}", byte)).collect()
+}
+
+fn load_magic_links(path: &str, now: u64) -> Vec<MagicLinkRecord> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Vec<MagicLinkRecord>>(&s).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.expires_at > now)
+        .collect()
+}
+
+fn save_magic_links(path: &str, links: &[MagicLinkRecord]) -> Result<(), String> {
+    let p = std::path::Path::new(path);
+    if let Some(parent) = p.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let tmp = format!("{}.tmp.{}", path, std::process::id());
+    let data = serde_json::to_string_pretty(links).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, data).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+pub fn create_magic_link(
+    path: &str,
+    user_uuid: &str,
+    username: &str,
+    ttl_secs: u64,
+) -> Result<MagicLinkRecord, String> {
+    let now = now_epoch();
+    let mut links = load_magic_links(path, now);
+    let rec = MagicLinkRecord {
+        token: gen_magic_token(),
+        user_uuid: user_uuid.to_string(),
+        username: username.to_string(),
+        expires_at: now.saturating_add(ttl_secs),
+        created_at: now,
+    };
+    links.push(rec.clone());
+    save_magic_links(path, &links)?;
+    Ok(rec)
+}
+
+pub fn consume_magic_link(path: &str, token: &str) -> Option<MagicLinkRecord> {
+    let tok = token.trim();
+    if tok.is_empty() {
+        return None;
+    }
+    let now = now_epoch();
+    let mut links = load_magic_links(path, now);
+    let mut matched: Option<MagicLinkRecord> = None;
+    links.retain(|r| {
+        if matched.is_none()
+            && r.expires_at > now
+            && crate::mesh::constant_time_eq(r.token.as_bytes(), tok.as_bytes())
+        {
+            matched = Some(r.clone());
+            false
+        } else {
+            r.expires_at > now
+        }
+    });
+    if matched.is_some() {
+        let _ = save_magic_links(path, &links);
+    }
+    matched
+}
+
 fn find_user_by_name<'a>(cfg: &'a PluginConfig, username: &str) -> Option<&'a crate::config::UserConfig> {
+    let q = username.trim();
     cfg.users.values().find(|u| {
-        u.username.eq_ignore_ascii_case(username) || u.opnsense_user.eq_ignore_ascii_case(username)
+        u.username.eq_ignore_ascii_case(q)
+            || u.opnsense_user.eq_ignore_ascii_case(q)
+            || (!u.email.trim().is_empty() && u.email.trim().eq_ignore_ascii_case(q))
     })
 }
 
@@ -1801,5 +2452,54 @@ mod tests {
         let metrics = render_prometheus_metrics(&PluginConfig::default(), &BTreeMap::new(), &BTreeMap::new());
         assert!(metrics.contains("ssvpn_clients_total 0"));
         assert!(metrics.contains("ssvpn_exitnodes_healthy 0"));
+    }
+
+    #[test]
+    fn test_magic_links_single_use_expiry_and_email_match() {
+        let tmp = format!(
+            "/tmp/ssvpn-magic-test-{}-{}.json",
+            std::process::id(),
+            now_epoch()
+        );
+        let _ = std::fs::remove_file(&tmp);
+
+        let rec = create_magic_link(&tmp, "u-alice", "alice", 3600).expect("create magic link");
+        assert_eq!(rec.token.len(), 64);
+
+        // First consumption succeeds
+        let got = consume_magic_link(&tmp, &rec.token).expect("consume valid");
+        assert_eq!(got.user_uuid, "u-alice");
+        assert_eq!(got.username, "alice");
+
+        // Replay rejected
+        assert!(consume_magic_link(&tmp, &rec.token).is_none());
+
+        // Expired record rejected
+        let expired = vec![MagicLinkRecord {
+            token: "expired-tok".into(),
+            user_uuid: "u-bob".into(),
+            username: "bob".into(),
+            expires_at: now_epoch().saturating_sub(10),
+            created_at: now_epoch().saturating_sub(100),
+        }];
+        save_magic_links(&tmp, &expired).unwrap();
+        assert!(consume_magic_link(&tmp, "expired-tok").is_none());
+
+        let _ = std::fs::remove_file(&tmp);
+
+        let mut cfg = PluginConfig::default();
+        cfg.users.insert(
+            "u-email".into(),
+            crate::config::UserConfig {
+                uuid: "u-email".into(),
+                enabled: true,
+                username: "charlie".into(),
+                email: "Charlie@Example.COM".into(),
+                ..Default::default()
+            },
+        );
+        assert!(find_user_by_name(&cfg, "charlie@example.com").is_some());
+        assert!(find_user_by_name(&cfg, "CHARLIE").is_some());
+        assert!(find_user_by_name(&cfg, "nobody@example.com").is_none());
     }
 }

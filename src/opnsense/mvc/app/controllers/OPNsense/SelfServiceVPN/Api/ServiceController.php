@@ -19,15 +19,25 @@ class ServiceController extends ApiMutableServiceControllerBase
         }
         $backend = new Backend();
         $raw = trim((string)$backend->configdRun('selfservicevpn reconfigure'));
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded) && ($decoded['status'] ?? '') === 'error') {
+            return $decoded;
+        }
         $model = new \OPNsense\SelfServiceVPN\General();
         if ((string)$model->enabled === '1') {
             $backend->configdRun('selfservicevpn daemon.restart');
         } else {
             $backend->configdRun('selfservicevpn stop');
         }
-        $decoded = json_decode($raw, true);
         if (is_array($decoded)) {
             return $decoded;
+        }
+        if ($raw === '' || stripos($raw, 'error') !== false || stripos($raw, 'fatal') !== false) {
+            return [
+                'status' => 'error',
+                'message' => $raw !== '' ? $raw : 'Reconfigure failed — check Diagnostics -> Live Logs.',
+                'recommendation' => 'Check Diagnostics -> Live Logs and run the Censorship & Core Audit for remediation steps.',
+            ];
         }
         return ['status' => 'ok', 'output' => $raw];
     }

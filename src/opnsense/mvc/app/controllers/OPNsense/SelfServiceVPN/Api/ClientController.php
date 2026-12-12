@@ -181,6 +181,7 @@ class ClientController extends ApiMutableModelControllerBase
                 'enabled' => (string)($uArr['enabled'] ?? '0'),
                 'username' => (string)($uArr['username'] ?? ''),
                 'display_name' => (string)($uArr['display_name'] ?? ''),
+                'email' => (string)($uArr['email'] ?? ''),
                 'opnsense_user' => (string)($uArr['opnsense_user'] ?? ''),
                 'max_clients' => (int)($uArr['max_clients'] ?? 0),
                 'quota_gb' => (int)($uArr['quota_gb'] ?? 0),

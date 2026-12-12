@@ -136,11 +136,15 @@ $(document).ready(function () {
         return (b / 1073741824).toFixed(2) + ' GB';
     }
 
-    function showAlert(msg, kind) {
+    function showAlert(msg, kind, recommendation) {
         const cls = kind === 'err' ? 'alert-danger' : (kind === 'warn' ? 'alert-warning' : (kind === 'info' ? 'alert-info' : 'alert-success'));
+        let inner = '<span>' + esc(msg) + '</span>';
+        if (recommendation) {
+            inner += '<div style="margin-top:4px;font-size:12px;"><strong>Recommendation:</strong> ' + esc(recommendation) + '</div>';
+        }
         const box = $('<div class="alert ' + cls + ' alert-dismissible" role="alert" style="margin-bottom:8px;">' +
             '<button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>' +
-            '<span>' + esc(msg) + '</span></div>');
+            inner + '</div>');
         $('#ssvpn-alerts').empty().append(box);
         if (kind !== 'err') {
             setTimeout(function () { box.fadeOut(250, function () { $(this).remove(); }); }, 5000);
@@ -499,6 +503,30 @@ $(document).ready(function () {
                     $('#ssvpn-onboarding').hide();
                 }
             }
+
+            const issues = Array.isArray(data.issues) ? data.issues : [];
+            const $issuesBox = $('#ssvpn-issues-box').empty();
+            if (issues.length) {
+                const hasErr = issues.some(function (i) { return i.severity === 'error'; });
+                let html = '<div class="alert ' + (hasErr ? 'alert-danger' : 'alert-warning') + '" style="margin-bottom:0;">' +
+                    '<strong><i class="fa fa-exclamation-triangle"></i> Active Issues &amp; Recommendations</strong>' +
+                    '<ul style="margin:6px 0 0 18px;padding:0;">';
+                issues.forEach(function (i) {
+                    const cls = i.severity === 'error' ? 'ssvpn-badge-err' : 'ssvpn-badge-warn';
+                    const link = i.section === 'diagnostics' ? '/ui/selfservicevpn/index/diagnostics' : '/ui/selfservicevpn/index/settings';
+                    const linkLabel = i.section === 'diagnostics' ? 'Open Diagnostics' : 'Open Settings';
+                    html += '<li style="margin-bottom:6px;">' +
+                        '<span class="ssvpn-badge ' + cls + '">' + esc((i.severity || 'warn').toUpperCase()) + '</span> ' +
+                        '<strong>' + esc(i.title || '') + '</strong>' +
+                        (i.detail ? (' — ' + esc(i.detail)) : '') +
+                        (i.recommendation ? ('<div style="font-size:12px;margin-top:2px;"><strong>Recommendation:</strong> ' + esc(i.recommendation) + ' <a href="' + link + '" style="margin-left:6px;text-decoration:underline;">' + linkLabel + '</a></div>') : '') +
+                        '</li>';
+                });
+                html += '</ul></div>';
+                $issuesBox.html(html).show();
+            } else {
+                $issuesBox.hide();
+            }
         }, 'Could not load dashboard stats');
     }
 
@@ -620,7 +648,11 @@ $(document).ready(function () {
             if (res && res.status === 'ok') {
                 showAlert('Service ' + core + ' ' + action + ' complete.', 'ok');
             } else {
-                showAlert((res && res.message) ? res.message : ('Failed to ' + action + ' ' + core), 'err');
+                showAlert(
+                    (res && res.message) ? res.message : ('Failed to ' + action + ' ' + core),
+                    'err',
+                    res && res.recommendation
+                );
             }
         }, 'Core service action failed');
     });
@@ -731,10 +763,17 @@ $(document).ready(function () {
                     const saveUrl = isNew
                         ? '/api/selfservicevpn/user/add/'
                         : ('/api/selfservicevpn/user/set/' + encodeURIComponent(uuid));
-                    saveFormToEndpoint(saveUrl, 'frm_dialogUser', function () {
+                    saveFormToEndpoint(saveUrl, 'frm_dialogUser', function (res) {
                         $('#dialogUser').modal('hide');
                         refreshClientViews();
-                        showAlert(isNew ? 'User created.' : 'User updated.', 'ok');
+                        const baseMsg = isNew ? 'User created.' : 'User updated.';
+                        if (res && res.invite_status === 'ok') {
+                            showAlert(baseMsg + ' ' + (res.invite_message || 'Invitation email sent.'), 'ok');
+                        } else if (res && (res.invite_status === 'error' || res.invite_status === 'skipped')) {
+                            showAlert(baseMsg + ' ' + (res.invite_message || 'Invitation email failed.'), 'warn');
+                        } else {
+                            showAlert(baseMsg, 'ok');
+                        }
                     }, true);
                 });
                 $('#dialogUser').modal('show');
@@ -867,7 +906,7 @@ $(document).ready(function () {
                 const collapsed = COLLAPSED_GROUPS.has(u.uuid);
                 const enabled = u.enabled === '1';
                 const maxC = Number(u.max_clients || 0);
-                const devBadge = u.online_count + ' online · ' + u.device_count + (maxC > 0 ? (' / ' + maxC) : '') + ' devices';
+                const devBadge = u.online_count + ' online · ' + u.device_count + (maxC > 0 ? (' / ' + maxC) : ' / ∞') + ' devices';
                 const used = Number(u.used_bytes || 0);
                 const qgb = Number(u.quota_gb || 0);
                 let quotaHtml = '<span>' + fmtBytes(used) + (qgb > 0 ? (' / ' + qgb + ' GB') : ' / ∞') + '</span>';
@@ -899,6 +938,7 @@ $(document).ready(function () {
                     '<div class="ssvpn-user-card-actions">' +
                         '<button type="button" class="btn btn-xs btn-primary grp-add-user-device" data-user-uuid="' + esc(u.uuid) + '"><i class="fa fa-plus"></i> Add Device</button> ' +
                         '<button type="button" class="btn btn-xs btn-default grp-user-sub" data-uuid="' + esc(u.uuid) + '" title="Multi-Profile Bundle Subscription"><i class="fa fa-qrcode"></i></button> ' +
+                        (u.email ? ('<button type="button" class="btn btn-xs btn-default grp-send-invite" data-uuid="' + esc(u.uuid) + '" data-email="' + esc(u.email) + '" title="Send Portal Invitation Email"><i class="fa fa-envelope-o"></i></button> ') : '') +
                         '<button type="button" class="btn btn-xs btn-default grp-edit-user" data-uuid="' + esc(u.uuid) + '" title="Edit User"><span class="fa fa-pencil"></span></button> ' +
                         '<button type="button" class="btn btn-xs btn-default grp-del-user" data-uuid="' + esc(u.uuid) + '" data-label="' + esc(label) + '" data-count="' + esc(u.device_count) + '" title="Delete User"><span class="fa fa-trash-o"></span></button>' +
                     '</div>' +
@@ -1003,6 +1043,17 @@ $(document).ready(function () {
         })
         .on('click', '.grp-user-sub', function () {
             openUserSubModal(String($(this).data('uuid')));
+        })
+        .on('click', '.grp-send-invite', function () {
+            const $b = $(this);
+            const uuid = String($b.data('uuid'));
+            postApi('/api/selfservicevpn/user/send_invite/' + encodeURIComponent(uuid), {}, $b, function (res) {
+                if (res && res.status === 'ok') {
+                    showAlert(res.message || 'Invitation email sent.', 'ok');
+                } else {
+                    showAlert((res && res.message) ? res.message : 'Failed to send invitation email.', 'err');
+                }
+            }, 'Failed to send invitation email');
         })
         .on('click', '.grp-edit-user', function () {
             openUserDialog(String($(this).data('uuid')));
@@ -1699,8 +1750,14 @@ $(document).ready(function () {
     $('#btn-save-general').on('click', function () {
         const btn = $(this).prop('disabled', true);
         saveFormToEndpoint('/api/selfservicevpn/general/set', 'frm_general_settings', function () {
-            postApi('/api/selfservicevpn/service/reconfigure', {}, btn, function () {
-                showAlert('Settings saved and services reconfigured.', 'ok');
+            postApi('/api/selfservicevpn/service/reconfigure', {}, btn, function (res) {
+                if (res && res.status === 'error') {
+                    showAlert(res.message || 'Settings saved, but reconfigure failed.', 'err', res.recommendation);
+                } else if (res && res.pf_warning) {
+                    showAlert('Settings saved, with PF warning: ' + res.pf_warning, 'warn');
+                } else {
+                    showAlert('Settings saved and services reconfigured.', 'ok');
+                }
             }, 'Settings saved, but reconfigure failed');
         }, function () {
             btn.prop('disabled', false);
@@ -1828,8 +1885,10 @@ $(document).ready(function () {
                 '<span class="ssvpn-badge ssvpn-badge-err">' + (s.fail || 0) + ' Fail</span></div><div class="panel-body"><ul style="margin-bottom:0;">';
             res.checks.forEach(function (c) {
                 const cls = c.status === 'pass' ? 'ssvpn-badge-ok' : (c.status === 'warn' ? 'ssvpn-badge-warn' : 'ssvpn-badge-err');
-                html += '<li style="margin-bottom:4px;"><span class="ssvpn-badge ' + cls + '">' + esc(c.status.toUpperCase()) + '</span> <strong>' +
-                    esc(c.title) + '</strong> — ' + esc(c.detail) + '</li>';
+                html += '<li style="margin-bottom:6px;"><span class="ssvpn-badge ' + cls + '">' + esc(c.status.toUpperCase()) + '</span> <strong>' +
+                    esc(c.title) + '</strong> — ' + esc(c.detail) +
+                    (c.recommendation ? ('<div style="font-size:12px;color:#666;margin-top:2px;"><strong>Recommendation:</strong> ' + esc(c.recommendation) + '</div>') : '') +
+                    '</li>';
             });
             html += '</ul></div></div>';
             box.html(html);
@@ -1922,8 +1981,14 @@ $(document).ready(function () {
 
     // --- Shared Apply Button ---
     $('#btn-reconfigure').SimpleActionButton({
-        onAction: function () {
-            showAlert('Services reloaded and configurations synchronized.', 'ok');
+        onAction: function (data) {
+            if (data && data.status === 'error') {
+                showAlert(data.message || 'Reconfigure failed.', 'err', data.recommendation);
+            } else if (data && data.pf_warning) {
+                showAlert('Services reloaded, with PF warning: ' + data.pf_warning, 'warn');
+            } else {
+                showAlert('Services reloaded and configurations synchronized.', 'ok');
+            }
             {% if curSection == 'overview' %}
             refreshOverview();
             {% elseif curSection == 'clients' %}
@@ -2002,6 +2067,8 @@ $(document).ready(function () {
             </div>
         </div>
     </div>
+
+    <div id="ssvpn-issues-box" style="display:none;margin-bottom:14px;"></div>
 
     <div class="ssvpn-card-grid">
         <div class="ssvpn-stat-card">

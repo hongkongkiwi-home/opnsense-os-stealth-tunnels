@@ -326,7 +326,7 @@
         </portal_allow_exit_node_pick>
         <portal_default_max_clients type="IntegerField">
             <Default>5</Default>
-            <MinimumValue>1</MinimumValue>
+            <MinimumValue>0</MinimumValue>
             <MaximumValue>50</MaximumValue>
             <Required>Y</Required>
         </portal_default_max_clients>
@@ -426,5 +426,44 @@
             <Default>0</Default>
             <Required>N</Required>
         </metrics_enabled>
+
+        <!-- Email / SMTP (User Invitations) -->
+        <smtp_host type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </smtp_host>
+        <smtp_port type="IntegerField">
+            <Default>587</Default>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>65535</MaximumValue>
+            <Required>N</Required>
+        </smtp_port>
+        <smtp_security type="OptionField">
+            <Default>starttls</Default>
+            <Required>N</Required>
+            <OptionValues>
+                <starttls>STARTTLS (Port 587)</starttls>
+                <smtps>SMTPS / Implicit TLS (Port 465)</smtps>
+                <none>None (Plaintext, Port 25)</none>
+            </OptionValues>
+        </smtp_security>
+        <smtp_username type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </smtp_username>
+        <smtp_password type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </smtp_password>
+        <smtp_from type="EmailField">
+            <Default></Default>
+            <Required>N</Required>
+        </smtp_from>
+        <invite_ttl_hours type="IntegerField">
+            <Default>72</Default>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>720</MaximumValue>
+            <Required>N</Required>
+        </invite_ttl_hours>
     </items>
 </model>

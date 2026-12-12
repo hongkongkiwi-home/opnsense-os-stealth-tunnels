@@ -458,16 +458,16 @@
     <section id="loginCard" class="card login-wrap" aria-label="Sign in">
       <div class="card-hdr">
         <h2>Sign In</h2>
-        <span class="badge info">OPNsense Local / TOTP</span>
+        <span class="badge info">OPNsense / Passkey / TOTP</span>
       </div>
-      <p class="muted" style="margin-top:-6px">Authenticate with your OPNsense account. If 2FA/TOTP is enabled, append your 6-digit code to your password.</p>
+      <p class="muted" style="margin-top:-6px">Sign in with your OPNsense account, authenticator app (TOTP), or a registered passkey.</p>
       <form id="loginForm" autocomplete="on">
         <div class="field" style="margin-bottom:12px">
-          <label for="u">Username</label>
-          <input id="u" name="username" placeholder="Enter your username" autocomplete="username" required>
+          <label for="u">Username or Email</label>
+          <input id="u" name="username" placeholder="Enter your username or email" autocomplete="username" required>
         </div>
         <div class="field" style="margin-bottom:14px">
-          <label for="p">Password (+TOTP if enabled)</label>
+          <label for="p">Password (+OPNsense TOTP if enabled)</label>
           <div class="input-wrap">
             <input id="p" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
             <button type="button" id="togglePwBtn" class="input-eye" aria-label="Show password">Show</button>
@@ -475,6 +475,19 @@
         </div>
         <div id="loginErr" class="alert err hidden" role="alert"></div>
         <button type="submit" id="loginBtn" style="width:100%">Sign In</button>
+        <button type="button" id="passkeyLoginBtn" class="secondary hidden" style="width:100%;margin-top:8px">Sign in with Passkey</button>
+      </form>
+      <form id="totpStep" class="hidden" autocomplete="off">
+        <p class="muted" style="margin-top:0">Enter the 6-digit code from your authenticator app.</p>
+        <div class="field" style="margin-bottom:12px">
+          <label for="totpLoginCode">6-Digit Code</label>
+          <input id="totpLoginCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
+        </div>
+        <div id="totpLoginErr" class="alert err hidden" role="alert"></div>
+        <div class="row" style="gap:8px">
+          <button type="submit" id="totpVerifyLoginBtn" style="flex:1">Verify Code</button>
+          <button type="button" id="totpBackBtn" class="secondary">Back</button>
+        </div>
       </form>
     </section>
 
@@ -543,6 +556,48 @@
           <button type="button" class="ghost sm" id="refreshBtn">Refresh</button>
         </div>
         <div id="clientsList" class="clients-grid"></div>
+      </section>
+
+      <!-- Security: Passkeys & TOTP -->
+      <section class="card" id="securityCard" aria-label="Security settings">
+        <div class="card-hdr" style="margin-bottom:10px">
+          <h2>Security &amp; Sign-In Methods</h2>
+          <span class="badge" id="totpStatusBadge">TOTP: Off</span>
+        </div>
+        <div style="display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+          <div>
+            <h3 style="margin:0 0 6px;font-size:14px">Passkeys (WebAuthn)</h3>
+            <p class="muted" style="margin:0 0 10px;font-size:12px">Use Touch ID, Face ID, Windows Hello, or a hardware security key to sign in without a password.</p>
+            <div id="passkeyUnsupp" class="muted hidden" style="font-size:12px;margin-bottom:8px">Passkeys require HTTPS (secure context) and a supported browser.</div>
+            <div id="passkeyList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
+            <div id="passkeyAddRow" class="row" style="gap:6px">
+              <input id="pkName" placeholder="Passkey label (e.g. MacBook)" style="flex:1;min-width:140px">
+              <button type="button" class="sm" id="addPasskeyBtn">+ Add Passkey</button>
+            </div>
+          </div>
+          <div>
+            <h3 style="margin:0 0 6px;font-size:14px">Authenticator App (TOTP)</h3>
+            <p class="muted" style="margin:0 0 10px;font-size:12px">Add an extra 6-digit verification code step for password sign-ins.</p>
+            <div id="totpOffView">
+              <button type="button" class="sm" id="setupTotpBtn">Set Up TOTP</button>
+              <div id="totpSetupBox" class="hidden" style="margin-top:10px">
+                <div id="totpQr" style="margin:8px 0"></div>
+                <div class="sub-strip" style="margin-bottom:8px"><span id="totpSecret"></span></div>
+                <div class="row" style="gap:6px">
+                  <input id="totpSetupCode" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="width:130px">
+                  <button type="button" class="sm" id="verifyTotpBtn">Verify &amp; Enable</button>
+                </div>
+              </div>
+            </div>
+            <div id="totpOnView" class="hidden">
+              <p class="muted" style="margin:0 0 8px;font-size:12px">Enter a current 6-digit code to disable TOTP.</p>
+              <div class="row" style="gap:6px">
+                <input id="totpDisableCode" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="width:130px">
+                <button type="button" class="secondary sm" id="disableTotpBtn">Disable TOTP</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
 
@@ -982,6 +1037,29 @@
     btn.textContent = show ? 'Hide' : 'Show';
   };
 
+  function b64uToBuf(s) {
+    const pad = '='.repeat((4 - (s.length % 4)) % 4);
+    const bin = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+  function bufToB64u(buf) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  let TOTP_CHALLENGE = '';
+  const hasPasskey = !!(window.isSecureContext && window.PublicKeyCredential);
+  if (hasPasskey) {
+    document.getElementById('passkeyLoginBtn').classList.remove('hidden');
+  } else {
+    document.getElementById('passkeyUnsupp').classList.remove('hidden');
+    document.getElementById('passkeyAddRow').classList.add('hidden');
+  }
+
   document.getElementById('loginForm').onsubmit = async (e) => {
     e.preventDefault();
     const errEl = document.getElementById('loginErr');
@@ -1001,9 +1079,218 @@
     btn.textContent = 'Sign In';
     if (res.ok && res.data.status === 'ok') {
       await boot();
+    } else if (res.ok && res.data.status === 'totp_required') {
+      TOTP_CHALLENGE = res.data.challenge || '';
+      document.getElementById('loginForm').classList.add('hidden');
+      document.getElementById('totpStep').classList.remove('hidden');
+      document.getElementById('totpLoginCode').value = '';
+      document.getElementById('totpLoginErr').classList.add('hidden');
+      document.getElementById('totpLoginCode').focus();
     } else {
       errEl.textContent = res.data.message || 'Invalid credentials';
       errEl.classList.remove('hidden');
+    }
+  };
+
+  document.getElementById('totpBackBtn').onclick = () => {
+    TOTP_CHALLENGE = '';
+    document.getElementById('totpStep').classList.add('hidden');
+    document.getElementById('loginForm').classList.remove('hidden');
+  };
+
+  document.getElementById('totpStep').onsubmit = async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('totpLoginErr');
+    const btn = document.getElementById('totpVerifyLoginBtn');
+    errEl.classList.add('hidden');
+    btn.disabled = true;
+    const res = await api('/api/login/totp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        challenge: TOTP_CHALLENGE,
+        code: document.getElementById('totpLoginCode').value.trim()
+      })
+    });
+    btn.disabled = false;
+    if (res.ok && res.data.status === 'ok') {
+      TOTP_CHALLENGE = '';
+      document.getElementById('totpStep').classList.add('hidden');
+      document.getElementById('loginForm').classList.remove('hidden');
+      await boot();
+    } else {
+      errEl.textContent = (res.data && res.data.message) || 'Invalid 6-digit code';
+      errEl.classList.remove('hidden');
+    }
+  };
+
+  document.getElementById('passkeyLoginBtn').onclick = async () => {
+    const errEl = document.getElementById('loginErr');
+    errEl.classList.add('hidden');
+    try {
+      const start = await api('/api/auth/passkey/login/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: document.getElementById('u').value.trim() })
+      });
+      if (!start.ok || start.data.status !== 'ok') {
+        throw new Error((start.data && start.data.message) || 'Failed to start passkey sign-in');
+      }
+      const o = start.data;
+      const pubKey = {
+        challenge: b64uToBuf(o.challenge),
+        rpId: o.rpId,
+        userVerification: o.userVerification || 'preferred',
+        allowCredentials: (o.allowCredentials || []).map((c) => ({ type: 'public-key', id: b64uToBuf(c.id) }))
+      };
+      const cred = await navigator.credentials.get({ publicKey: pubKey });
+      if (!cred) throw new Error('Passkey sign-in cancelled');
+      const finish = await api('/api/auth/passkey/login/finish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challenge: o.challenge,
+          credential_id: cred.id,
+          client_data_json: bufToB64u(cred.response.clientDataJSON),
+          authenticator_data: bufToB64u(cred.response.authenticatorData),
+          signature: bufToB64u(cred.response.signature)
+        })
+      });
+      if (finish.ok && finish.data.status === 'ok') {
+        await boot();
+      } else {
+        throw new Error((finish.data && finish.data.message) || 'Passkey sign-in failed');
+      }
+    } catch (err) {
+      errEl.textContent = err.message || 'Passkey sign-in failed';
+      errEl.classList.remove('hidden');
+    }
+  };
+
+  function renderSecurity(authMethods) {
+    const am = authMethods || { totp_enabled: false, passkeys: [] };
+    const badge = document.getElementById('totpStatusBadge');
+    badge.textContent = am.totp_enabled ? 'TOTP: Enabled' : 'TOTP: Off';
+    badge.className = 'badge ' + (am.totp_enabled ? 'ok' : '');
+    document.getElementById('totpOffView').classList.toggle('hidden', !!am.totp_enabled);
+    document.getElementById('totpOnView').classList.toggle('hidden', !am.totp_enabled);
+    if (am.totp_enabled) document.getElementById('totpSetupBox').classList.add('hidden');
+
+    const list = document.getElementById('passkeyList');
+    list.innerHTML = '';
+    const pks = am.passkeys || [];
+    if (!pks.length) {
+      list.appendChild(el('div', { class: 'muted', style: 'font-size:12px' }, 'No passkeys registered yet.'));
+    } else {
+      pks.forEach((pk) => {
+        const row = el('div', { class: 'sub-strip', style: 'display:flex;align-items:center;justify-content:space-between;gap:8px' });
+        const meta = pk.last_used_at ? ('Last used ' + new Date(pk.last_used_at * 1000).toLocaleDateString()) : 'Never used';
+        const info = el('div', null, [
+          el('strong', null, pk.name || 'Passkey'),
+          el('div', { class: 'muted', style: 'font-size:11px' }, meta)
+        ]);
+        const delBtn = el('button', { type: 'button', class: 'secondary sm' }, 'Remove');
+        delBtn.onclick = async () => {
+          const r = await api('/api/auth/passkeys/' + encodeURIComponent(pk.id), { method: 'DELETE' });
+          if (r.ok && r.data.status === 'ok') {
+            toast('Passkey removed', 'ok');
+            await boot();
+          } else {
+            toast((r.data && r.data.message) || 'Failed to remove passkey', 'err');
+          }
+        };
+        row.appendChild(info);
+        row.appendChild(delBtn);
+        list.appendChild(row);
+      });
+    }
+  }
+
+  document.getElementById('addPasskeyBtn').onclick = async () => {
+    try {
+      const start = await api('/api/auth/passkey/register/start', { method: 'POST' });
+      if (!start.ok || start.data.status !== 'ok') {
+        throw new Error((start.data && start.data.message) || 'Failed to start passkey registration');
+      }
+      const o = start.data;
+      const pubKey = {
+        challenge: b64uToBuf(o.challenge),
+        rp: o.rp,
+        user: { id: b64uToBuf(o.user.id), name: o.user.name, displayName: o.user.displayName },
+        pubKeyCredParams: o.pubKeyCredParams,
+        authenticatorSelection: o.authenticatorSelection,
+        excludeCredentials: (o.excludeCredentials || []).map((c) => ({ type: 'public-key', id: b64uToBuf(c.id) }))
+      };
+      const cred = await navigator.credentials.create({ publicKey: pubKey });
+      if (!cred) throw new Error('Cancelled');
+      const spki = cred.response.getPublicKey ? cred.response.getPublicKey() : null;
+      const authData = cred.response.getAuthenticatorData ? cred.response.getAuthenticatorData() : null;
+      if (!spki || !authData) throw new Error('Browser does not expose WebAuthn public key (try updating your browser)');
+      const label = document.getElementById('pkName').value.trim() || 'Passkey';
+      const finish = await api('/api/auth/passkey/register/finish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challenge: o.challenge,
+          credential_id: cred.id,
+          name: label,
+          client_data_json: bufToB64u(cred.response.clientDataJSON),
+          authenticator_data: bufToB64u(authData),
+          public_key_spki: bufToB64u(spki)
+        })
+      });
+      if (finish.ok && finish.data.status === 'ok') {
+        document.getElementById('pkName').value = '';
+        toast('Passkey added', 'ok');
+        await boot();
+      } else {
+        throw new Error((finish.data && finish.data.message) || 'Failed to save passkey');
+      }
+    } catch (err) {
+      toast(err.message || 'Passkey registration failed', 'err');
+    }
+  };
+
+  document.getElementById('setupTotpBtn').onclick = async () => {
+    const r = await api('/api/auth/totp/setup', { method: 'POST' });
+    if (r.ok && r.data.status === 'ok') {
+      document.getElementById('totpSecret').textContent = r.data.secret;
+      document.getElementById('totpQr').innerHTML = makeQrSvg(r.data.uri, 180) || '';
+      document.getElementById('totpSetupCode').value = '';
+      document.getElementById('totpSetupBox').classList.remove('hidden');
+    } else {
+      toast((r.data && r.data.message) || 'Failed to start TOTP setup', 'err');
+    }
+  };
+
+  document.getElementById('verifyTotpBtn').onclick = async () => {
+    const code = document.getElementById('totpSetupCode').value.trim();
+    const r = await api('/api/auth/totp/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code })
+    });
+    if (r.ok && r.data.status === 'ok') {
+      toast('TOTP enabled', 'ok');
+      await boot();
+    } else {
+      toast((r.data && r.data.message) || 'Invalid 6-digit code', 'err');
+    }
+  };
+
+  document.getElementById('disableTotpBtn').onclick = async () => {
+    const code = document.getElementById('totpDisableCode').value.trim();
+    const r = await api('/api/auth/totp/disable', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code })
+    });
+    if (r.ok && r.data.status === 'ok') {
+      document.getElementById('totpDisableCode').value = '';
+      toast('TOTP disabled', 'ok');
+      await boot();
+    } else {
+      toast((r.data && r.data.message) || 'Failed to disable TOTP', 'err');
     }
   };
 
@@ -1028,18 +1315,27 @@
     document.getElementById('userControls').classList.remove('hidden');
     document.getElementById('meName').textContent = d.display_name || d.username;
     document.getElementById('meAuth').textContent = d.auth_server || 'OPNsense Auth';
+    renderSecurity(d.auth_methods);
+    document.getElementById('securityCard').classList.toggle('hidden', !!d.account_disabled);
 
     POLICY = d.policy || POLICY;
     EXIT_NODES = d.exit_nodes || [];
 
-    const rem = Math.max(0, (POLICY.max_clients || 0) - (POLICY.used_clients || 0));
+    const maxClients = Number(POLICY.max_clients || 0);
+    const usedClients = Number(POLICY.used_clients || 0);
+    const unlimitedDevices = maxClients === 0;
+    const rem = unlimitedDevices ? Infinity : Math.max(0, maxClients - usedClients);
     const uUsed = Number(POLICY.user_used_bytes || 0);
     const uQuotaGb = Number(POLICY.user_quota_gb || 0);
     const uQuotaTxt = uQuotaGb > 0
       ? (fmtBytes(uUsed) + ' / ' + uQuotaGb + ' GB')
       : (fmtBytes(uUsed) + ' · Unlimited');
-    document.getElementById('meQuota').textContent = (POLICY.used_clients || 0) + ' / ' + (POLICY.max_clients || 0) + ' devices · ' + uQuotaTxt;
-    document.getElementById('quotaHint').textContent = 'Quota remaining: ' + rem + ' of ' + (POLICY.max_clients || 0) + ' devices · Account traffic: ' + uQuotaTxt;
+    document.getElementById('meQuota').textContent = (unlimitedDevices
+      ? (usedClients + ' / ∞ devices')
+      : (usedClients + ' / ' + maxClients + ' devices')) + ' · ' + uQuotaTxt;
+    document.getElementById('quotaHint').textContent = (unlimitedDevices
+      ? 'Unlimited devices'
+      : ('Quota remaining: ' + rem + ' of ' + maxClients + ' devices')) + ' · Account traffic: ' + uQuotaTxt;
 
     const disabledBanner = document.getElementById('disabledBanner');
     const createCard = document.getElementById('createCard');
@@ -1053,9 +1349,9 @@
       disabledBanner.classList.add('hidden');
       createCard.classList.toggle('hidden', !POLICY.allow_client_create);
       createNote.classList.toggle('hidden', !!POLICY.allow_client_create);
-      document.getElementById('createBtn').disabled = rem <= 0;
-      if (rem <= 0) document.getElementById('createBtn').textContent = 'Device Limit Reached';
-      else document.getElementById('createBtn').textContent = '+ Mint Device';
+      const limitReached = !unlimitedDevices && rem <= 0;
+      document.getElementById('createBtn').disabled = limitReached;
+      document.getElementById('createBtn').textContent = limitReached ? 'Device Limit Reached' : '+ Mint Device';
     }
 
     document.getElementById('cExitField').classList.toggle('hidden', !POLICY.allow_exit_node_pick || !EXIT_NODES.length);
@@ -1628,7 +1924,26 @@
     }
   };
 
-  boot();
+  (async function init() {
+    const params = new URLSearchParams(location.search);
+    const magic = params.get('magic');
+    if (magic) {
+      params.delete('magic');
+      const qs = params.toString();
+      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+      const res = await api('/api/magic-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: magic })
+      });
+      if (!res.ok || !res.data || res.data.status !== 'ok') {
+        const errEl = document.getElementById('loginErr');
+        errEl.textContent = (res.data && res.data.message) || 'Invitation link is invalid or expired.';
+        errEl.classList.remove('hidden');
+      }
+    }
+    await boot();
+  })();
   loadPresetLists();
 })();
 </script>

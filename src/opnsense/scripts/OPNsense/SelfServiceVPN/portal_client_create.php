@@ -58,12 +58,14 @@ if ($userEntry !== null) {
         exit(0);
     }
 }
+$rawDefaultMax = trim((string)$general->portal_default_max_clients);
+$defaultMaxClients = ($rawDefaultMax !== '' && is_numeric($rawDefaultMax)) ? max(0, (int)$rawDefaultMax) : 5;
 if ($userEntry === null) {
     $newUser = $userModel->users->user->Add();
     $newUser->enabled = '1';
     $newUser->username = $username;
     $newUser->opnsense_user = $username;
-    $newUser->max_clients = (string)((int)($general->portal_default_max_clients ?: 5));
+    $newUser->max_clients = (string)$defaultMaxClients;
     $newUser->allow_exit_nodes = (string)$general->portal_allow_exit_node_pick === '1' ? '1' : '0';
     $newUser->allow_backup_servers = '0';
     $newUser->subscription_token = ConfigExporter::generateToken(24);
@@ -72,9 +74,12 @@ if ($userEntry === null) {
     $userEntry = $userModel->getUserByUsername($username);
 }
 $userUuid = $userEntry['uuid'] ?? '';
-$maxClients = (int)($general->portal_default_max_clients ?: 5);
+$maxClients = $defaultMaxClients;
 if ($userEntry !== null) {
-    $maxClients = (int)((string)$userEntry['node']->max_clients ?: $maxClients);
+    $rawUserMax = trim((string)$userEntry['node']->max_clients);
+    if ($rawUserMax !== '' && is_numeric($rawUserMax)) {
+        $maxClients = max(0, (int)$rawUserMax);
+    }
     $exitModel = new ExitNode();
     $exitMap = [];
     foreach ($exitModel->exitnodes->exitnode->iterateItems() as $eUuid => $en) {
@@ -99,7 +104,7 @@ foreach ($clientModel->clients->client->iterateItems() as $c) {
         $ownedCount++;
     }
 }
-if ($ownedCount >= $maxClients) {
+if ($maxClients > 0 && $ownedCount >= $maxClients) {
     echo json_encode(['status' => 'error', 'message' => "Client limit reached ({$maxClients})"]);
     exit(0);
 }

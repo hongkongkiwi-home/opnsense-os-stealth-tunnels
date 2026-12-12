@@ -2,6 +2,8 @@ use crate::config::PluginConfig;
 use crate::exitnode::{load_health_state, DEFAULT_HEALTH_FILE};
 use crate::usage::{load_usage, poll_and_update_usage, DEFAULT_USAGE_FILE};
 use serde_json::{json, Value};
+use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 fn is_process_running(pattern: &str) -> bool {
@@ -34,6 +36,260 @@ fn format_bytes(b: u64) -> String {
     } else {
         format!("{:.2} GB", f / GB)
     }
+}
+
+fn last_nonempty_line(path: &str) -> Option<String> {
+    let content = fs::read_to_string(path).ok()?;
+    content
+        .lines()
+        .rev()
+        .map(|l| l.trim())
+        .find(|l| !l.is_empty())
+        .map(|l| l.to_string())
+}
+
+fn find_certmagic_cert() -> Option<String> {
+    let root = Path::new("/var/db/hysteria-acme/certificates");
+    if !root.is_dir() {
+        return None;
+    }
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().and_then(|s| s.to_str()) == Some("crt") {
+                return Some(p.to_string_lossy().to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Check X.509 cert expiry using openssl. Returns Some(true) if expired/expiring within `secs`,
+/// Some(false) if valid past `secs`, or None if openssl is unavailable or file unreadable.
+fn cert_expires_within(cert_path: &str, secs: u64) -> Option<bool> {
+    let out = Command::new("openssl")
+        .args(["x509", "-in", cert_path, "-noout", "-checkend", &secs.to_string()])
+        .output()
+        .ok()?;
+    // openssl returns 0 if cert does NOT expire within secs, 1 if it DOES.
+    match out.status.code() {
+        Some(0) => Some(false),
+        Some(1) => Some(true),
+        _ => None,
+    }
+}
+
+fn file_nonempty(path: &str) -> bool {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    fs::metadata(trimmed).map(|m| m.len() > 0).unwrap_or(false)
+}
+
+fn push_issue(
+    issues: &mut Vec<Value>,
+    severity: &str,
+    core: &str,
+    title: &str,
+    detail: String,
+    recommendation: String,
+    section: &str,
+) {
+    issues.push(json!({
+        "severity": severity,
+        "core": core,
+        "title": title,
+        "detail": detail,
+        "recommendation": recommendation,
+        "section": section
+    }));
+}
+
+fn build_issues(
+    cfg: &PluginConfig,
+    xray_running: bool,
+    hysteria_running: bool,
+    awg_running: bool,
+) -> (Vec<&'static str>, Vec<Value>) {
+    let g = &cfg.general;
+    let mut missing_setup: Vec<&'static str> = Vec::new();
+    let mut issues: Vec<Value> = Vec::new();
+
+    if g.public_host.trim().is_empty() {
+        missing_setup.push("Public Host");
+        push_issue(
+            &mut issues,
+            "warn",
+            "general",
+            "Public Host not set",
+            "Client subscriptions and QR codes need a public domain or IP.".into(),
+            "Set Public Host in Settings -> Server & Portal before sharing configs.".into(),
+            "settings",
+        );
+    }
+
+    let mut xray_blocked = false;
+    if g.xray_enabled {
+        if !Path::new(&g.xray_binary).exists() {
+            xray_blocked = true;
+            push_issue(
+                &mut issues,
+                "error",
+                "xray",
+                "Xray-core binary missing",
+                format!("Not found at '{}'.", g.xray_binary),
+                "Run Install / Update Core Binaries in Settings -> Maintenance.".into(),
+                "settings",
+            );
+        }
+        if g.xray_reality_public_key.trim().is_empty() {
+            missing_setup.push("Reality Keypair");
+            xray_blocked = true;
+            push_issue(
+                &mut issues,
+                "error",
+                "xray",
+                "Reality X25519 keypair missing",
+                "VLESS Reality clients cannot connect without a keypair.".into(),
+                "Click Generate Reality Keypair + ShortID in Settings -> Xray.".into(),
+                "settings",
+            );
+        }
+        if !xray_running && !xray_blocked {
+            let detail = last_nonempty_line("/var/log/xray/error.log")
+                .unwrap_or_else(|| "Xray service is enabled but not running.".into());
+            push_issue(
+                &mut issues,
+                "error",
+                "xray",
+                "Xray is stopped",
+                detail,
+                "Click Start on the Xray card or inspect Diagnostics -> Live Logs (source: Xray).".into(),
+                "diagnostics",
+            );
+        }
+    }
+
+    let mut hy_blocked = false;
+    if g.hysteria_enabled {
+        if !Path::new(&g.hysteria_binary).exists() {
+            hy_blocked = true;
+            push_issue(
+                &mut issues,
+                "error",
+                "hysteria",
+                "Hysteria2 binary missing",
+                format!("Not found at '{}'.", g.hysteria_binary),
+                "Run Install / Update Core Binaries in Settings -> Maintenance.".into(),
+                "settings",
+            );
+        }
+        let cert_ok = file_nonempty(&g.hysteria_cert_path);
+        let key_ok = file_nonempty(&g.hysteria_key_path);
+        if !cert_ok || !key_ok {
+            missing_setup.push("Hysteria2 TLS Certificate");
+            hy_blocked = true;
+            let rec = match find_certmagic_cert() {
+                Some(found) => format!(
+                    "Select a valid OPNsense Trust certificate or update TLS cert/key paths in Settings -> Hysteria2. Found CertMagic cert: {}",
+                    found
+                ),
+                None => "Select a valid OPNsense Trust certificate or set existing TLS cert/key paths in Settings -> Hysteria2, then click Apply & Reload Services.".into(),
+            };
+            push_issue(
+                &mut issues,
+                "error",
+                "hysteria",
+                "Hysteria2 TLS certificate or key missing",
+                format!("Checked '{}' and '{}'.", g.hysteria_cert_path, g.hysteria_key_path),
+                rec,
+                "settings",
+            );
+        } else if cert_expires_within(&g.hysteria_cert_path, 0) == Some(true) {
+            hy_blocked = true;
+            push_issue(
+                &mut issues,
+                "error",
+                "hysteria",
+                "Hysteria2 TLS certificate expired",
+                format!("Certificate '{}' is expired.", g.hysteria_cert_path),
+                "Renew the certificate or select a valid OPNsense Trust certificate in Settings -> Hysteria2.".into(),
+                "settings",
+            );
+        } else if cert_expires_within(&g.hysteria_cert_path, 1_209_600) == Some(true) {
+            push_issue(
+                &mut issues,
+                "warn",
+                "hysteria",
+                "Hysteria2 TLS certificate expires within 14 days",
+                format!("Certificate '{}' will expire soon.", g.hysteria_cert_path),
+                "Renew the certificate or switch to an auto-renewed OPNsense ACME certificate before it expires.".into(),
+                "settings",
+            );
+        }
+        if !hysteria_running && !hy_blocked {
+            let detail = last_nonempty_line("/var/log/hysteria/hysteria.log")
+                .unwrap_or_else(|| "Hysteria2 service is enabled but not running.".into());
+            push_issue(
+                &mut issues,
+                "error",
+                "hysteria",
+                "Hysteria2 is stopped",
+                detail,
+                "Click Start on the Hysteria2 card or inspect Diagnostics -> Live Logs (source: Hysteria2).".into(),
+                "diagnostics",
+            );
+        }
+    }
+
+    let mut awg_blocked = false;
+    if g.awg_enabled {
+        let has_awg_bin = Path::new("/usr/local/bin/amneziawg-go").exists()
+            || Path::new("/usr/local/bin/awg").exists();
+        if !has_awg_bin {
+            awg_blocked = true;
+            push_issue(
+                &mut issues,
+                "error",
+                "awg",
+                "AmneziaWG binary missing",
+                "Neither amneziawg-go nor awg was found in /usr/local/bin.".into(),
+                "Run Install / Update Core Binaries in Settings -> Maintenance.".into(),
+                "settings",
+            );
+        }
+        if g.awg_public_key.trim().is_empty() {
+            missing_setup.push("AmneziaWG Keypair");
+            awg_blocked = true;
+            push_issue(
+                &mut issues,
+                "error",
+                "awg",
+                "AmneziaWG keypair missing",
+                "AmneziaWG peers cannot connect without a server keypair.".into(),
+                "Generate an AmneziaWG keypair in Settings -> AmneziaWG.".into(),
+                "settings",
+            );
+        }
+        if !awg_running && !awg_blocked {
+            push_issue(
+                &mut issues,
+                "error",
+                "awg",
+                "AmneziaWG interface is down",
+                format!("Interface '{}' is not active.", g.awg_interface),
+                "Click Start on the AmneziaWG card or click Apply & Reload Services.".into(),
+                "diagnostics",
+            );
+        }
+    }
+
+    (missing_setup, issues)
 }
 
 pub fn collect_stats(cfg: &PluginConfig, health_file: &str, usage_file: &str) -> Value {
@@ -77,16 +333,7 @@ pub fn collect_stats(cfg: &PluginConfig, health_file: &str, usage_file: &str) ->
     let total_tx: u64 = usage.values().map(|u| u.tx_bytes).sum();
     let total_rx: u64 = usage.values().map(|u| u.rx_bytes).sum();
 
-    let mut missing_setup: Vec<&str> = Vec::new();
-    if g.public_host.trim().is_empty() {
-        missing_setup.push("Public Host");
-    }
-    if g.xray_enabled && g.xray_reality_public_key.trim().is_empty() {
-        missing_setup.push("Reality Keypair");
-    }
-    if g.awg_enabled && g.awg_public_key.trim().is_empty() {
-        missing_setup.push("AmneziaWG Keypair");
-    }
+    let (missing_setup, issues) = build_issues(cfg, xray_running, hysteria_running, awg_running);
 
     json!({
         "status": "ok",
@@ -113,6 +360,7 @@ pub fn collect_stats(cfg: &PluginConfig, health_file: &str, usage_file: &str) ->
             "total": total_exit_nodes,
             "congested": congested_exit_nodes
         },
+        "issues": issues,
         "config": {
             "public_host": g.public_host,
             "xray_enabled": g.xray_enabled,

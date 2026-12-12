@@ -30,12 +30,62 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
             "warn" => warn_count += 1,
             _ => fail_count += 1,
         }
-        checks.push(json!({
+        let recommendation = if status == "pass" {
+            ""
+        } else {
+            match id {
+                "bin_xray" | "bin_hysteria" | "bin_awg" => {
+                    "Run 'Install / Update Core Binaries' in Settings -> Maintenance."
+                }
+                "gfw_salamander" => {
+                    "Click 'Generate Salamander Password' in Settings -> Hysteria2 and apply."
+                }
+                "gfw_awg_obfs" => {
+                    "Click 'Randomize AWG Obfuscation' in Settings -> AmneziaWG."
+                }
+                "gfw_vless_fallback" => {
+                    "Set VLESS Fallback Port (e.g. 2053 or 8443) in Settings -> Xray."
+                }
+                "gfw_reality_keys" => {
+                    "Click 'Generate Reality Keypair + ShortID' in Settings -> Xray."
+                }
+                "gfw_hysteria_mport" => {
+                    "Set a UDP port hopping range like 20000-50000 in Settings -> Hysteria2."
+                }
+                "gfw_sub_routing" => {
+                    "Switch subscription routing profile to 'cn_whitelist' and enable QUIC blocking."
+                }
+                "sec_portal_bind" => {
+                    "Bind portal_listen_host to 127.0.0.1 behind a TLS reverse proxy or disable the portal."
+                }
+                "sec_mesh_bind" => {
+                    "Bind mesh_listen_host to 127.0.0.1 behind a TLS reverse proxy or disable mesh_enabled."
+                }
+                "cfg_public_host" => {
+                    "Set your router's public domain or IP in Settings -> Server & Portal."
+                }
+                "hy2_tls_files" => {
+                    "Select a valid OPNsense Trust certificate or set existing TLS cert/key paths in Settings -> Hysteria2."
+                }
+                "pf_anchor" => {
+                    "Click 'Apply & Reload Services' to reload the PF anchor and check Diagnostics -> Live Logs."
+                }
+                "reality_target" => {
+                    "Choose a reachable TLS 1.3 + HTTP/2 destination domain (e.g. www.cloudflare.com:443) in Settings -> Xray."
+                }
+                _ => "Inspect Diagnostics -> Live Logs for more details.",
+            }
+        };
+        let mut obj = json!({
             "id": id,
             "status": status,
             "title": title,
             "detail": detail
-        }));
+        });
+        if !recommendation.is_empty() {
+            obj["recommendation"] = json!(recommendation);
+        }
+        checks.push(obj);
     };
 
     // 1. Core binary presence & versions
@@ -152,7 +202,8 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
     }
 
     // 10. Public Host configured check
-    if g.public_host.trim().is_empty() || g.public_host.trim() == "home.starship.nexus" {
+    let ph = g.public_host.trim();
+    if ph.is_empty() || ph.eq_ignore_ascii_case("example.com") || ph.ends_with(".example.com") {
         add(
             "cfg_public_host",
             "warn",
@@ -163,19 +214,48 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
         add("cfg_public_host", "pass", "Public Host configured", g.public_host.clone());
     }
 
-    // 11. Hysteria2 TLS cert/key existence check
+    // 11. Hysteria2 TLS cert/key existence & expiry check
     if g.hysteria_enabled {
         let cert_ok = !g.hysteria_cert_path.is_empty() && Path::new(&g.hysteria_cert_path).exists();
         let key_ok = !g.hysteria_key_path.is_empty() && Path::new(&g.hysteria_key_path).exists();
-        if cert_ok && key_ok {
-            add("hy2_tls_files", "pass", "Hysteria2 TLS cert & key present", g.hysteria_cert_path.clone());
-        } else {
+        if !cert_ok || !key_ok {
             add(
                 "hy2_tls_files",
-                "warn",
+                "fail",
                 "Hysteria2 TLS cert or key file not found",
                 format!("Checked '{}' and '{}'.", g.hysteria_cert_path, g.hysteria_key_path),
             );
+        } else {
+            let expired = Command::new("openssl")
+                .args(["x509", "-in", &g.hysteria_cert_path, "-noout", "-checkend", "0"])
+                .output()
+                .ok()
+                .and_then(|o| o.status.code())
+                == Some(1);
+            let expiring_soon = !expired
+                && Command::new("openssl")
+                    .args(["x509", "-in", &g.hysteria_cert_path, "-noout", "-checkend", "1209600"])
+                    .output()
+                    .ok()
+                    .and_then(|o| o.status.code())
+                    == Some(1);
+            if expired {
+                add(
+                    "hy2_tls_files",
+                    "fail",
+                    "Hysteria2 TLS certificate expired",
+                    format!("Certificate '{}' has expired.", g.hysteria_cert_path),
+                );
+            } else if expiring_soon {
+                add(
+                    "hy2_tls_files",
+                    "warn",
+                    "Hysteria2 TLS certificate expires within 14 days",
+                    format!("Certificate '{}' will expire soon.", g.hysteria_cert_path),
+                );
+            } else {
+                add("hy2_tls_files", "pass", "Hysteria2 TLS cert & key present", g.hysteria_cert_path.clone());
+            }
         }
     }
 

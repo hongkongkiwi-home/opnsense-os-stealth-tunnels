@@ -116,6 +116,14 @@ pub struct GeneralConfig {
     pub notify_on_quota: bool,
     pub notify_on_auth_alert: bool,
     pub metrics_enabled: bool,
+    // Email / SMTP (User Invitations)
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub smtp_security: String,
+    pub smtp_username: String,
+    pub smtp_password: String,
+    pub smtp_from: String,
+    pub invite_ttl_hours: u64,
 }
 
 impl Default for GeneralConfig {
@@ -213,6 +221,13 @@ impl Default for GeneralConfig {
             notify_on_quota: true,
             notify_on_auth_alert: true,
             metrics_enabled: false,
+            smtp_host: String::new(),
+            smtp_port: 587,
+            smtp_security: "starttls".into(),
+            smtp_username: String::new(),
+            smtp_password: String::new(),
+            smtp_from: String::new(),
+            invite_ttl_hours: 72,
         }
     }
 }
@@ -741,6 +756,13 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
         notify_on_quota: as_bool(general_map.get("notify_on_quota"), d.notify_on_quota),
         notify_on_auth_alert: as_bool(general_map.get("notify_on_auth_alert"), d.notify_on_auth_alert),
         metrics_enabled: as_bool(general_map.get("metrics_enabled"), d.metrics_enabled),
+        smtp_host: as_str(general_map.get("smtp_host"), ""),
+        smtp_port: as_u16(general_map.get("smtp_port"), d.smtp_port),
+        smtp_security: as_str(general_map.get("smtp_security"), &d.smtp_security).to_lowercase(),
+        smtp_username: as_str(general_map.get("smtp_username"), ""),
+        smtp_password: as_str(general_map.get("smtp_password"), ""),
+        smtp_from: as_str(general_map.get("smtp_from"), ""),
+        invite_ttl_hours: as_u64(general_map.get("invite_ttl_hours"), d.invite_ttl_hours).clamp(1, 720),
     };
 
     Ok(cfg)

@@ -3,6 +3,7 @@
 namespace OPNsense\SelfServiceVPN\Api;
 
 use OPNsense\Base\ApiMutableModelControllerBase;
+use OPNsense\Core\Backend;
 use OPNsense\Core\Config;
 use OPNsense\SelfServiceVPN\ConfigExporter;
 use OPNsense\SelfServiceVPN\General;
@@ -62,7 +63,7 @@ class UserController extends ApiMutableModelControllerBase
                 $row['used_bytes'] = $used;
                 $row['device_count'] = $devCount;
                 $row['online_count'] = $onlineCount;
-                $row['devices_display'] = $onlineCount . ' online / ' . $devCount . ($maxClients > 0 ? ' (max ' . $maxClients . ')' : '');
+                $row['devices_display'] = $onlineCount . ' online / ' . $devCount . ($maxClients > 0 ? ' (max ' . $maxClients . ')' : ' (∞)');
                 $row['quota_display'] = $qgb > 0 ? ($usedGb . ' / ' . $qgb . ' GB') : ($usedGb . ' GB / ∞');
             }
             unset($row);
@@ -75,10 +76,14 @@ class UserController extends ApiMutableModelControllerBase
     public function getAction($uuid = null)
     {
         $res = $this->getBase('user', 'users.user', $uuid);
+        if (isset($res['user']) && is_array($res['user'])) {
+            $res['user']['send_invite'] = '0';
+        }
         if ($uuid === null && isset($res['user']) && is_array($res['user'])) {
             $general = new General();
             $res['user']['enabled'] = '1';
-            $res['user']['max_clients'] = (string)((int)($general->portal_default_max_clients ?: 5));
+            $rawDefaultMax = trim((string)$general->portal_default_max_clients);
+            $res['user']['max_clients'] = ($rawDefaultMax !== '' && is_numeric($rawDefaultMax)) ? (string)max(0, (int)$rawDefaultMax) : '5';
             $res['user']['quota_gb'] = '0';
             $res['user']['allow_exit_nodes'] = ((string)$general->portal_allow_exit_node_pick === '0') ? '0' : '1';
             $res['user']['allow_backup_servers'] = '0';
@@ -89,22 +94,96 @@ class UserController extends ApiMutableModelControllerBase
         return $res;
     }
 
+    private function dispatchInvite(string $uuid): array
+    {
+        if (!preg_match('/^[0-9a-fA-F-]{8,64}$/', $uuid)) {
+            return ['status' => 'error', 'message' => 'Invalid user UUID'];
+        }
+        $backend = new Backend();
+        $raw = trim((string)$backend->configdRun('selfservicevpn sendinvite ' . escapeshellarg($uuid)));
+        $dec = $raw !== '' ? json_decode($raw, true) : null;
+        if (is_array($dec) && isset($dec['status'])) {
+            return [
+                'status' => $dec['status'] === 'ok' ? 'ok' : 'error',
+                'message' => (string)($dec['message'] ?? ($dec['status'] === 'ok' ? 'Invitation email sent.' : 'Failed to send invitation email.')),
+            ];
+        }
+        return [
+            'status' => 'error',
+            'message' => $raw !== '' ? $raw : 'Failed to invoke sendinvite action.',
+        ];
+    }
+
     public function addAction()
     {
-        return $this->addBase('user', 'users.user', function ($node) {
+        $wantsInvite = false;
+        $hasEmail = false;
+        $res = $this->addBase('user', 'users.user', function ($node) use (&$wantsInvite, &$hasEmail) {
             if (trim((string)$node->subscription_token) === '') {
                 $node->subscription_token = ConfigExporter::generateToken(24);
             }
+            if ((string)$node->send_invite === '1') {
+                $wantsInvite = true;
+                $hasEmail = trim((string)$node->email) !== '';
+                $node->send_invite = '0';
+            }
         });
+        if (is_array($res) && ($res['result'] ?? '') === 'saved' && $wantsInvite) {
+            if (!$hasEmail) {
+                $res['invite_status'] = 'skipped';
+                $res['invite_message'] = 'Skipped invitation: user has no email address set.';
+            } else {
+                $savedUuid = (string)($res['uuid'] ?? '');
+                $inv = $this->dispatchInvite($savedUuid);
+                $res['invite_status'] = $inv['status'];
+                $res['invite_message'] = $inv['message'];
+            }
+        }
+        return $res;
     }
 
     public function setAction($uuid = null)
     {
-        return $this->setBase('user', 'users.user', $uuid, function ($node) {
+        $wantsInvite = false;
+        $hasEmail = false;
+        $res = $this->setBase('user', 'users.user', $uuid, function ($node) use (&$wantsInvite, &$hasEmail) {
             if (trim((string)$node->subscription_token) === '') {
                 $node->subscription_token = ConfigExporter::generateToken(24);
             }
+            if ((string)$node->send_invite === '1') {
+                $wantsInvite = true;
+                $hasEmail = trim((string)$node->email) !== '';
+                $node->send_invite = '0';
+            }
         });
+        if (is_array($res) && ($res['result'] ?? '') === 'saved' && $wantsInvite) {
+            if (!$hasEmail) {
+                $res['invite_status'] = 'skipped';
+                $res['invite_message'] = 'Skipped invitation: user has no email address set.';
+            } else {
+                $savedUuid = (string)($res['uuid'] ?? $uuid ?? '');
+                $inv = $this->dispatchInvite($savedUuid);
+                $res['invite_status'] = $inv['status'];
+                $res['invite_message'] = $inv['message'];
+            }
+        }
+        return $res;
+    }
+
+    public function sendInviteAction($uuid)
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'error', 'message' => 'POST required'];
+        }
+        $model = $this->getModel();
+        $node = $model->users->user->$uuid ?? null;
+        if ($node === null) {
+            return ['status' => 'error', 'message' => 'User not found'];
+        }
+        if (trim((string)$node->email) === '') {
+            return ['status' => 'error', 'message' => 'User has no email address set'];
+        }
+        return $this->dispatchInvite((string)$uuid);
     }
 
     public function delAction($uuid)
