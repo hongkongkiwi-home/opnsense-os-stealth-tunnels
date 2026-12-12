@@ -93,6 +93,21 @@
                     <Multiple>Y</Multiple>
                     <Required>N</Required>
                 </allowed_backup_servers>
+                <expiry_date type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </expiry_date>
+                <default_exit_node type="ModelRelationField">
+                    <Model>
+                        <exitnodes>
+                            <source>OPNsense.SelfServiceVPN.ExitNode</source>
+                            <items>exitnodes.exitnode</items>
+                            <display>name</display>
+                        </exitnodes>
+                    </Model>
+                    <Multiple>N</Multiple>
+                    <Required>N</Required>
+                </default_exit_node>
                 <notes type="TextField">
                     <Default></Default>
                     <Required>N</Required>

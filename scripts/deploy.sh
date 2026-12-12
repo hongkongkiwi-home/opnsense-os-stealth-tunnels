@@ -20,14 +20,13 @@ trap 'ssh -o ControlPath="$CTL_SOCK" -O exit "$HOST" >/dev/null 2>&1 || true; rm
 echo "==> Syncing OPNsense PHP/XML/Volt plugin files to $HOST:/usr/local/ ..."
 COPYFILE_DISABLE=1 tar -C "$REPO_ROOT/src" -cf - etc opnsense | \
     ssh $SSH_OPTS "$HOST" "tar --no-same-owner --no-same-permissions -C /usr/local -xf -"
-COPYFILE_DISABLE=1 tar -C "$REPO_ROOT/src/usr" -cf - . | \
-    ssh $SSH_OPTS "$HOST" "tar --no-same-owner --no-same-permissions -C /usr -xf -"
 scp -o ControlPath="$CTL_SOCK" "$SCRIPT_DIR/install-cores.sh" "$HOST:/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/install_cores_impl.sh"
 
 echo "==> Installing executable scripts & Rust daemon binary..."
 scp -o ControlPath="$CTL_SOCK" "$BIN" "$HOST:/usr/local/bin/selfservicevpn-daemon.new"
 ssh $SSH_OPTS "$HOST" "chmod 0755 \
     /usr/local/bin/selfservicevpn-daemon.new \
+    /usr/local/etc/rc.d/selfservicevpn \
     /usr/local/etc/rc.syshook.d/start/90-selfservicevpn \
     /usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/* && \
     mv -f /usr/local/bin/selfservicevpn-daemon.new /usr/local/bin/selfservicevpn-daemon"
@@ -35,6 +34,7 @@ ssh $SSH_OPTS "$HOST" "chmod 0755 \
 echo "==> Reloading OPNsense configd, menu/ACL caches, and starting daemon..."
 ssh $SSH_OPTS "$HOST" "service configd restart && \
     /usr/local/opnsense/mvc/script/run_migrations.php && \
+    rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json /var/lib/php/tmp/mdl_cache_OPNsense_SelfServiceVPN_*.json /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json && \
     configctl webgui restart && \
     /usr/local/etc/rc.syshook.d/start/90-selfservicevpn"
 

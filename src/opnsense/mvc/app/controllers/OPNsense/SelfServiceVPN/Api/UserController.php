@@ -16,7 +16,8 @@ class UserController extends ApiMutableModelControllerBase
     {
         $res = $this->searchBase('users.user', [
             'enabled', 'username', 'display_name', 'email', 'opnsense_user',
-            'max_clients', 'quota_gb', 'allow_exit_nodes', 'subscription_token'
+            'max_clients', 'quota_gb', 'expiry_date', 'default_exit_node',
+            'allow_exit_nodes', 'subscription_token'
         ], 'username');
         if (empty($res['rows']) || !is_array($res['rows'])) {
             return $res;
@@ -33,23 +34,35 @@ class UserController extends ApiMutableModelControllerBase
             }
             $clientModel = new \OPNsense\SelfServiceVPN\Client();
             $usedByUser = [];
+            $countByUser = [];
+            $onlineByUser = [];
             foreach ($clientModel->clients->client->iterateItems() as $cUuid => $cNode) {
                 $owner = (string)$cNode->owner_user;
                 if ($owner === '') {
                     continue;
                 }
+                $countByUser[$owner] = ($countByUser[$owner] ?? 0) + 1;
                 $u = $usage[$cUuid] ?? null;
                 if (is_array($u)) {
                     $tot = (int)($u['tx_bytes'] ?? 0) + (int)($u['rx_bytes'] ?? 0);
                     $usedByUser[$owner] = ($usedByUser[$owner] ?? 0) + $tot;
+                    if (!empty($u['online'])) {
+                        $onlineByUser[$owner] = ($onlineByUser[$owner] ?? 0) + 1;
+                    }
                 }
             }
             foreach ($res['rows'] as &$row) {
                 $uUuid = (string)($row['uuid'] ?? '');
                 $used = (int)($usedByUser[$uUuid] ?? 0);
+                $devCount = (int)($countByUser[$uUuid] ?? 0);
+                $onlineCount = (int)($onlineByUser[$uUuid] ?? 0);
+                $maxClients = (int)($row['max_clients'] ?? 0);
                 $qgb = (int)($row['quota_gb'] ?? 0);
                 $usedGb = round($used / 1073741824, 2);
                 $row['used_bytes'] = $used;
+                $row['device_count'] = $devCount;
+                $row['online_count'] = $onlineCount;
+                $row['devices_display'] = $onlineCount . ' online / ' . $devCount . ($maxClients > 0 ? ' (max ' . $maxClients . ')' : '');
                 $row['quota_display'] = $qgb > 0 ? ($usedGb . ' / ' . $qgb . ' GB') : ($usedGb . ' GB / ∞');
             }
             unset($row);
@@ -82,9 +95,6 @@ class UserController extends ApiMutableModelControllerBase
             if (trim((string)$node->subscription_token) === '') {
                 $node->subscription_token = ConfigExporter::generateToken(24);
             }
-            if (trim((string)$node->opnsense_user) === '') {
-                $node->opnsense_user = (string)$node->username;
-            }
         });
     }
 
@@ -99,6 +109,28 @@ class UserController extends ApiMutableModelControllerBase
 
     public function delAction($uuid)
     {
+        $cascade = ($this->request->getQuery('cascade') === '1' || $this->request->getPost('cascade') === '1');
+        $clientModel = new \OPNsense\SelfServiceVPN\Client();
+        $toDelete = [];
+        $changed = false;
+        foreach ($clientModel->clients->client->iterateItems() as $cUuid => $cNode) {
+            if ((string)$cNode->owner_user === (string)$uuid) {
+                if ($cascade) {
+                    $toDelete[] = $cUuid;
+                } else {
+                    $cNode->owner_user = '';
+                    $changed = true;
+                }
+            }
+        }
+        foreach ($toDelete as $cUuid) {
+            $clientModel->clients->client->del($cUuid);
+            $changed = true;
+        }
+        if ($changed) {
+            $clientModel->serializeToConfig();
+            Config::getInstance()->save();
+        }
         return $this->delBase('users.user', $uuid);
     }
 

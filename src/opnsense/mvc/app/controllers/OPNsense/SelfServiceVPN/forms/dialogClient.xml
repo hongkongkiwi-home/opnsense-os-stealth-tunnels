@@ -12,8 +12,9 @@
     </field>
     <field>
         <id>client.owner_user</id>
-        <label>Owner User</label>
+        <label>Owner User (blank = Unattached Device)</label>
         <type>dropdown</type>
+        <help>Assign this device to a User for grouping, shared quota, and expiry — or leave blank for a standalone/unattached device.</help>
     </field>
     <field>
         <type>header</type>

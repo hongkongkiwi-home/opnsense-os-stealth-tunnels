@@ -56,19 +56,89 @@ class ConfigExporter
             ];
         }
 
-        // Fallback to awg/wg CLI if libsodium extension is absent
-        foreach (['/usr/local/bin/awg', '/usr/local/bin/wg', 'awg', 'wg'] as $bin) {
+        // Fallback to wg/awg CLI (OPNsense 26.7 base OS ships /usr/bin/wg without PHP ext-sodium)
+        foreach (['/usr/bin/wg', '/usr/local/bin/awg', '/usr/local/bin/wg', 'wg', 'awg'] as $bin) {
+            if (strpos($bin, '/') === 0 && !is_executable($bin)) {
+                continue;
+            }
             $priv = trim((string)@shell_exec(escapeshellcmd($bin) . ' genkey 2>/dev/null'));
             if ($priv !== '') {
-                $cmd = 'printf %s ' . escapeshellarg($priv) . ' | ' . escapeshellcmd($bin) . ' pubkey 2>/dev/null';
-                $pub = trim((string)@shell_exec($cmd));
+                $pub = self::deriveWireGuardPublicKey($priv);
                 if ($pub !== '') {
                     return ['private_key' => $priv, 'public_key' => $pub];
                 }
             }
         }
 
-        throw new \RuntimeException('Unable to generate WireGuard/AmneziaWG X25519 keypair (sodium or awg required).');
+        // Secondary fallback to Xray X25519 if wg/awg are absent
+        if (is_executable('/usr/local/bin/xray')) {
+            $out = (string)@shell_exec('/usr/local/bin/xray x25519 --std-encoding 2>/dev/null');
+            if (
+                preg_match('/Private\s*Key:\s*([A-Za-z0-9+\/=]+)/i', $out, $mPriv) &&
+                preg_match('/(?:Password(?:\s*\(PublicKey\))?|Public\s*key):\s*([A-Za-z0-9+\/=]+)/i', $out, $mPub)
+            ) {
+                return ['private_key' => trim($mPriv[1]), 'public_key' => trim($mPub[1])];
+            }
+        }
+
+        throw new \RuntimeException('Unable to generate WireGuard/AmneziaWG X25519 keypair (wg, awg, xray, or sodium required).');
+    }
+
+    /**
+     * Derive standard Base64 Curve25519 public key from a Base64 private key.
+     */
+    public static function deriveWireGuardPublicKey(string $privB64): string
+    {
+        $privB64 = trim($privB64);
+        if ($privB64 === '') {
+            return '';
+        }
+        if (function_exists('sodium_crypto_scalarmult_base')) {
+            $rawPriv = base64_decode($privB64, true);
+            if (is_string($rawPriv) && strlen($rawPriv) === 32) {
+                return base64_encode(sodium_crypto_scalarmult_base($rawPriv));
+            }
+        }
+        foreach (['/usr/bin/wg', '/usr/local/bin/awg', '/usr/local/bin/wg', 'wg', 'awg'] as $bin) {
+            if (strpos($bin, '/') === 0 && !is_executable($bin)) {
+                continue;
+            }
+            $cmd = 'printf %s ' . escapeshellarg($privB64) . ' | ' . escapeshellcmd($bin) . ' pubkey 2>/dev/null';
+            $pub = trim((string)@shell_exec($cmd));
+            if ($pub !== '' && strlen($pub) >= 43) {
+                return $pub;
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Derive Base64URL (unpadded) Reality X25519 public key from a Base64URL private key.
+     * Supports both Xray v25/v26 ("Password (PublicKey):") and older Xray ("Public key:"),
+     * plus RFC 7748 Curve25519 derivation via wg/sodium when xray binary is absent.
+     */
+    public static function deriveRealityPublicKey(string $privB64Url, string $xrayBin = '/usr/local/bin/xray'): string
+    {
+        $privB64Url = trim($privB64Url);
+        if ($privB64Url === '') {
+            return '';
+        }
+        if ($xrayBin !== '' && is_executable($xrayBin)) {
+            $out = (string)@shell_exec(escapeshellcmd($xrayBin) . ' x25519 -i ' . escapeshellarg($privB64Url) . ' 2>/dev/null');
+            if (preg_match('/(?:Password(?:\s*\(PublicKey\))?|Public\s*key):\s*([A-Za-z0-9_\-]+)/i', $out, $m)) {
+                return trim($m[1]);
+            }
+        }
+        $stdB64 = strtr($privB64Url, '-_', '+/');
+        $pad = strlen($stdB64) % 4;
+        if ($pad > 0) {
+            $stdB64 .= str_repeat('=', 4 - $pad);
+        }
+        $pubStd = self::deriveWireGuardPublicKey($stdB64);
+        if ($pubStd !== '') {
+            return rtrim(strtr($pubStd, '+/', '-_'), '=');
+        }
+        return '';
     }
 
     public static function generatePresharedKey(): string

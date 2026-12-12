@@ -51,6 +51,13 @@ if ($userEntry !== null && (string)$userEntry['node']->enabled !== '1') {
     echo json_encode(['status' => 'error', 'message' => 'Your portal account is disabled']);
     exit(0);
 }
+if ($userEntry !== null) {
+    $userExp = trim((string)$userEntry['node']->expiry_date);
+    if ($userExp !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $userExp) && $userExp < gmdate('Y-m-d')) {
+        echo json_encode(['status' => 'error', 'message' => 'Your account has expired']);
+        exit(0);
+    }
+}
 if ($userEntry === null) {
     $newUser = $userModel->users->user->Add();
     $newUser->enabled = '1';
@@ -72,6 +79,12 @@ if ($userEntry !== null) {
     $exitMap = [];
     foreach ($exitModel->exitnodes->exitnode->iterateItems() as $eUuid => $en) {
         $exitMap[$eUuid] = $en->getNodes();
+    }
+    if ($exitNodeUuid === '') {
+        $defaultExit = trim((string)$userEntry['node']->default_exit_node);
+        if ($defaultExit !== '' && ExitNodeResolver::userCanUseExitNode($userEntry['node']->getNodes(), $defaultExit, $exitMap)) {
+            $exitNodeUuid = $defaultExit;
+        }
     }
     if (!ExitNodeResolver::userCanUseExitNode($userEntry['node']->getNodes(), $exitNodeUuid, $exitMap)) {
         echo json_encode(['status' => 'error', 'message' => 'Selected exit node is not permitted for your account']);

@@ -310,6 +310,8 @@ pub struct UserConfig {
     pub allowed_exit_nodes: Vec<String>,
     pub allow_backup_servers: bool,
     pub allowed_backup_servers: Vec<String>,
+    pub expiry_date: String,
+    pub default_exit_node: String,
     pub subscription_token: String,
 }
 
@@ -496,6 +498,8 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             allowed_exit_nodes: allowed,
                             allow_backup_servers: as_bool(cur_map.get("allow_backup_servers"), false),
                             allowed_backup_servers: allowed_backups,
+                            expiry_date: as_str(cur_map.get("expiry_date"), ""),
+                            default_exit_node: as_str(cur_map.get("default_exit_node"), ""),
                             subscription_token: as_str(cur_map.get("subscription_token"), ""),
                         };
                         cfg.users.insert(uuid, user);

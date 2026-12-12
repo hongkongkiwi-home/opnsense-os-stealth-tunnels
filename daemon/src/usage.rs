@@ -209,6 +209,15 @@ pub fn is_client_expired(client: &ClientConfig, now_secs: u64) -> bool {
     exp < today
 }
 
+/// Returns true if the user's expiry_date is strictly before today (UTC).
+pub fn is_user_expired(user: &crate::config::UserConfig, now_secs: u64) -> bool {
+    let Some(exp) = parse_ymd(&user.expiry_date) else {
+        return false;
+    };
+    let today = epoch_to_ymd(now_secs);
+    exp < today
+}
+
 /// Returns true if the client has a positive quota_gb and has reached or exceeded it.
 pub fn is_client_over_quota(
     client: &ClientConfig,
@@ -254,6 +263,9 @@ pub fn client_block_reason_for_cfg(
         if let Some(user) = cfg.users.get(&client.owner_user) {
             if !user.enabled {
                 return Some("user_disabled");
+            }
+            if is_user_expired(user, now_secs) {
+                return Some("user_expired");
             }
             if user.quota_gb > 0 {
                 let limit = user.quota_gb.saturating_mul(BYTES_PER_GB);
@@ -661,5 +673,67 @@ mod tests {
         assert_eq!(u.last_hy2_tx, 200);
         assert_eq!(u.last_awg_tx, 100);
         assert_eq!(u.last_reset_ts, now);
+    }
+
+    #[test]
+    fn test_user_expiry_and_unattached_isolation() {
+        use crate::config::UserConfig;
+        let now = ymd_to_epoch_start(2026, 6, 15).unwrap() + 3600;
+        let mut cfg = PluginConfig::default();
+        cfg.users.insert(
+            "u-exp".into(),
+            UserConfig {
+                uuid: "u-exp".into(),
+                enabled: true,
+                expiry_date: "2026-06-14".into(),
+                ..Default::default()
+            },
+        );
+        cfg.users.insert(
+            "u-fut".into(),
+            UserConfig {
+                uuid: "u-fut".into(),
+                enabled: true,
+                expiry_date: "2026-12-31".into(),
+                ..Default::default()
+            },
+        );
+        let c_attached_expired_user = ClientConfig {
+            uuid: "c1".into(),
+            enabled: true,
+            owner_user: "u-exp".into(),
+            expiry_date: "2026-12-31".into(),
+            ..Default::default()
+        };
+        let c_attached_earlier_device = ClientConfig {
+            uuid: "c2".into(),
+            enabled: true,
+            owner_user: "u-fut".into(),
+            expiry_date: "2026-06-01".into(),
+            ..Default::default()
+        };
+        let c_unattached = ClientConfig {
+            uuid: "c3".into(),
+            enabled: true,
+            owner_user: String::new(),
+            expiry_date: String::new(),
+            ..Default::default()
+        };
+        let usage = BTreeMap::new();
+
+        assert!(is_user_expired(cfg.users.get("u-exp").unwrap(), now));
+        assert!(!is_user_expired(cfg.users.get("u-fut").unwrap(), now));
+        assert_eq!(
+            client_block_reason_for_cfg(&cfg, &c_attached_expired_user, &usage, now),
+            Some("user_expired")
+        );
+        assert_eq!(
+            client_block_reason_for_cfg(&cfg, &c_attached_earlier_device, &usage, now),
+            Some("expired")
+        );
+        assert_eq!(
+            client_block_reason_for_cfg(&cfg, &c_unattached, &usage, now),
+            None
+        );
     }
 }

@@ -1429,7 +1429,17 @@ fn handle_subscription(
             download_total = u.rx_bytes;
         }
         quota_total_bytes = c.quota_gb.saturating_mul(BYTES_PER_GB);
-        expire_ts = expiry_to_epoch(&c.expiry_date).unwrap_or(0);
+        let client_exp = expiry_to_epoch(&c.expiry_date).unwrap_or(0);
+        let user_exp = cfg
+            .users
+            .get(&c.owner_user)
+            .and_then(|u| expiry_to_epoch(&u.expiry_date))
+            .unwrap_or(0);
+        expire_ts = match (client_exp, user_exp) {
+            (0, u) => u,
+            (ce, 0) => ce,
+            (ce, u) => ce.min(u),
+        };
         max_sub_devices = if c.max_sub_devices > 0 {
             c.max_sub_devices
         } else {
@@ -1442,7 +1452,7 @@ fn handle_subscription(
     } else if let Some(u) = cfg
         .users
         .values()
-        .find(|u| u.enabled && u.subscription_token == token)
+        .find(|u| u.enabled && !crate::usage::is_user_expired(u, now) && u.subscription_token == token)
     {
         let u_uuid = u.uuid.as_str();
         for c in cfg.clients.values() {
@@ -1457,6 +1467,7 @@ fn handle_subscription(
             }
         }
         quota_total_bytes = u.quota_gb.saturating_mul(BYTES_PER_GB);
+        expire_ts = expiry_to_epoch(&u.expiry_date).unwrap_or(0);
         max_sub_devices = u.max_sub_devices;
     }
 

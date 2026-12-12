@@ -251,4 +251,25 @@ assertTrue(str_contains($clashPreset, 'rule-providers:') && str_contains($clashP
 $sbPreset = ConfigExporter::buildSingboxSubscription($genExt, [['client' => $c, 'exit_node' => null]]);
 assertTrue(str_contains($sbPreset, 'openai.srs') && str_contains($sbPreset, 'adblock.srs'), 'sing-box attaches preset rule sets');
 
+// 8. Validate User & Client XML schema additions for Users -> Devices & Unattached Devices
+$userXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/models/OPNsense/SelfServiceVPN/User.xml');
+assertTrue($userXml !== false && isset($userXml->items->users->user->expiry_date), 'User.xml defines expiry_date');
+assertTrue(isset($userXml->items->users->user->default_exit_node), 'User.xml defines default_exit_node');
+assertTrue((string)$userXml->items->users->user->default_exit_node['type'] === 'ModelRelationField', 'User.xml default_exit_node is ModelRelationField');
+$clientXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/models/OPNsense/SelfServiceVPN/Client.xml');
+assertTrue($clientXml !== false && isset($clientXml->items->clients->client->owner_user), 'Client.xml defines owner_user');
+assertTrue((string)$clientXml->items->clients->client->owner_user->Required === 'N', 'Client.xml owner_user is optional for unattached devices');
+$dialogUserXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/SelfServiceVPN/forms/dialogUser.xml');
+assertTrue($dialogUserXml !== false, 'dialogUser.xml is well-formed XML');
+$dialogUserIds = [];
+foreach ($dialogUserXml->field as $f) {
+    if (isset($f->id)) {
+        $dialogUserIds[] = (string)$f->id;
+    }
+}
+assertTrue(in_array('user.expiry_date', $dialogUserIds, true), 'dialogUser.xml exposes user.expiry_date');
+assertTrue(in_array('user.default_exit_node', $dialogUserIds, true), 'dialogUser.xml exposes user.default_exit_node');
+$dialogClientXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/SelfServiceVPN/forms/dialogClient.xml');
+assertTrue($dialogClientXml !== false, 'dialogClient.xml is well-formed XML');
+
 echo "ALL PHP UNIT TESTS PASSED\n";

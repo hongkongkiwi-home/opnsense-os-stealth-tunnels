@@ -10,13 +10,82 @@ pub struct LiveImportResult {
     pub awg: Value,
 }
 
-/// Inspect existing live configs in `/usr/local/etc/{xray,hysteria,amnezia}` (read-only)
-/// and return structured JSON so the OPNsense PHP helper can import them into config.xml.
+/// Inspect existing live configs across both OPNsense/FreeBSD pkg paths
+/// (`/usr/local/etc/xray-core`, `/usr/local/etc/amneziawg`) and plugin paths
+/// (`/usr/local/etc/{xray,hysteria,amnezia}`) read-only.
 pub fn scan_live_configs(xray_path: &str, hysteria_path: &str, awg_path: &str) -> LiveImportResult {
+    let mut xray = parse_xray_file(xray_path);
+    let xray_has_key = xray
+        .get("reality_private_key")
+        .and_then(|v| v.as_str())
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    if !xray_has_key {
+        for alt in [
+            "/usr/local/etc/xray-core/config.json",
+            "/usr/local/etc/xray/config.json",
+        ] {
+            if alt != xray_path {
+                let cand = parse_xray_file(alt);
+                let cand_ok = cand.get("found").and_then(|v| v.as_bool()).unwrap_or(false)
+                    && (cand
+                        .get("reality_private_key")
+                        .and_then(|v| v.as_str())
+                        .map(|s| !s.trim().is_empty())
+                        .unwrap_or(false)
+                        || !xray.get("found").and_then(|v| v.as_bool()).unwrap_or(false));
+                if cand_ok {
+                    xray = cand;
+                    break;
+                }
+            }
+        }
+    }
+
+    let mut hysteria = parse_hysteria_file(hysteria_path);
+    if !hysteria.get("found").and_then(|v| v.as_bool()).unwrap_or(false)
+        && hysteria_path != "/usr/local/etc/hysteria/config.yaml"
+    {
+        let cand = parse_hysteria_file("/usr/local/etc/hysteria/config.yaml");
+        if cand.get("found").and_then(|v| v.as_bool()).unwrap_or(false) {
+            hysteria = cand;
+        }
+    }
+
+    let mut awg = parse_awg_file(awg_path);
+    let awg_has_key = awg
+        .get("interface")
+        .and_then(|i| i.get("PrivateKey"))
+        .and_then(|v| v.as_str())
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    if !awg_has_key {
+        for alt in [
+            "/usr/local/etc/amneziawg/awg0.conf",
+            "/usr/local/etc/amnezia/awg0.conf",
+        ] {
+            if alt != awg_path {
+                let cand = parse_awg_file(alt);
+                let cand_ok = cand.get("found").and_then(|v| v.as_bool()).unwrap_or(false)
+                    && (cand
+                        .get("interface")
+                        .and_then(|i| i.get("PrivateKey"))
+                        .and_then(|v| v.as_str())
+                        .map(|s| !s.trim().is_empty())
+                        .unwrap_or(false)
+                        || !awg.get("found").and_then(|v| v.as_bool()).unwrap_or(false));
+                if cand_ok {
+                    awg = cand;
+                    break;
+                }
+            }
+        }
+    }
+
     LiveImportResult {
-        xray: parse_xray_file(xray_path),
-        hysteria: parse_hysteria_file(hysteria_path),
-        awg: parse_awg_file(awg_path),
+        xray,
+        hysteria,
+        awg,
     }
 }
 

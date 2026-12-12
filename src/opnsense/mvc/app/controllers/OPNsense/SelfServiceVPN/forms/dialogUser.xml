@@ -24,7 +24,7 @@
         <id>user.opnsense_user</id>
         <label>OPNsense Local Username</label>
         <type>text</type>
-        <help>Matches OPNsense System -&gt; Access -&gt; Users account for Local/TOTP Self-Service Portal login (defaults to Username if empty).</help>
+        <help>Optional. Only set if this user should sign in to the Self-Service Portal with an OPNsense Local/TOTP account.</help>
         <advanced>true</advanced>
     </field>
     <field>
@@ -80,6 +80,17 @@
         <type>select_multiple</type>
         <help>Restrict this user to specific backup servers, or leave blank to allow all self-service-enabled backup servers when enabled above.</help>
         <advanced>true</advanced>
+    </field>
+    <field>
+        <id>user.expiry_date</id>
+        <label>Expiry Date (YYYY-MM-DD, optional)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>user.default_exit_node</id>
+        <label>Default Exit Node for New Devices</label>
+        <type>dropdown</type>
+        <help>Pre-selected when creating a new device for this user (can still be overridden per device).</help>
     </field>
     <field>
         <id>user.subscription_token</id>

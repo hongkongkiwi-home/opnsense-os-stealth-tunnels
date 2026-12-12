@@ -87,6 +87,36 @@
     .ssvpn-maint-card p { font-size: 12px; opacity: 0.8; margin-bottom: 12px; }
     .ssvpn-sec-hidden { display: none !important; }
     .ssvpn-adv-hidden { display: none !important; }
+    .ssvpn-sec-nav {
+        display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;
+        padding: 8px 10px; border: 1px solid rgba(128, 128, 128, 0.22);
+        border-radius: 5px; background: rgba(128, 128, 128, 0.04);
+    }
+    .ssvpn-user-card {
+        border: 1px solid rgba(128, 128, 128, 0.28);
+        border-radius: 6px;
+        margin-bottom: 12px;
+        background: rgba(128, 128, 128, 0.02);
+        overflow: hidden;
+    }
+    .ssvpn-unattached-card { border-style: dashed; }
+    .ssvpn-user-card-hdr {
+        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+        gap: 10px; padding: 10px 14px;
+        background: rgba(128, 128, 128, 0.07);
+        border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+    }
+    .ssvpn-user-card.collapsed .ssvpn-user-card-hdr { border-bottom: none; }
+    .ssvpn-user-card.collapsed .ssvpn-user-card-body { display: none; }
+    .ssvpn-user-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 220px; }
+    .ssvpn-user-card-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+    .ssvpn-user-card-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .ssvpn-user-card-body { padding: 0; overflow-x: auto; }
+    .ssvpn-group-table { margin-bottom: 0; font-size: 12px; }
+    .ssvpn-group-table > thead > tr > th { font-size: 11px; text-transform: uppercase; opacity: 0.72; border-top: none; }
+    .ssvpn-view-switch { display: inline-flex; gap: 2px; }
+    .ssvpn-filter-pill { border-radius: 999px; }
+    .ssvpn-collapse-btn { cursor: pointer; background: transparent; border: none; padding: 2px 6px; color: inherit; opacity: 0.8; }
     #ssvpn-alerts { margin-bottom: 12px; }
     #exportClientModal .nav-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
 </style>
@@ -605,11 +635,495 @@ $(document).ready(function () {
     {% endif %}
 
     {% if curSection == 'clients' %}
-    // --- Clients & Users Section ---
+    // --- Users & Devices Section ---
     const INIT_GRIDS = {};
+    const COLLAPSED_GROUPS = new Set();
+    let GROUPED_CACHE = { users: [], unattached: [] };
+    let GROUP_FILTER = 'all';
+    let CLIENT_VIEW_MODE = 'grouped';
+
     function reloadGrid(sel) {
         if (INIT_GRIDS[sel]) { $(sel).bootgrid('reload'); }
     }
+
+    function refreshClientViews() {
+        loadGroupedClients();
+        reloadGrid('#grid-clients');
+        reloadGrid('#grid-users');
+    }
+
+    function isExpiredYmd(ymd) {
+        if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
+        const today = new Date().toISOString().slice(0, 10);
+        return ymd < today;
+    }
+
+    function renderProtocols(row) {
+        let html = '';
+        if (row.enable_vless === '1') html += '<span class="ssvpn-badge ssvpn-badge-info">VLESS</span>';
+        if (row.enable_hysteria === '1') html += '<span class="ssvpn-badge ssvpn-badge-info">Hysteria2</span>';
+        if (row.enable_awg === '1') html += '<span class="ssvpn-badge ssvpn-badge-info">AWG</span>';
+        return html || '<span class="ssvpn-badge ssvpn-badge-warn">None</span>';
+    }
+
+    function renderExitRoute(row) {
+        const lbl = row.effective_exit_label || 'Direct (Router)';
+        if (row.effective_mode === 'block') return '<span class="ssvpn-badge ssvpn-badge-err">' + esc(lbl) + '</span>';
+        if (row.failed_over === '1') return '<span class="ssvpn-badge ssvpn-badge-warn">Failover: ' + esc(lbl) + '</span>';
+        if (row.effective_mode === 'exit_node') return '<span class="ssvpn-badge ssvpn-badge-ok">' + esc(lbl) + '</span>';
+        return '<span class="ssvpn-badge ssvpn-badge-info">' + esc(lbl) + '</span>';
+    }
+
+    function renderTraffic(row) {
+        const used = Number(row.tx_bytes || 0) + Number(row.rx_bytes || 0);
+        const quotaGb = Number(row.quota_gb || 0);
+        const onlineBadge = row.online === '1'
+            ? '<span class="ssvpn-badge ssvpn-badge-ok">Online</span>'
+            : '<span class="ssvpn-badge ssvpn-badge-info">Idle</span>';
+        let html = onlineBadge + ' ' + fmtBytes(used);
+        if (quotaGb > 0) {
+            const pct = Math.min(100, Math.round((used / (quotaGb * 1073741824)) * 100));
+            const cls = pct >= 95 ? 'err' : (pct >= 80 ? 'warn' : '');
+            html += ' / ' + quotaGb + ' GB<div class="ssvpn-pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><div class="ssvpn-pbar-fill ' + cls + '" style="width:' + pct + '%"></div></div>';
+        }
+        return html;
+    }
+
+    function openClientDialog(uuid, ownerUserUuid) {
+        const isNew = !uuid;
+        const url = isNew
+            ? ('/api/selfservicevpn/client/get/' + (ownerUserUuid ? ('?owner_user=' + encodeURIComponent(ownerUserUuid)) : ''))
+            : ('/api/selfservicevpn/client/get/' + encodeURIComponent(uuid));
+        getApi(url, null, function (data) {
+            mapDataToFormUI(data).done(function () {
+                formatTokenizersUI();
+                $('.selectpicker').selectpicker('refresh');
+                const title = isNew
+                    ? (ownerUserUuid ? 'Add Device to User' : 'Add Unattached Device')
+                    : 'Edit Device';
+                $('#dialogClient .modal-title').text(title);
+                $('#btn_dialogClient_save').off('click').on('click', function () {
+                    const saveUrl = isNew
+                        ? '/api/selfservicevpn/client/add/'
+                        : ('/api/selfservicevpn/client/set/' + encodeURIComponent(uuid));
+                    saveFormToEndpoint(saveUrl, 'frm_dialogClient', function () {
+                        $('#dialogClient').modal('hide');
+                        refreshClientViews();
+                        showAlert(isNew ? 'Device created.' : 'Device updated.', 'ok');
+                    }, true);
+                });
+                $('#dialogClient').modal('show');
+            });
+        }, 'Failed to load device form');
+    }
+
+    function openUserDialog(uuid) {
+        const isNew = !uuid;
+        const url = isNew
+            ? '/api/selfservicevpn/user/get/'
+            : ('/api/selfservicevpn/user/get/' + encodeURIComponent(uuid));
+        getApi(url, null, function (data) {
+            mapDataToFormUI(data).done(function () {
+                formatTokenizersUI();
+                $('.selectpicker').selectpicker('refresh');
+                $('#dialogUser .modal-title').text(isNew ? 'Add User' : 'Edit User');
+                $('#btn_dialogUser_save').off('click').on('click', function () {
+                    const saveUrl = isNew
+                        ? '/api/selfservicevpn/user/add/'
+                        : ('/api/selfservicevpn/user/set/' + encodeURIComponent(uuid));
+                    saveFormToEndpoint(saveUrl, 'frm_dialogUser', function () {
+                        $('#dialogUser').modal('hide');
+                        refreshClientViews();
+                        showAlert(isNew ? 'User created.' : 'User updated.', 'ok');
+                    }, true);
+                });
+                $('#dialogUser').modal('show');
+            });
+        }, 'Failed to load user form');
+    }
+
+    function openUserSubModal(uuid) {
+        getApi('/api/selfservicevpn/user/export/' + encodeURIComponent(uuid), null, function (res) {
+            if (!res || res.status !== 'ok') {
+                showAlert('Could not load user bundle subscription.', 'err');
+                return;
+            }
+            const url = res.sub_url || res.sub_path || '';
+            $('#user-sub-title').text('Multi-Profile Bundle Sub: ' + (res.username || uuid));
+            $('#user-sub-url').val(url);
+            $('#userSubModal').data('user-uuid', uuid);
+            renderQr('#qr-user-sub', url);
+            $('#userSubModal').modal('show');
+        }, 'Failed to load user subscription');
+    }
+
+    function deleteUsersBatch(uuids, cascade, $btn) {
+        if (!uuids || !uuids.length) return;
+        if ($btn && $btn.length) $btn.prop('disabled', true);
+        const suffix = cascade ? '?cascade=1' : '';
+        const reqs = uuids.map(function (id) {
+            return $.ajax({
+                url: '/api/selfservicevpn/user/del/' + encodeURIComponent(id) + suffix,
+                type: 'POST',
+                data: {},
+                dataType: 'json'
+            });
+        });
+        $.when.apply($, reqs).done(function () {
+            $('#deleteUserModal').modal('hide');
+            refreshClientViews();
+            const n = uuids.length;
+            showAlert(
+                cascade
+                    ? ('Deleted ' + n + ' user(s) and their attached devices.')
+                    : ('Deleted ' + n + ' user(s). Any attached devices were moved to Unattached Devices.'),
+                'ok'
+            );
+        }).fail(function () {
+            showAlert('Failed to delete one or more users.', 'err');
+        }).always(function () {
+            if ($btn && $btn.length) $btn.prop('disabled', false);
+        });
+    }
+
+    function openDeleteUserModal(uuids, label, deviceCount) {
+        const list = Array.isArray(uuids) ? uuids.filter(Boolean) : (uuids ? [String(uuids)] : []);
+        if (!list.length) return;
+        if (!deviceCount || Number(deviceCount) <= 0) {
+            const promptLabel = list.length === 1 ? ('user "' + (label || list[0]) + '"') : (list.length + ' selected users');
+            if (!confirm('Delete ' + promptLabel + '?')) return;
+            deleteUsersBatch(list, false, null);
+            return;
+        }
+        $('#delete-user-name').text(label || (list.length + ' selected user(s)'));
+        $('#delete-user-count').text(String(deviceCount));
+        $('#delete-user-count-detach').text(String(deviceCount));
+        $('#delete-user-count-cascade').text(String(deviceCount));
+        $('#deleteUserModal').data('user-uuids', list).modal('show');
+    }
+
+    function openAssignDeviceModal(deviceUuid, deviceName, currentOwnerUuid) {
+        const $sel = $('#assign-owner-select').empty();
+        $sel.append($('<option>').val('').text('— Unattached (Standalone Device) —'));
+        (GROUPED_CACHE.users || []).forEach(function (u) {
+            const label = (u.display_name ? (u.display_name + ' (@' + u.username + ')') : u.username);
+            $sel.append($('<option>').val(u.uuid).text(label));
+        });
+        $sel.val(currentOwnerUuid || '');
+        $('#assign-device-name').text(deviceName || deviceUuid);
+        $('#assignDeviceModal').data('device-uuid', deviceUuid).modal('show');
+    }
+
+    function renderDeviceRowHtml(d, isUnattached) {
+        const enabled = d.enabled === '1';
+        const toggleCls = enabled ? 'btn-success' : 'btn-default';
+        const toggleIcon = enabled ? 'fa-toggle-on' : 'fa-toggle-off';
+        const expHtml = d.expiry_date
+            ? (isExpiredYmd(d.expiry_date)
+                ? '<span class="ssvpn-badge ssvpn-badge-err">' + esc(d.expiry_date) + '</span>'
+                : esc(d.expiry_date))
+            : '<span class="text-muted">—</span>';
+        const assignTitle = isUnattached ? 'Attach to User…' : 'Move / Detach User…';
+        const assignIcon = isUnattached ? 'fa-user-plus' : 'fa-exchange';
+        return '<tr>' +
+            '<td style="width:48px;"><button type="button" class="btn btn-xs ' + toggleCls + ' grp-toggle-device" data-uuid="' + esc(d.uuid) + '" data-enabled="' + (enabled ? '1' : '0') + '" title="' + (enabled ? 'Disable Device' : 'Enable Device') + '"><i class="fa ' + toggleIcon + '"></i></button></td>' +
+            '<td><strong>' + esc(d.name) + '</strong></td>' +
+            '<td>' + renderProtocols(d) + '</td>' +
+            '<td><code>' + esc(d.awg_address || '—') + '</code></td>' +
+            '<td>' + renderExitRoute(d) + '</td>' +
+            '<td style="min-width:140px;">' + renderTraffic(d) + '</td>' +
+            '<td>' + expHtml + '</td>' +
+            '<td style="white-space:nowrap;">' +
+                '<button type="button" class="btn btn-xs btn-primary grp-export-device" data-uuid="' + esc(d.uuid) + '" title="QR / Config Export"><i class="fa fa-qrcode"></i></button> ' +
+                '<button type="button" class="btn btn-xs btn-default grp-assign-device" data-uuid="' + esc(d.uuid) + '" data-name="' + esc(d.name) + '" data-owner="' + esc(d.owner_user_uuid || '') + '" title="' + assignTitle + '"><i class="fa ' + assignIcon + '"></i></button> ' +
+                '<button type="button" class="btn btn-xs btn-default grp-reset-device" data-uuid="' + esc(d.uuid) + '" title="Reset Traffic Counter"><i class="fa fa-refresh"></i></button> ' +
+                '<button type="button" class="btn btn-xs btn-default grp-rotate-device" data-uuid="' + esc(d.uuid) + '" title="Rotate Subscription Token"><i class="fa fa-key"></i></button> ' +
+                '<button type="button" class="btn btn-xs btn-default grp-edit-device" data-uuid="' + esc(d.uuid) + '" title="Edit Device"><span class="fa fa-pencil"></span></button> ' +
+                '<button type="button" class="btn btn-xs btn-default grp-del-device" data-uuid="' + esc(d.uuid) + '" data-name="' + esc(d.name) + '" title="Delete Device"><span class="fa fa-trash-o"></span></button>' +
+            '</td>' +
+        '</tr>';
+    }
+
+    function renderGroupedView() {
+        const $wrap = $('#ssvpn-grouped-view').empty();
+        const q = ($('#ssvpn-group-search').val() || '').trim().toLowerCase();
+        const users = GROUPED_CACHE.users || [];
+        const unattached = GROUPED_CACHE.unattached || [];
+        let renderedAny = false;
+
+        if (GROUP_FILTER !== 'unattached') {
+            users.forEach(function (u) {
+                const label = u.display_name || u.username;
+                const userMatch = !q || label.toLowerCase().includes(q) || (u.username || '').toLowerCase().includes(q);
+                const devices = (u.devices || []).filter(function (d) {
+                    if (GROUP_FILTER === 'online' && d.online !== '1') return false;
+                    if (!q || userMatch) return true;
+                    return (d.name || '').toLowerCase().includes(q) || (d.awg_address || '').toLowerCase().includes(q) || (d.effective_exit_label || '').toLowerCase().includes(q);
+                });
+                if (GROUP_FILTER === 'online' && devices.length === 0) return;
+                if (q && !userMatch && devices.length === 0) return;
+
+                renderedAny = true;
+                const collapsed = COLLAPSED_GROUPS.has(u.uuid);
+                const enabled = u.enabled === '1';
+                const maxC = Number(u.max_clients || 0);
+                const devBadge = u.online_count + ' online · ' + u.device_count + (maxC > 0 ? (' / ' + maxC) : '') + ' devices';
+                const used = Number(u.used_bytes || 0);
+                const qgb = Number(u.quota_gb || 0);
+                let quotaHtml = '<span>' + fmtBytes(used) + (qgb > 0 ? (' / ' + qgb + ' GB') : ' / ∞') + '</span>';
+                if (qgb > 0) {
+                    const pct = Math.min(100, Math.round((used / (qgb * 1073741824)) * 100));
+                    const pcls = pct >= 95 ? 'err' : (pct >= 80 ? 'warn' : '');
+                    quotaHtml += '<div class="ssvpn-pbar" style="width:90px;display:inline-block;vertical-align:middle;margin:0 0 0 6px;"><div class="ssvpn-pbar-fill ' + pcls + '" style="width:' + pct + '%"></div></div>';
+                }
+                const portalBadge = u.opnsense_user ? '<span class="ssvpn-badge ssvpn-badge-info" title="OPNsense Portal login: ' + esc(u.opnsense_user) + '">Portal</span>' : '';
+                const expBadge = u.expiry_date
+                    ? (isExpiredYmd(u.expiry_date)
+                        ? '<span class="ssvpn-badge ssvpn-badge-err">Expired ' + esc(u.expiry_date) + '</span>'
+                        : '<span class="ssvpn-badge ssvpn-badge-muted">Exp ' + esc(u.expiry_date) + '</span>')
+                    : '';
+
+                const $card = $('<div class="ssvpn-user-card' + (collapsed ? ' collapsed' : '') + '"></div>');
+                const hdr = '<div class="ssvpn-user-card-hdr">' +
+                    '<div class="ssvpn-user-card-title">' +
+                        '<button type="button" class="ssvpn-collapse-btn" data-group-id="' + esc(u.uuid) + '" title="Collapse / Expand"><i class="fa ' + (collapsed ? 'fa-chevron-right' : 'fa-chevron-down') + '"></i></button>' +
+                        '<button type="button" class="btn btn-xs ' + (enabled ? 'btn-success' : 'btn-default') + ' grp-toggle-user" data-uuid="' + esc(u.uuid) + '" data-enabled="' + (enabled ? '1' : '0') + '" title="' + (enabled ? 'Disable User & All Devices' : 'Enable User') + '"><i class="fa ' + (enabled ? 'fa-toggle-on' : 'fa-toggle-off') + '"></i></button>' +
+                        '<strong>' + esc(label) + '</strong>' +
+                        (u.display_name ? ('<span class="text-muted">@' + esc(u.username) + '</span>') : '') +
+                        portalBadge + expBadge +
+                    '</div>' +
+                    '<div class="ssvpn-user-card-meta">' +
+                        '<span class="ssvpn-badge ' + (u.online_count > 0 ? 'ssvpn-badge-ok' : 'ssvpn-badge-muted') + '">' + esc(devBadge) + '</span>' +
+                        quotaHtml +
+                    '</div>' +
+                    '<div class="ssvpn-user-card-actions">' +
+                        '<button type="button" class="btn btn-xs btn-primary grp-add-user-device" data-user-uuid="' + esc(u.uuid) + '"><i class="fa fa-plus"></i> Add Device</button> ' +
+                        '<button type="button" class="btn btn-xs btn-default grp-user-sub" data-uuid="' + esc(u.uuid) + '" title="Multi-Profile Bundle Subscription"><i class="fa fa-qrcode"></i></button> ' +
+                        '<button type="button" class="btn btn-xs btn-default grp-edit-user" data-uuid="' + esc(u.uuid) + '" title="Edit User"><span class="fa fa-pencil"></span></button> ' +
+                        '<button type="button" class="btn btn-xs btn-default grp-del-user" data-uuid="' + esc(u.uuid) + '" data-label="' + esc(label) + '" data-count="' + esc(u.device_count) + '" title="Delete User"><span class="fa fa-trash-o"></span></button>' +
+                    '</div>' +
+                '</div>';
+
+                let body;
+                if (devices.length === 0) {
+                    body = '<div class="ssvpn-user-card-body" style="padding:10px 14px;"><span class="text-muted" style="font-size:12px;">No devices assigned to this user yet.</span></div>';
+                } else {
+                    body = '<div class="ssvpn-user-card-body"><table class="table table-condensed table-hover ssvpn-group-table">' +
+                        '<thead><tr><th>On</th><th>Device</th><th>Protocols</th><th>AWG IP</th><th>Active Exit Route</th><th>Online / Traffic</th><th>Expiry</th><th>Actions</th></tr></thead>' +
+                        '<tbody>' + devices.map(function (d) { return renderDeviceRowHtml(d, false); }).join('') + '</tbody>' +
+                    '</table></div>';
+                }
+                $card.append(hdr).append(body);
+                $wrap.append($card);
+            });
+        }
+
+        // Unattached Devices Card
+        const filtUnattached = unattached.filter(function (d) {
+            if (GROUP_FILTER === 'online' && d.online !== '1') return false;
+            if (!q) return true;
+            return (d.name || '').toLowerCase().includes(q) || (d.awg_address || '').toLowerCase().includes(q) || (d.effective_exit_label || '').toLowerCase().includes(q) || 'unattached'.includes(q);
+        });
+        const showUnattached = (GROUP_FILTER === 'unattached') || (filtUnattached.length > 0) || (!q && GROUP_FILTER === 'all');
+        if (showUnattached) {
+            renderedAny = true;
+            const uCollapsed = COLLAPSED_GROUPS.has('__unattached__');
+            const onlineU = unattached.filter(function (d) { return d.online === '1'; }).length;
+            const $uCard = $('<div class="ssvpn-user-card ssvpn-unattached-card' + (uCollapsed ? ' collapsed' : '') + '"></div>');
+            const uHdr = '<div class="ssvpn-user-card-hdr">' +
+                '<div class="ssvpn-user-card-title">' +
+                    '<button type="button" class="ssvpn-collapse-btn" data-group-id="__unattached__" title="Collapse / Expand"><i class="fa ' + (uCollapsed ? 'fa-chevron-right' : 'fa-chevron-down') + '"></i></button>' +
+                    '<i class="fa fa-cube text-muted"></i> <strong>Unattached Devices</strong>' +
+                    '<span class="text-muted" style="font-size:12px;">Standalone devices not bound to a User</span>' +
+                '</div>' +
+                '<div class="ssvpn-user-card-meta">' +
+                    '<span class="ssvpn-badge ' + (onlineU > 0 ? 'ssvpn-badge-ok' : 'ssvpn-badge-muted') + '">' + onlineU + ' online · ' + unattached.length + ' standalone</span>' +
+                '</div>' +
+                '<div class="ssvpn-user-card-actions">' +
+                    '<button type="button" class="btn btn-xs btn-primary grp-add-unattached"><i class="fa fa-plus"></i> New Unattached Device</button>' +
+                '</div>' +
+            '</div>';
+            let uBody;
+            if (filtUnattached.length === 0) {
+                uBody = '<div class="ssvpn-user-card-body" style="padding:10px 14px;"><span class="text-muted" style="font-size:12px;">No standalone devices. Click &ldquo;New Unattached Device&rdquo; for guest, IoT, or throwaway configs.</span></div>';
+            } else {
+                uBody = '<div class="ssvpn-user-card-body"><table class="table table-condensed table-hover ssvpn-group-table">' +
+                    '<thead><tr><th>On</th><th>Device</th><th>Protocols</th><th>AWG IP</th><th>Active Exit Route</th><th>Online / Traffic</th><th>Expiry</th><th>Actions</th></tr></thead>' +
+                    '<tbody>' + filtUnattached.map(function (d) { return renderDeviceRowHtml(d, true); }).join('') + '</tbody>' +
+                '</table></div>';
+            }
+            $uCard.append(uHdr).append(uBody);
+            $wrap.append($uCard);
+        }
+
+        if (!renderedAny) {
+            $wrap.html('<div class="alert alert-info" style="margin:0;">No users or devices match the current filter.</div>');
+        }
+    }
+
+    function loadGroupedClients() {
+        getApi('/api/selfservicevpn/client/grouped', null, function (res) {
+            if (!res || res.status !== 'ok') {
+                $('#ssvpn-grouped-view').html('<div class="alert alert-warning">Could not load grouped devices view.</div>');
+                return;
+            }
+            GROUPED_CACHE = { users: res.users || [], unattached: res.unattached || [] };
+            renderGroupedView();
+        }, 'Failed to load grouped users and devices');
+    }
+
+    // Grouped view event delegation
+    $('#ssvpn-grouped-view')
+        .on('click', '.ssvpn-collapse-btn', function () {
+            const gid = String($(this).data('group-id'));
+            if (COLLAPSED_GROUPS.has(gid)) { COLLAPSED_GROUPS.delete(gid); } else { COLLAPSED_GROUPS.add(gid); }
+            renderGroupedView();
+        })
+        .on('click', '.grp-toggle-user', function () {
+            const btn = $(this);
+            const uuid = btn.data('uuid');
+            const next = btn.data('enabled') === '1' ? '0' : '1';
+            postApi('/api/selfservicevpn/user/toggle/' + encodeURIComponent(uuid) + '/' + next, {}, btn, function () {
+                refreshClientViews();
+            }, 'Failed to toggle user');
+        })
+        .on('click', '.grp-toggle-device', function () {
+            const btn = $(this);
+            const uuid = btn.data('uuid');
+            const next = btn.data('enabled') === '1' ? '0' : '1';
+            postApi('/api/selfservicevpn/client/toggle/' + encodeURIComponent(uuid) + '/' + next, {}, btn, function () {
+                refreshClientViews();
+            }, 'Failed to toggle device');
+        })
+        .on('click', '.grp-add-user-device', function () {
+            openClientDialog(null, String($(this).data('user-uuid') || ''));
+        })
+        .on('click', '.grp-add-unattached', function () {
+            openClientDialog(null, '');
+        })
+        .on('click', '.grp-user-sub', function () {
+            openUserSubModal(String($(this).data('uuid')));
+        })
+        .on('click', '.grp-edit-user', function () {
+            openUserDialog(String($(this).data('uuid')));
+        })
+        .on('click', '.grp-del-user', function () {
+            const $b = $(this);
+            openDeleteUserModal(String($b.data('uuid')), String($b.data('label')), Number($b.data('count') || 0));
+        })
+        .on('click', '.grp-export-device', function () {
+            openExportModal(String($(this).data('uuid')));
+        })
+        .on('click', '.grp-assign-device', function () {
+            const $b = $(this);
+            openAssignDeviceModal(String($b.data('uuid')), String($b.data('name')), String($b.data('owner') || ''));
+        })
+        .on('click', '.grp-reset-device', function () {
+            const btn = $(this);
+            const uuid = btn.data('uuid');
+            if (!confirm('Reset traffic usage counter for this device?')) return;
+            postApi('/api/selfservicevpn/client/reset_usage/' + encodeURIComponent(uuid), {}, btn, function () {
+                refreshClientViews();
+                showAlert('Device traffic counter reset.', 'ok');
+            }, 'Failed to reset device usage');
+        })
+        .on('click', '.grp-rotate-device', function () {
+            const btn = $(this);
+            const uuid = btn.data('uuid');
+            if (!confirm('Rotate subscription token? Existing /sub/ links for this device will stop working.')) return;
+            postApi('/api/selfservicevpn/client/rotate_token/' + encodeURIComponent(uuid), {}, btn, function (res) {
+                if (res && res.status === 'ok') showAlert('Subscription token rotated.', 'ok');
+                else showAlert('Could not rotate subscription token.', 'err');
+            }, 'Failed to rotate subscription token');
+        })
+        .on('click', '.grp-edit-device', function () {
+            openClientDialog(String($(this).data('uuid')), '');
+        })
+        .on('click', '.grp-del-device', function () {
+            const btn = $(this);
+            const uuid = btn.data('uuid');
+            const name = btn.data('name') || uuid;
+            if (!confirm('Delete device "' + name + '"? Its WireGuard/AWG keys will be permanently removed.')) return;
+            postApi('/api/selfservicevpn/client/del/' + encodeURIComponent(uuid), {}, btn, function () {
+                refreshClientViews();
+                showAlert('Device deleted.', 'ok');
+            }, 'Failed to delete device');
+        });
+
+    // Toolbar controls
+    $('#btn-new-user').on('click', function () { openUserDialog(null); });
+    $('#btn-new-unattached').on('click', function () { openClientDialog(null, ''); });
+    $('#ssvpn-group-search').on('input', function () { renderGroupedView(); });
+    $('.ssvpn-filter-pill').on('click', function () {
+        GROUP_FILTER = $(this).data('filter') || 'all';
+        $('.ssvpn-filter-pill').removeClass('btn-primary').addClass('btn-default');
+        $(this).removeClass('btn-default').addClass('btn-primary');
+        renderGroupedView();
+    });
+    $('.ssvpn-view-btn').on('click', function () {
+        CLIENT_VIEW_MODE = $(this).data('view') || 'grouped';
+        $('.ssvpn-view-btn').removeClass('active btn-primary').addClass('btn-default');
+        $(this).removeClass('btn-default').addClass('active btn-primary');
+        if (CLIENT_VIEW_MODE === 'flat') {
+            $('#ssvpn-grouped-view').hide();
+            $('#ssvpn-flat-view').show();
+            initClientsGrid();
+        } else {
+            $('#ssvpn-flat-view').hide();
+            $('#ssvpn-grouped-view').show();
+            loadGroupedClients();
+        }
+    });
+
+    // Delete User Modal actions
+    $('#btn-delete-user-detach').on('click', function () {
+        const uuids = $('#deleteUserModal').data('user-uuids') || [];
+        deleteUsersBatch(uuids, false, $(this));
+    });
+    $('#btn-delete-user-cascade').on('click', function () {
+        const uuids = $('#deleteUserModal').data('user-uuids') || [];
+        deleteUsersBatch(uuids, true, $(this));
+    });
+
+    // Safe bulk delete for Manage Users Bootgrid
+    $(document).on('click', '#btn-users-delete-selected', function () {
+        if (!INIT_GRIDS['#grid-users']) return;
+        const sel = $('#grid-users').bootgrid('getSelectedRows') || [];
+        if (!sel.length) {
+            showAlert('Select one or more users first.', 'warn');
+            return;
+        }
+        const rows = ($('#grid-users').bootgrid('getCurrentRows') || []);
+        const countByUuid = {};
+        rows.forEach(function (r) { countByUuid[String(r.uuid)] = Number(r.device_count || 0); });
+        (GROUPED_CACHE.users || []).forEach(function (u) {
+            if (countByUuid[String(u.uuid)] === undefined) countByUuid[String(u.uuid)] = Number(u.device_count || 0);
+        });
+        let totalDevices = 0;
+        sel.forEach(function (id) { totalDevices += Number(countByUuid[String(id)] || 0); });
+        openDeleteUserModal(sel, sel.length + ' selected user(s)', totalDevices);
+    });
+
+    // Keep grouped cache synced when dialogs are closed after Bootgrid edits
+    $('#dialogClient, #dialogUser').on('hidden.bs.modal', function () {
+        if (CLIENT_VIEW_MODE === 'grouped') { loadGroupedClients(); }
+    });
+
+    // Assign / Detach Device Modal submit
+    $('#btn-assign-device-save').on('click', function () {
+        const uuid = $('#assignDeviceModal').data('device-uuid');
+        if (!uuid) return;
+        const ownerUser = $('#assign-owner-select').val() || '';
+        postApi('/api/selfservicevpn/client/assign/' + encodeURIComponent(uuid), { owner_user: ownerUser }, $(this), function (res) {
+            if (res && res.status === 'ok') {
+                $('#assignDeviceModal').modal('hide');
+                refreshClientViews();
+                showAlert(ownerUser ? 'Device assigned to user.' : 'Device detached to Unattached Devices.', 'ok');
+            } else {
+                showAlert((res && res.message) || 'Failed to update device owner.', 'err');
+            }
+        }, 'Failed to update device owner');
+    });
 
     function initClientsGrid() {
         if (INIT_GRIDS['#grid-clients']) return;
@@ -623,40 +1137,20 @@ $(document).ready(function () {
             toggle: '/api/selfservicevpn/client/toggle/',
             options: {
                 formatters: {
-                    protocols: function (column, row) {
-                        let html = '';
-                        if (row.enable_vless === '1') html += '<span class="ssvpn-badge ssvpn-badge-info">VLESS</span>';
-                        if (row.enable_hysteria === '1') html += '<span class="ssvpn-badge ssvpn-badge-info">Hysteria2</span>';
-                        if (row.enable_awg === '1') html += '<span class="ssvpn-badge ssvpn-badge-info">AWG</span>';
-                        return html || '<span class="ssvpn-badge ssvpn-badge-warn">None</span>';
-                    },
-                    exitRoute: function (column, row) {
-                        const lbl = row.effective_exit_label || 'Direct (Router)';
-                        if (row.effective_mode === 'block') return '<span class="ssvpn-badge ssvpn-badge-err">' + esc(lbl) + '</span>';
-                        if (row.failed_over === '1') return '<span class="ssvpn-badge ssvpn-badge-warn">Failover: ' + esc(lbl) + '</span>';
-                        if (row.effective_mode === 'exit_node') return '<span class="ssvpn-badge ssvpn-badge-ok">' + esc(lbl) + '</span>';
+                    ownerBadge: function (column, row) {
+                        const lbl = row.owner_user_label || '';
+                        if (!lbl) return '<span class="ssvpn-badge ssvpn-badge-muted">Unattached</span>';
                         return '<span class="ssvpn-badge ssvpn-badge-info">' + esc(lbl) + '</span>';
                     },
-                    traffic: function (column, row) {
-                        const used = Number(row.tx_bytes || 0) + Number(row.rx_bytes || 0);
-                        const quotaGb = Number(row.quota_gb || 0);
-                        const onlineBadge = row.online === '1'
-                            ? '<span class="ssvpn-badge ssvpn-badge-ok">Online</span>'
-                            : '<span class="ssvpn-badge ssvpn-badge-info">Idle</span>';
-                        let html = onlineBadge + ' ' + fmtBytes(used);
-                        if (quotaGb > 0) {
-                            const pct = Math.min(100, Math.round((used / (quotaGb * 1073741824)) * 100));
-                            const cls = pct >= 95 ? 'err' : (pct >= 80 ? 'warn' : '');
-                            html += ' / ' + quotaGb + ' GB<div class="ssvpn-pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><div class="ssvpn-pbar-fill ' + cls + '" style="width:' + pct + '%"></div></div>';
-                        }
-                        return html;
-                    },
+                    protocols: function (column, row) { return renderProtocols(row); },
+                    exitRoute: function (column, row) { return renderExitRoute(row); },
+                    traffic: function (column, row) { return renderTraffic(row); },
                     clientActions: function (column, row) {
                         return '<button type="button" class="btn btn-xs btn-primary command-export" data-row-id="' + row.uuid + '" title="QR / Config Export" aria-label="QR and Config Export"><i class="fa fa-qrcode"></i></button> ' +
                                '<button type="button" class="btn btn-xs btn-default command-reset-usage" data-row-id="' + row.uuid + '" title="Reset Traffic Counter" aria-label="Reset Traffic Counter"><i class="fa fa-refresh"></i></button> ' +
                                '<button type="button" class="btn btn-xs btn-default command-rotate-token" data-row-id="' + row.uuid + '" title="Rotate Subscription Token" aria-label="Rotate Subscription Token"><i class="fa fa-key"></i></button> ' +
-                               '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '" title="Edit Client" aria-label="Edit Client"><span class="fa fa-pencil"></span></button> ' +
-                               '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '" title="Delete Client" aria-label="Delete Client"><span class="fa fa-trash-o"></span></button>';
+                               '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '" title="Edit Device" aria-label="Edit Device"><span class="fa fa-pencil"></span></button> ' +
+                               '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '" title="Delete Device" aria-label="Delete Device"><span class="fa fa-trash-o"></span></button>';
                     }
                 }
             }
@@ -669,16 +1163,16 @@ $(document).ready(function () {
             gridClients.find('.command-reset-usage').off('click').on('click', function () {
                 const btn = $(this);
                 const uuid = btn.data('row-id');
-                if (!confirm('Reset traffic usage counter for this client?')) { return; }
+                if (!confirm('Reset traffic usage counter for this device?')) { return; }
                 postApi('/api/selfservicevpn/client/reset_usage/' + uuid, {}, btn, function () {
-                    reloadGrid('#grid-clients');
-                    showAlert('Client traffic counter reset.', 'ok');
-                }, 'Failed to reset client usage');
+                    refreshClientViews();
+                    showAlert('Device traffic counter reset.', 'ok');
+                }, 'Failed to reset device usage');
             });
             gridClients.find('.command-rotate-token').off('click').on('click', function () {
                 const btn = $(this);
                 const uuid = btn.data('row-id');
-                if (!confirm('Rotate subscription token? Existing /sub/ links for this client will stop working.')) { return; }
+                if (!confirm('Rotate subscription token? Existing /sub/ links for this device will stop working.')) { return; }
                 postApi('/api/selfservicevpn/client/rotate_token/' + uuid, {}, btn, function (res) {
                     if (res && res.status === 'ok') {
                         showAlert('Subscription token rotated.', 'ok');
@@ -702,10 +1196,20 @@ $(document).ready(function () {
             toggle: '/api/selfservicevpn/user/toggle/',
             options: {
                 formatters: {
+                    opnUser: function (column, row) {
+                        return row.opnsense_user ? esc(row.opnsense_user) : '<span class="text-muted">—</span>';
+                    },
+                    userExpiry: function (column, row) {
+                        if (!row.expiry_date) return '<span class="text-muted">—</span>';
+                        return isExpiredYmd(row.expiry_date)
+                            ? '<span class="ssvpn-badge ssvpn-badge-err">' + esc(row.expiry_date) + '</span>'
+                            : esc(row.expiry_date);
+                    },
                     userActions: function (column, row) {
-                        return '<button type="button" class="btn btn-xs btn-primary command-user-export" data-row-id="' + row.uuid + '" title="All-Devices Subscription QR / URL" aria-label="User Subscription QR"><i class="fa fa-qrcode"></i></button> ' +
+                        const lbl = row.display_name || row.username || row.uuid;
+                        return '<button type="button" class="btn btn-xs btn-primary command-user-export" data-row-id="' + row.uuid + '" title="Multi-Profile Bundle Subscription QR / URL" aria-label="User Subscription QR"><i class="fa fa-qrcode"></i></button> ' +
                                '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '" title="Edit User" aria-label="Edit User"><span class="fa fa-pencil"></span></button> ' +
-                               '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '" title="Delete User" aria-label="Delete User"><span class="fa fa-trash-o"></span></button>';
+                               '<button type="button" class="btn btn-xs btn-default command-user-safe-del" data-row-id="' + row.uuid + '" data-label="' + esc(lbl) + '" data-count="' + esc(row.device_count || 0) + '" title="Delete User" aria-label="Delete User"><span class="fa fa-trash-o"></span></button>';
                     }
                 }
             }
@@ -713,31 +1217,25 @@ $(document).ready(function () {
 
         gridUsers.on('loaded.rs.jquery.bootgrid', function () {
             gridUsers.find('.command-user-export').off('click').on('click', function () {
-                const btn = $(this);
-                const uuid = btn.data('row-id');
-                getApi('/api/selfservicevpn/user/export/' + uuid, btn, function (res) {
-                    if (!res || res.status !== 'ok') {
-                        showAlert('Could not load user subscription.', 'err');
-                        return;
-                    }
-                    const url = res.sub_url || res.sub_path || '';
-                    $('#user-sub-title').text('All-Devices Subscription: ' + (res.username || uuid));
-                    $('#user-sub-url').val(url);
-                    $('#userSubModal').data('user-uuid', uuid);
-                    renderQr('#qr-user-sub', url);
-                    $('#userSubModal').modal('show');
-                }, 'Failed to load user subscription');
+                openUserSubModal($(this).data('row-id'));
+            });
+            gridUsers.find('.command-user-safe-del').off('click').on('click', function () {
+                const $b = $(this);
+                openDeleteUserModal(String($b.data('row-id')), String($b.data('label')), Number($b.data('count') || 0));
             });
         });
     }
 
-    $('a[href="#tab-clients"]').one('shown.bs.tab', initClientsGrid);
+    $('a[href="#tab-clients"]').on('shown.bs.tab', function () {
+        if (CLIENT_VIEW_MODE === 'flat') { initClientsGrid(); reloadGrid('#grid-clients'); }
+        else { loadGroupedClients(); }
+    });
     $('a[href="#tab-users"]').one('shown.bs.tab', initUsersGrid);
     const activeClientHash = activateHashTab('#maintabs');
-    if (activeClientHash === '#tab-users') {
-        initUsersGrid();
+    if (activeClientHash === '#tab-clients') {
+        loadGroupedClients();
     } else {
-        initClientsGrid();
+        initUsersGrid();
     }
 
     let CURRENT_EXPORT_UUID = '';
@@ -809,8 +1307,8 @@ $(document).ready(function () {
         }
         if (op === 'reset_usage' && !confirm('Reset traffic usage for ' + sel.length + ' selected client(s)?')) return;
         postApi('/api/selfservicevpn/client/bulk', { op: op, uuids: sel }, $(this), function (res) {
-            reloadGrid('#grid-clients');
-            showAlert('Bulk ' + op + ' applied to ' + ((res && res.count) || 0) + ' client(s).', 'ok');
+            refreshClientViews();
+            showAlert('Bulk ' + op + ' applied to ' + ((res && res.count) || 0) + ' device(s).', 'ok');
         }, 'Bulk action failed');
     });
     {% endif %}
@@ -1429,7 +1927,7 @@ $(document).ready(function () {
             {% if curSection == 'overview' %}
             refreshOverview();
             {% elseif curSection == 'clients' %}
-            reloadGrid('#grid-clients');
+            refreshClientViews();
             {% elseif curSection == 'routing' %}
             reloadGrid('#grid-exitnodes');
             {% endif %}
@@ -1480,6 +1978,14 @@ $(document).ready(function () {
         </button>
     </div>
 </div>
+
+<nav class="ssvpn-sec-nav" aria-label="Self-Service VPN sections">
+    <a class="btn btn-xs {{ curSection == 'overview' ? 'btn-primary' : 'btn-default' }}" href="/ui/selfservicevpn/index"><i class="fa fa-dashboard"></i> {{ lang._('Overview') }}</a>
+    <a class="btn btn-xs {{ curSection == 'clients' ? 'btn-primary' : 'btn-default' }}" href="/ui/selfservicevpn/index/clients"><i class="fa fa-users"></i> {{ lang._('Clients & Users') }}</a>
+    <a class="btn btn-xs {{ curSection == 'routing' ? 'btn-primary' : 'btn-default' }}" href="/ui/selfservicevpn/index/routing"><i class="fa fa-globe"></i> {{ lang._('Routing & Exits') }}</a>
+    <a class="btn btn-xs {{ curSection == 'settings' ? 'btn-primary' : 'btn-default' }}" href="/ui/selfservicevpn/index/settings"><i class="fa fa-cogs"></i> {{ lang._('Settings') }}</a>
+    <a class="btn btn-xs {{ curSection == 'diagnostics' ? 'btn-primary' : 'btn-default' }}" href="/ui/selfservicevpn/index/diagnostics"><i class="fa fa-stethoscope"></i> {{ lang._('Diagnostics & Logs') }}</a>
+</nav>
 
 {% if curSection == 'overview' %}
 <div class="content-box" style="padding: 16px;">
@@ -1611,49 +2117,75 @@ $(document).ready(function () {
 
 {% if curSection == 'clients' %}
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
-    <li class="active"><a data-toggle="tab" href="#tab-clients"><i class="fa fa-users"></i> {{ lang._('VPN Clients') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-users"><i class="fa fa-user-circle"></i> {{ lang._('Portal Users') }}</a></li>
+    <li class="active"><a data-toggle="tab" href="#tab-users"><i class="fa fa-user-circle"></i> {{ lang._('Manage Users') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-clients"><i class="fa fa-users"></i> {{ lang._('Users & Devices') }}</a></li>
 </ul>
 <div class="tab-content content-box">
-    <div id="tab-clients" class="tab-pane fade in active">
+    <div id="tab-clients" class="tab-pane fade">
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
-                <div class="ssvpn-toolbar" style="margin-bottom:8px;">
-                    <span class="ssvpn-toolbar-label">Bulk:</span>
-                    <button type="button" class="btn btn-xs btn-default ssvpn-bulk-btn" data-op="enable"><i class="fa fa-check"></i> Enable Selected</button>
-                    <button type="button" class="btn btn-xs btn-default ssvpn-bulk-btn" data-op="disable"><i class="fa fa-pause"></i> Disable Selected</button>
-                    <button type="button" class="btn btn-xs btn-warning ssvpn-bulk-btn" data-op="reset_usage"><i class="fa fa-undo"></i> Reset Usage</button>
+                <div class="ssvpn-toolbar" style="justify-content:space-between;">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <div class="btn-group btn-group-sm ssvpn-view-switch" role="group" aria-label="View mode">
+                            <button type="button" class="btn btn-primary active ssvpn-view-btn" data-view="grouped"><i class="fa fa-sitemap"></i> Grouped by User</button>
+                            <button type="button" class="btn btn-default ssvpn-view-btn" data-view="flat"><i class="fa fa-table"></i> All Devices (Table)</button>
+                        </div>
+                        <input id="ssvpn-group-search" type="search" class="form-control input-sm" style="width:190px;" placeholder="Search users or devices…" aria-label="Search users or devices">
+                        <div class="btn-group btn-group-xs" role="group" aria-label="Quick filter">
+                            <button type="button" class="btn btn-primary ssvpn-filter-pill" data-filter="all">All</button>
+                            <button type="button" class="btn btn-default ssvpn-filter-pill" data-filter="online">Online</button>
+                            <button type="button" class="btn btn-default ssvpn-filter-pill" data-filter="unattached">Unattached</button>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                        <button type="button" id="btn-new-user" class="btn btn-sm btn-default"><i class="fa fa-user-plus"></i> New User</button>
+                        <button type="button" id="btn-new-unattached" class="btn btn-sm btn-primary"><i class="fa fa-plus"></i> New Unattached Device</button>
+                    </div>
                 </div>
-                <table id="grid-clients" class="table table-condensed table-hover table-striped" data-editDialog="dialogClient">
-                    <thead>
-                        <tr>
-                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
-                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                            <th data-column-id="name" data-type="string">{{ lang._('Client Name') }}</th>
-                            <th data-column-id="protocols" data-formatter="protocols" data-sortable="false">{{ lang._('Protocols') }}</th>
-                            <th data-column-id="awg_address" data-type="string">{{ lang._('AWG IP') }}</th>
-                            <th data-column-id="effective_exit_label" data-formatter="exitRoute" data-sortable="false">{{ lang._('Active Exit Route') }}</th>
-                            <th data-column-id="quota_gb" data-formatter="traffic" data-sortable="false" data-width="12em">{{ lang._('Online / Traffic') }}</th>
-                            <th data-column-id="expiry_date" data-type="string" data-width="8em">{{ lang._('Expiry') }}</th>
-                            <th data-column-id="commands" data-width="13em" data-formatter="clientActions" data-sortable="false">{{ lang._('Actions') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                    <tfoot>
-                        <tr>
-                            <td></td>
-                            <td>
-                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Client"><span class="fa fa-plus"></span></button>
-                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Clients"><span class="fa fa-trash-o"></span></button>
-                            </td>
-                        </tr>
-                    </tfoot>
-                </table>
+
+                <div id="ssvpn-grouped-view">
+                    <div class="text-muted" style="padding:12px;">Loading users and devices…</div>
+                </div>
+
+                <div id="ssvpn-flat-view" style="display:none;">
+                    <div class="ssvpn-toolbar" style="margin-bottom:8px;">
+                        <span class="ssvpn-toolbar-label">Bulk:</span>
+                        <button type="button" class="btn btn-xs btn-default ssvpn-bulk-btn" data-op="enable"><i class="fa fa-check"></i> Enable Selected</button>
+                        <button type="button" class="btn btn-xs btn-default ssvpn-bulk-btn" data-op="disable"><i class="fa fa-pause"></i> Disable Selected</button>
+                        <button type="button" class="btn btn-xs btn-warning ssvpn-bulk-btn" data-op="reset_usage"><i class="fa fa-undo"></i> Reset Usage</button>
+                    </div>
+                    <table id="grid-clients" class="table table-condensed table-hover table-striped" data-editDialog="dialogClient">
+                        <thead>
+                            <tr>
+                                <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                                <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                                <th data-column-id="name" data-type="string">{{ lang._('Device Name') }}</th>
+                                <th data-column-id="owner_user_label" data-type="string" data-formatter="ownerBadge" data-sortable="false">{{ lang._('Owner') }}</th>
+                                <th data-column-id="protocols" data-formatter="protocols" data-sortable="false">{{ lang._('Protocols') }}</th>
+                                <th data-column-id="awg_address" data-type="string">{{ lang._('AWG IP') }}</th>
+                                <th data-column-id="effective_exit_label" data-formatter="exitRoute" data-sortable="false">{{ lang._('Active Exit Route') }}</th>
+                                <th data-column-id="quota_gb" data-formatter="traffic" data-sortable="false" data-width="12em">{{ lang._('Online / Traffic') }}</th>
+                                <th data-column-id="expiry_date" data-type="string" data-width="8em">{{ lang._('Expiry') }}</th>
+                                <th data-column-id="commands" data-width="13em" data-formatter="clientActions" data-sortable="false">{{ lang._('Actions') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot>
+                            <tr>
+                                <td></td>
+                                <td>
+                                    <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Device"><span class="fa fa-plus"></span></button>
+                                    <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Devices"><span class="fa fa-trash-o"></span></button>
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
 
-    <div id="tab-users" class="tab-pane fade">
+    <div id="tab-users" class="tab-pane fade in active">
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
                 <table id="grid-users" class="table table-condensed table-hover table-striped" data-editDialog="dialogUser">
@@ -1663,10 +2195,11 @@ $(document).ready(function () {
                             <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
                             <th data-column-id="username" data-type="string">{{ lang._('Username') }}</th>
                             <th data-column-id="display_name" data-type="string">{{ lang._('Display Name') }}</th>
-                            <th data-column-id="opnsense_user" data-type="string">{{ lang._('OPNsense Auth User') }}</th>
-                            <th data-column-id="max_clients" data-type="string" data-width="8em">{{ lang._('Max Clients') }}</th>
+                            <th data-column-id="opnsense_user" data-type="string" data-formatter="opnUser">{{ lang._('OPNsense Auth User') }}</th>
+                            <th data-column-id="devices_display" data-type="string" data-width="11em" data-sortable="false">{{ lang._('Devices') }}</th>
                             <th data-column-id="quota_display" data-type="string" data-width="10em" data-sortable="false">{{ lang._('Traffic / Quota') }}</th>
-                            <th data-column-id="allow_exit_nodes" data-type="string" data-formatter="boolean" data-width="8em">{{ lang._('Exit Nodes') }}</th>
+                            <th data-column-id="expiry_date" data-type="string" data-formatter="userExpiry" data-width="8em">{{ lang._('Expiry') }}</th>
+                            <th data-column-id="allow_exit_nodes" data-type="string" data-formatter="boolean" data-width="7em">{{ lang._('Exit Nodes') }}</th>
                             <th data-column-id="commands" data-width="9em" data-formatter="userActions" data-sortable="false">{{ lang._('Actions') }}</th>
                         </tr>
                     </thead>
@@ -1676,7 +2209,7 @@ $(document).ready(function () {
                             <td></td>
                             <td>
                                 <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add User"><span class="fa fa-plus"></span></button>
-                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Users"><span class="fa fa-trash-o"></span></button>
+                                <button id="btn-users-delete-selected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Users"><span class="fa fa-trash-o"></span></button>
                             </td>
                         </tr>
                     </tfoot>
@@ -1799,18 +2332,19 @@ $(document).ready(function () {
     </div>
 </div>
 
-<!-- User All-Devices Subscription Modal -->
+<!-- User Multi-Profile Bundle Subscription Modal -->
 <div class="modal fade" id="userSubModal" tabindex="-1" role="dialog" aria-labelledby="user-sub-title">
     <div class="modal-dialog modal-sm" role="document">
         <div class="modal-content">
             <div class="modal-header">
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
-                <h4 class="modal-title" id="user-sub-title">User Subscription</h4>
+                <h4 class="modal-title" id="user-sub-title">Multi-Profile Bundle Sub</h4>
             </div>
             <div class="modal-body">
+                <p class="text-muted" style="font-size:11px;margin-bottom:8px;">Bundles all enabled profiles owned by this user. For separate physical devices (especially AmneziaWG), use each device's own QR/subscription URL instead.</p>
                 <div class="ssvpn-qr-box" id="qr-user-sub"></div>
                 <div class="input-group input-group-sm">
-                    <input id="user-sub-url" type="text" class="form-control ssvpn-code" readonly aria-label="User subscription URL">
+                    <input id="user-sub-url" type="text" class="form-control ssvpn-code" readonly aria-label="User bundle subscription URL">
                     <span class="input-group-btn">
                         <button type="button" class="btn btn-default" id="btn-user-rotate-token" title="Rotate User Subscription Token">Rotate</button>
                         <button type="button" class="btn btn-primary ssvpn-copy-btn" data-target="#user-sub-url">Copy</button>
@@ -1821,8 +2355,48 @@ $(document).ready(function () {
     </div>
 </div>
 
-{{ partial("layout_partials/base_dialog", ['fields': formDialogClient, 'id': 'dialogClient', 'label': lang._('Edit VPN Client')]) }}
-{{ partial("layout_partials/base_dialog", ['fields': formDialogUser, 'id': 'dialogUser', 'label': lang._('Edit Portal User')]) }}
+<!-- Safe Delete User Modal -->
+<div class="modal fade" id="deleteUserModal" tabindex="-1" role="dialog" aria-labelledby="delete-user-modal-title">
+    <div class="modal-dialog modal-sm" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="delete-user-modal-title">Delete User</h4>
+            </div>
+            <div class="modal-body">
+                <p style="font-size:13px;">User <strong id="delete-user-name"></strong> still owns <strong id="delete-user-count">0</strong> device(s). What should happen to them?</p>
+                <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-delete-user-detach"><i class="fa fa-unlink"></i> Detach <span id="delete-user-count-detach">0</span> Devices to Unattached</button>
+                    <button type="button" class="btn btn-danger btn-sm" id="btn-delete-user-cascade"><i class="fa fa-trash"></i> Delete User &amp; Revoke <span id="delete-user-count-cascade">0</span> Devices</button>
+                    <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Assign / Detach Device Owner Modal -->
+<div class="modal fade" id="assignDeviceModal" tabindex="-1" role="dialog" aria-labelledby="assign-device-modal-title">
+    <div class="modal-dialog modal-sm" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="assign-device-modal-title">Assign / Detach Device</h4>
+            </div>
+            <div class="modal-body">
+                <p style="font-size:12px;">Choose owner for <strong id="assign-device-name"></strong>:</p>
+                <select id="assign-owner-select" class="form-control input-sm" aria-label="Owner User"></select>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-assign-device-save">Save Owner</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ partial("layout_partials/base_dialog", ['fields': formDialogClient, 'id': 'dialogClient', 'label': lang._('Edit Device')]) }}
+{{ partial("layout_partials/base_dialog", ['fields': formDialogUser, 'id': 'dialogUser', 'label': lang._('Edit User')]) }}
 {% endif %}
 
 {% if curSection == 'routing' %}

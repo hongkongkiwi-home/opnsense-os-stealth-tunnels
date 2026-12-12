@@ -27,7 +27,6 @@ fi
 
 echo "==> Installing OPNsense MVC/GUI plugin files..."
 cp -R "$SRC_DIR/src/etc" "$SRC_DIR/src/opnsense" /usr/local/
-cp -R "$SRC_DIR/src/usr/"* /usr/
 mkdir -p /usr/local/opnsense/scripts/OPNsense/SelfServiceVPN
 install -m 0755 "$SRC_DIR/scripts/install-cores.sh" /usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/install_cores_impl.sh
 
@@ -39,7 +38,8 @@ else
   (cd "$SRC_DIR/daemon" && cargo build --release && install -m 0755 target/release/selfservicevpn-daemon /usr/local/bin/selfservicevpn-daemon)
 fi
 
-chmod 0755 /usr/local/etc/rc.syshook.d/start/90-selfservicevpn \
+chmod 0755 /usr/local/etc/rc.d/selfservicevpn \
+           /usr/local/etc/rc.syshook.d/start/90-selfservicevpn \
            /usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/*.php \
            /usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/*.sh 2>/dev/null || true
 
@@ -49,6 +49,7 @@ sh "$SRC_DIR/scripts/install-cores.sh"
 echo "==> Reloading OPNsense configd, menu/ACL caches, and starting daemon..."
 service configd restart
 /usr/local/opnsense/mvc/script/run_migrations.php
+rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json /var/lib/php/tmp/mdl_cache_OPNsense_SelfServiceVPN_*.json /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
 configctl webgui restart
 /usr/local/etc/rc.syshook.d/start/90-selfservicevpn
 

@@ -1,7 +1,7 @@
 <model>
     <mount>//OPNsense/SelfServiceVPN/general</mount>
     <description>Self-Service VPN General Settings</description>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <items>
         <enabled type="BooleanField">
             <Default>1</Default>

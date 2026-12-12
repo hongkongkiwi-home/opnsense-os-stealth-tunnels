@@ -21,48 +21,6 @@ if (!is_array($data)) {
     exit(1);
 }
 
-function deriveRealityPublicKey(string $privB64Url, string $xrayBin): string
-{
-    if ($privB64Url === '') {
-        return '';
-    }
-    // Try `xray x25519 -i <priv>` first
-    if ($xrayBin !== '' && is_executable($xrayBin)) {
-        $out = shell_exec(escapeshellcmd($xrayBin) . ' x25519 -i ' . escapeshellarg($privB64Url) . ' 2>/dev/null');
-        if (is_string($out) && preg_match('/Public\s*key:\s*([A-Za-z0-9_\-]+)/i', $out, $m)) {
-            return trim($m[1]);
-        }
-    }
-    // Fallback to PHP libsodium (base64url -> 32-byte scalar -> scalarmult_base -> base64url)
-    if (function_exists('sodium_crypto_scalarmult_base')) {
-        $b64 = strtr($privB64Url, '-_', '+/');
-        $pad = strlen($b64) % 4;
-        if ($pad > 0) {
-            $b64 .= str_repeat('=', 4 - $pad);
-        }
-        $rawPriv = base64_decode($b64, true);
-        if (is_string($rawPriv) && strlen($rawPriv) === 32) {
-            $rawPub = sodium_crypto_scalarmult_base($rawPriv);
-            return rtrim(strtr(base64_encode($rawPub), '+/', '-_'), '=');
-        }
-    }
-    return '';
-}
-
-function deriveAwgPublicKey(string $privB64): string
-{
-    if ($privB64 === '') {
-        return '';
-    }
-    if (function_exists('sodium_crypto_scalarmult_base')) {
-        $rawPriv = base64_decode($privB64, true);
-        if (is_string($rawPriv) && strlen($rawPriv) === 32) {
-            return base64_encode(sodium_crypto_scalarmult_base($rawPriv));
-        }
-    }
-    return '';
-}
-
 $general = new General();
 $imported = ['xray' => false, 'hysteria' => false, 'awg' => false, 'clients_added' => 0];
 
@@ -70,6 +28,9 @@ if (!empty($data['xray']['found'])) {
     $x = $data['xray'];
     if (!empty($x['port'])) {
         $general->xray_port = (string)$x['port'];
+    }
+    if (!empty($x['fallback_port'])) {
+        $general->xray_fallback_port = (string)$x['fallback_port'];
     }
     if (!empty($x['reality_dest'])) {
         $general->xray_reality_dest = (string)$x['reality_dest'];
@@ -79,7 +40,7 @@ if (!empty($data['xray']['found'])) {
     }
     if (!empty($x['reality_private_key'])) {
         $general->xray_reality_private_key = (string)$x['reality_private_key'];
-        $pub = deriveRealityPublicKey((string)$x['reality_private_key'], (string)$general->xray_binary);
+        $pub = ConfigExporter::deriveRealityPublicKey((string)$x['reality_private_key'], (string)$general->xray_binary);
         if ($pub !== '') {
             $general->xray_reality_public_key = $pub;
         }
@@ -114,7 +75,7 @@ if (!empty($data['awg']['found'])) {
     $if = $data['awg']['interface'] ?? [];
     if (!empty($if['PrivateKey'])) {
         $general->awg_private_key = (string)$if['PrivateKey'];
-        $pub = deriveAwgPublicKey((string)$if['PrivateKey']);
+        $pub = ConfigExporter::deriveWireGuardPublicKey((string)$if['PrivateKey']);
         if ($pub !== '') {
             $general->awg_public_key = $pub;
         }

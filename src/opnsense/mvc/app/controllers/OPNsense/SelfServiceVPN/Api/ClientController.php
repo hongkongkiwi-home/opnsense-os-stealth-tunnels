@@ -64,6 +64,57 @@ class ClientController extends ApiMutableModelControllerBase
         }
     }
 
+    private function loadUsageMap(): array
+    {
+        $usageFile = '/var/db/selfservicevpn_usage.json';
+        if (!is_file($usageFile)) {
+            return [];
+        }
+        $decoded = json_decode((string)@file_get_contents($usageFile), true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    private function enrichClientRow(
+        array $row,
+        array $clientArr,
+        array $exitMap,
+        array $health,
+        string $globalPolicy,
+        array $usageMap,
+        array $userMap
+    ): array {
+        $uuid = (string)($row['uuid'] ?? '');
+        $route = ExitNodeResolver::resolveForClient($clientArr, $exitMap, $health, $globalPolicy);
+        $row['effective_mode'] = $route['mode'];
+        $row['effective_outbound'] = $route['outbound_tag'];
+        $row['failed_over'] = $route['failed_over'] ? '1' : '0';
+        $u = $usageMap[$uuid] ?? null;
+        $row['tx_bytes'] = (int)($u['tx_bytes'] ?? 0);
+        $row['rx_bytes'] = (int)($u['rx_bytes'] ?? 0);
+        $row['online'] = !empty($u['online']) ? '1' : '0';
+        $row['last_seen'] = (int)($u['last_seen'] ?? 0);
+        if (!empty($route['active_exit_node'])) {
+            $en = $route['active_exit_node'];
+            $flag = ExitNodeResolver::countryFlag((string)($en['country_code'] ?? ''));
+            $row['effective_exit_label'] = trim($flag . ' ' . ($en['name'] ?? $en['tag'] ?? ''));
+        } elseif ($route['mode'] === 'block') {
+            $row['effective_exit_label'] = 'BLOCKED (Kill-Switch)';
+        } else {
+            $row['effective_exit_label'] = 'Direct (Router)';
+        }
+        $ownerUuid = trim((string)($clientArr['owner_user'] ?? ''));
+        $row['owner_user_uuid'] = $ownerUuid;
+        if ($ownerUuid !== '' && isset($userMap[$ownerUuid])) {
+            $uArr = $userMap[$ownerUuid];
+            $disp = trim((string)($uArr['display_name'] ?? ''));
+            $uname = trim((string)($uArr['username'] ?? ''));
+            $row['owner_user_label'] = $disp !== '' ? $disp : $uname;
+        } else {
+            $row['owner_user_label'] = '';
+        }
+        return $row;
+    }
+
     public function searchAction()
     {
         $result = $this->searchBase('clients.client', [
@@ -85,13 +136,11 @@ class ClientController extends ApiMutableModelControllerBase
             }
             $health = ExitNodeResolver::loadHealthState();
             $globalPolicy = (string)$general->exit_failover_policy ?: 'fallback_then_direct';
-            $usageMap = [];
-            $usageFile = '/var/db/selfservicevpn_usage.json';
-            if (is_file($usageFile)) {
-                $decodedUsage = json_decode((string)@file_get_contents($usageFile), true);
-                if (is_array($decodedUsage)) {
-                    $usageMap = $decodedUsage;
-                }
+            $usageMap = $this->loadUsageMap();
+            $userModel = new User();
+            $userMap = [];
+            foreach ($userModel->users->user->iterateItems() as $uUuid => $uNode) {
+                $userMap[$uUuid] = $uNode->getNodes();
             }
 
             $clientModel = new Client();
@@ -99,24 +148,7 @@ class ClientController extends ApiMutableModelControllerBase
                 $uuid = $row['uuid'] ?? '';
                 $rawNode = $clientModel->clients->client->$uuid ?? null;
                 $clientArr = $rawNode ? $rawNode->getNodes() : $row;
-                $route = ExitNodeResolver::resolveForClient($clientArr, $exitMap, $health, $globalPolicy);
-                $row['effective_mode'] = $route['mode'];
-                $row['effective_outbound'] = $route['outbound_tag'];
-                $row['failed_over'] = $route['failed_over'] ? '1' : '0';
-                $u = $usageMap[$uuid] ?? null;
-                $row['tx_bytes'] = (int)($u['tx_bytes'] ?? 0);
-                $row['rx_bytes'] = (int)($u['rx_bytes'] ?? 0);
-                $row['online'] = !empty($u['online']) ? '1' : '0';
-                $row['last_seen'] = (int)($u['last_seen'] ?? 0);
-                if (!empty($route['active_exit_node'])) {
-                    $en = $route['active_exit_node'];
-                    $flag = ExitNodeResolver::countryFlag((string)($en['country_code'] ?? ''));
-                    $row['effective_exit_label'] = trim($flag . ' ' . ($en['name'] ?? $en['tag'] ?? ''));
-                } elseif ($route['mode'] === 'block') {
-                    $row['effective_exit_label'] = 'BLOCKED (Kill-Switch)';
-                } else {
-                    $row['effective_exit_label'] = 'Direct (Router)';
-                }
+                $row = $this->enrichClientRow($row, $clientArr, $exitMap, $health, $globalPolicy, $usageMap, $userMap);
             }
             unset($row);
         } catch (\Throwable $e) {
@@ -124,6 +156,113 @@ class ClientController extends ApiMutableModelControllerBase
         }
 
         return $result;
+    }
+
+    public function groupedAction()
+    {
+        $general = new General();
+        $exitModel = new ExitNode();
+        $exitMap = [];
+        foreach ($exitModel->exitnodes->exitnode->iterateItems() as $eUuid => $eNode) {
+            $exitMap[$eUuid] = $eNode->getNodes();
+        }
+        $health = ExitNodeResolver::loadHealthState();
+        $globalPolicy = (string)$general->exit_failover_policy ?: 'fallback_then_direct';
+        $usageMap = $this->loadUsageMap();
+
+        $userModel = new User();
+        $userMap = [];
+        $usersOut = [];
+        foreach ($userModel->users->user->iterateItems() as $uUuid => $uNode) {
+            $uArr = $uNode->getNodes();
+            $userMap[$uUuid] = $uArr;
+            $usersOut[$uUuid] = [
+                'uuid' => (string)$uUuid,
+                'enabled' => (string)($uArr['enabled'] ?? '0'),
+                'username' => (string)($uArr['username'] ?? ''),
+                'display_name' => (string)($uArr['display_name'] ?? ''),
+                'opnsense_user' => (string)($uArr['opnsense_user'] ?? ''),
+                'max_clients' => (int)($uArr['max_clients'] ?? 0),
+                'quota_gb' => (int)($uArr['quota_gb'] ?? 0),
+                'expiry_date' => (string)($uArr['expiry_date'] ?? ''),
+                'default_exit_node' => (string)($uArr['default_exit_node'] ?? ''),
+                'used_bytes' => 0,
+                'online_count' => 0,
+                'device_count' => 0,
+                'devices' => [],
+            ];
+        }
+
+        $clientModel = new Client();
+        $unattached = [];
+        foreach ($clientModel->clients->client->iterateItems() as $cUuid => $cNode) {
+            $cArr = $cNode->getNodes();
+            $baseRow = [
+                'uuid' => (string)$cUuid,
+                'enabled' => (string)($cArr['enabled'] ?? '0'),
+                'name' => (string)($cArr['name'] ?? ''),
+                'owner_user' => (string)($cArr['owner_user'] ?? ''),
+                'enable_vless' => (string)($cArr['enable_vless'] ?? '0'),
+                'enable_hysteria' => (string)($cArr['enable_hysteria'] ?? '0'),
+                'enable_awg' => (string)($cArr['enable_awg'] ?? '0'),
+                'awg_address' => (string)($cArr['awg_address'] ?? ''),
+                'exit_node' => (string)($cArr['exit_node'] ?? ''),
+                'fallback_exit_node' => (string)($cArr['fallback_exit_node'] ?? ''),
+                'exit_failover_override' => (string)($cArr['exit_failover_override'] ?? 'inherit'),
+                'quota_gb' => (int)($cArr['quota_gb'] ?? 0),
+                'expiry_date' => (string)($cArr['expiry_date'] ?? ''),
+            ];
+            $row = $this->enrichClientRow($baseRow, $cArr, $exitMap, $health, $globalPolicy, $usageMap, $userMap);
+            $ownerUuid = $row['owner_user_uuid'];
+            if ($ownerUuid !== '' && isset($usersOut[$ownerUuid])) {
+                $usersOut[$ownerUuid]['devices'][] = $row;
+                $usersOut[$ownerUuid]['device_count']++;
+                $usersOut[$ownerUuid]['used_bytes'] += ($row['tx_bytes'] + $row['rx_bytes']);
+                if ($row['online'] === '1') {
+                    $usersOut[$ownerUuid]['online_count']++;
+                }
+            } else {
+                $unattached[] = $row;
+            }
+        }
+
+        foreach ($usersOut as &$u) {
+            usort($u['devices'], fn($a, $b) => strcasecmp($a['name'], $b['name']));
+        }
+        unset($u);
+        $usersList = array_values($usersOut);
+        usort($usersList, fn($a, $b) => strcasecmp($a['username'], $b['username']));
+        usort($unattached, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+
+        return [
+            'status' => 'ok',
+            'users' => $usersList,
+            'unattached' => $unattached,
+        ];
+    }
+
+    public function assignAction($uuid = null)
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'error', 'message' => 'POST required'];
+        }
+        $uuid = trim((string)$uuid);
+        $clientModel = new Client();
+        $node = $clientModel->clients->client->$uuid ?? null;
+        if ($node === null) {
+            return ['status' => 'not_found', 'message' => 'Device not found'];
+        }
+        $ownerUser = trim((string)$this->request->getPost('owner_user', 'string', ''));
+        if ($ownerUser !== '') {
+            $userModel = new User();
+            if (($userModel->users->user->$ownerUser ?? null) === null) {
+                return ['status' => 'error', 'message' => 'Target user not found'];
+            }
+        }
+        $node->owner_user = $ownerUser;
+        $clientModel->serializeToConfig();
+        Config::getInstance()->save();
+        return ['status' => 'ok', 'uuid' => $uuid, 'owner_user' => $ownerUser];
     }
 
     public function getAction($uuid = null)
@@ -164,6 +303,39 @@ class ClientController extends ApiMutableModelControllerBase
                 $subnetV6 = trim((string)$general->awg_subnet_v6);
                 if ($subnetV6 !== '') {
                     $res['client']['awg_address_v6'] = $clientModel->allocateNextAwgAddressV6($subnetV6);
+                }
+            }
+            $prefillOwner = trim((string)$this->request->getQuery('owner_user', 'string', ''));
+            if ($prefillOwner !== '') {
+                $userModel = new User();
+                $uNode = $userModel->users->user->$prefillOwner ?? null;
+                if ($uNode !== null) {
+                    if (is_array($res['client']['owner_user'] ?? null)) {
+                        foreach ($res['client']['owner_user'] as $k => &$opt) {
+                            if (is_array($opt)) {
+                                $opt['selected'] = ((string)$k === $prefillOwner) ? 1 : 0;
+                            }
+                        }
+                        unset($opt);
+                    } else {
+                        $res['client']['owner_user'] = $prefillOwner;
+                    }
+                    $defaultExit = trim((string)$uNode->default_exit_node);
+                    if ($defaultExit !== '') {
+                        if (is_array($res['client']['exit_node'] ?? null)) {
+                            foreach ($res['client']['exit_node'] as $k => &$opt) {
+                                if (is_array($opt)) {
+                                    $opt['selected'] = ((string)$k === $defaultExit) ? 1 : 0;
+                                }
+                            }
+                            unset($opt);
+                        } else {
+                            $res['client']['exit_node'] = $defaultExit;
+                        }
+                    }
+                    if (empty($res['client']['name'])) {
+                        $res['client']['name'] = (string)$uNode->username . '-';
+                    }
                 }
             }
         }

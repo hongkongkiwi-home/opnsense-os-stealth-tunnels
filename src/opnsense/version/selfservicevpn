@@ -1,0 +1,10 @@
+{
+    "product_abi": "26.7",
+    "product_arch": "amd64",
+    "product_email": "andy@starship.nexus",
+    "product_id": "os-selfservicevpn",
+    "product_name": "selfservicevpn",
+    "product_tier": "3",
+    "product_version": "1.0.1",
+    "product_website": "https://github.com/hongkongkiwi/opnsense-selfservice-vpn"
+}
