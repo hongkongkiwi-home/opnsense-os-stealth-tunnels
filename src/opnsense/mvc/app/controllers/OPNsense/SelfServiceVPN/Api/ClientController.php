@@ -177,7 +177,7 @@ class ClientController extends ApiMutableModelControllerBase
         });
     }
 
-    public function setAction($uuid)
+    public function setAction($uuid = null)
     {
         return $this->setBase('client', 'clients.client', $uuid, function ($node) {
             $this->populateDefaults($node);

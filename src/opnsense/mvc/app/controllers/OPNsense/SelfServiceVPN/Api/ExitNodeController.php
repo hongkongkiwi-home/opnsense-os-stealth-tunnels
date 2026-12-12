@@ -95,7 +95,7 @@ class ExitNodeController extends ApiMutableModelControllerBase
         return $this->addBase('exitnode', 'exitnodes.exitnode');
     }
 
-    public function setAction($uuid)
+    public function setAction($uuid = null)
     {
         return $this->setBase('exitnode', 'exitnodes.exitnode', $uuid);
     }

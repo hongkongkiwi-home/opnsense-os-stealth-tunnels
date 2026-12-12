@@ -88,7 +88,7 @@ class UserController extends ApiMutableModelControllerBase
         });
     }
 
-    public function setAction($uuid)
+    public function setAction($uuid = null)
     {
         return $this->setBase('user', 'users.user', $uuid, function ($node) {
             if (trim((string)$node->subscription_token) === '') {
