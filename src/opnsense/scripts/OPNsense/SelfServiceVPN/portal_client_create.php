@@ -136,6 +136,5 @@ if (count($valMsgs) > 0) {
 
 $clientModel->serializeToConfig();
 Config::getInstance()->save();
-(new Backend())->configdRun('selfservicevpn reconfigure');
 
 echo json_encode(['status' => 'ok', 'uuid' => $node->getAttributes()['uuid'] ?? '']);

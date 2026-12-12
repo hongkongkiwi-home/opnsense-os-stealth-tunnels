@@ -8,7 +8,7 @@
             <Required>Y</Required>
         </enabled>
         <public_host type="TextField">
-            <Default>home.starship.nexus</Default>
+            <Default></Default>
             <Required>Y</Required>
         </public_host>
 

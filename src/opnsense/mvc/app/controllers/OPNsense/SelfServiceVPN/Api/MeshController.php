@@ -86,7 +86,7 @@ class MeshController extends ApiMutableModelControllerBase
             return ['status' => 'error', 'message' => 'Invalid invite token format'];
         }
         $backend = new Backend();
-        $raw = trim((string)$backend->configdRun('selfservicevpn meshpair', [$token]));
+        $raw = trim((string)$backend->configdpRun('selfservicevpn meshpair', [$token]));
         $decoded = json_decode($raw, true);
         return is_array($decoded) ? $decoded : ['status' => 'error', 'raw' => $raw];
     }

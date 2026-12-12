@@ -88,16 +88,30 @@ fn sync_or_start_awg(iface: &str, conf_path: &str) {
 }
 
 pub fn reconfigure_now(config_xml: &str, health_file: &str, usage_file: &str) -> Result<(), String> {
-    cmd_reconfigure(config_xml, health_file, usage_file, false)
+    apply_reconfigure(config_xml, health_file, usage_file).map(|_| ())
 }
 
-fn cmd_reconfigure(
+fn apply_reconfigure(
     config_xml: &str,
     health_file: &str,
     usage_file: &str,
-    dry_run: bool,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let cfg = load_from_opnsense_xml(config_xml)?;
+    if !cfg.general.enabled {
+        reload_service("service", &["xray", "stop"]);
+        reload_service("service", &["hysteria", "stop"]);
+        if Command::new("ifconfig")
+            .arg(&cfg.general.awg_interface)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+        {
+            reload_service("awg-quick", &["down", &cfg.general.awg_config_path]);
+        }
+        reload_service("pfctl", &["-a", "selfservicevpn", "-F", "all"]);
+        return Ok(None);
+    }
+
     let health = load_health_state(health_file);
     let usage = load_usage(usage_file);
     let now = now_epoch();
@@ -108,7 +122,66 @@ fn cmd_reconfigure(
     let awg_conf = render_awg_conf(&cfg, &usage, now);
     let pf_anchor = render_pf_anchor(&cfg, &health, &usage, now);
 
+    if cfg.general.xray_enabled {
+        write_atomic(&cfg.general.xray_config_path, &xray_json, 0o600)?;
+        reload_service("service", &["xray", "restart"]);
+    } else {
+        reload_service("service", &["xray", "stop"]);
+    }
+    if cfg.general.hysteria_enabled {
+        write_atomic(&cfg.general.hysteria_config_path, &hy_yaml, 0o600)?;
+        reload_service("service", &["hysteria", "restart"]);
+    } else {
+        reload_service("service", &["hysteria", "stop"]);
+    }
+    if cfg.general.awg_enabled {
+        write_atomic(&cfg.general.awg_config_path, &awg_conf, 0o600)?;
+        sync_or_start_awg(&cfg.general.awg_interface, &cfg.general.awg_config_path);
+    } else if Command::new("ifconfig")
+        .arg(&cfg.general.awg_interface)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+    {
+        reload_service("awg-quick", &["down", &cfg.general.awg_config_path]);
+    }
+    write_atomic(DEFAULT_PF_ANCHOR, &pf_anchor, 0o644)?;
+    let pf_warning = match Command::new("pfctl")
+        .args(["-a", "selfservicevpn", "-f", DEFAULT_PF_ANCHOR])
+        .output()
+    {
+        Ok(o) if o.status.success() => None,
+        Ok(o) => {
+            let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
+            eprintln!("pfctl anchor load warning: {}", err);
+            Some(err)
+        }
+        Err(e) => {
+            let err = e.to_string();
+            eprintln!("pfctl exec warning: {}", err);
+            Some(err)
+        }
+    };
+    Ok(pf_warning)
+}
+
+fn cmd_reconfigure(
+    config_xml: &str,
+    health_file: &str,
+    usage_file: &str,
+    dry_run: bool,
+) -> Result<(), String> {
     if dry_run {
+        let cfg = load_from_opnsense_xml(config_xml)?;
+        let health = load_health_state(health_file);
+        let usage = load_usage(usage_file);
+        let now = now_epoch();
+
+        let xray_json = serde_json::to_string_pretty(&render_xray_config(&cfg, &health, &usage, now))
+            .map_err(|e| e.to_string())?;
+        let hy_yaml = render_hysteria_yaml(&cfg, &health, &usage, now);
+        let awg_conf = render_awg_conf(&cfg, &usage, now);
+        let pf_anchor = render_pf_anchor(&cfg, &health, &usage, now);
         println!(
             "{}",
             json!({
@@ -123,22 +196,12 @@ fn cmd_reconfigure(
         return Ok(());
     }
 
-    if cfg.general.xray_enabled {
-        write_atomic(&cfg.general.xray_config_path, &xray_json, 0o600)?;
-        reload_service("service", &["xray", "restart"]);
+    let pf_warning = apply_reconfigure(config_xml, health_file, usage_file)?;
+    let mut resp = json!({"status": "ok", "reconfigured": true});
+    if let Some(w) = pf_warning {
+        resp["pf_warning"] = json!(w);
     }
-    if cfg.general.hysteria_enabled {
-        write_atomic(&cfg.general.hysteria_config_path, &hy_yaml, 0o600)?;
-        reload_service("service", &["hysteria", "restart"]);
-    }
-    if cfg.general.awg_enabled {
-        write_atomic(&cfg.general.awg_config_path, &awg_conf, 0o600)?;
-        sync_or_start_awg(&cfg.general.awg_interface, &cfg.general.awg_config_path);
-    }
-    write_atomic(DEFAULT_PF_ANCHOR, &pf_anchor, 0o644)?;
-    reload_service("pfctl", &["-a", "selfservicevpn", "-f", DEFAULT_PF_ANCHOR]);
-
-    println!("{}", json!({"status": "ok", "reconfigured": true}));
+    println!("{}", resp);
     Ok(())
 }
 
@@ -170,7 +233,7 @@ fn cmd_healthcheck(
 
     save_health_state(health_file, &next)?;
     if changed && auto_reconfigure {
-        let _ = cmd_reconfigure(config_xml, health_file, usage_file, false);
+        let _ = apply_reconfigure(config_xml, health_file, usage_file);
     }
     println!(
         "{}",
@@ -189,13 +252,19 @@ fn cmd_test_exit(config_xml: &str, exit_uuid: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_reset_usage(usage_file: &str, client_uuid: &str) -> Result<(), String> {
+fn cmd_reset_usage(
+    config_xml: &str,
+    health_file: &str,
+    usage_file: &str,
+    client_uuid: &str,
+) -> Result<(), String> {
     let mut usage = load_usage(usage_file);
     if let Some(u) = usage.get_mut(client_uuid) {
         u.tx_bytes = 0;
         u.rx_bytes = 0;
     }
     save_usage(usage_file, &usage)?;
+    let _ = apply_reconfigure(config_xml, health_file, usage_file);
     println!("{}", json!({"status": "ok", "reset": client_uuid}));
     Ok(())
 }
@@ -219,14 +288,36 @@ fn cmd_serve(config_xml: &str, health_file: &str, usage_file: &str) -> Result<()
     let xml_usg = config_xml.to_string();
     let hf_usg = health_file.to_string();
     let uf_usg = usage_file.to_string();
-    thread::spawn(move || loop {
-        thread::sleep(Duration::from_secs(60));
-        if let Ok(live_cfg) = load_from_opnsense_xml(&xml_usg) {
-            let mut usage = load_usage(&uf_usg);
-            let newly_over_quota = poll_and_update_usage(&live_cfg, &mut usage);
-            let _ = save_usage(&uf_usg, &usage);
-            if newly_over_quota {
-                let _ = cmd_reconfigure(&xml_usg, &hf_usg, &uf_usg, false);
+    thread::spawn(move || {
+        let initial_usage = load_usage(&uf_usg);
+        let initial_now = now_epoch();
+        let mut prev_blocked: std::collections::BTreeSet<String> = load_from_opnsense_xml(&xml_usg)
+            .map(|c| {
+                c.clients
+                    .iter()
+                    .filter(|(_, cl)| usage::client_block_reason_for_cfg(&c, cl, &initial_usage, initial_now).is_some())
+                    .map(|(id, _)| id.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        loop {
+            thread::sleep(Duration::from_secs(60));
+            if let Ok(live_cfg) = load_from_opnsense_xml(&xml_usg) {
+                let mut usage = load_usage(&uf_usg);
+                let newly_over_quota = poll_and_update_usage(&live_cfg, &mut usage);
+                let _ = save_usage(&uf_usg, &usage);
+                let now = now_epoch();
+                let cur_blocked: std::collections::BTreeSet<String> = live_cfg
+                    .clients
+                    .iter()
+                    .filter(|(_, c)| usage::client_block_reason_for_cfg(&live_cfg, c, &usage, now).is_some())
+                    .map(|(id, _)| id.clone())
+                    .collect();
+                let blocked_changed = cur_blocked != prev_blocked;
+                prev_blocked = cur_blocked;
+                if newly_over_quota || blocked_changed {
+                    let _ = apply_reconfigure(&xml_usg, &hf_usg, &uf_usg);
+                }
             }
         }
     });
@@ -315,7 +406,7 @@ fn main() {
         "reconfigure" => cmd_reconfigure(&config_xml, &health_file, &usage_file, dry_run),
         "healthcheck" => cmd_healthcheck(&config_xml, &health_file, &usage_file, true, true),
         "test-exit" => cmd_test_exit(&config_xml, &target_uuid),
-        "reset-usage" => cmd_reset_usage(&usage_file, &target_uuid),
+        "reset-usage" => cmd_reset_usage(&config_xml, &health_file, &usage_file, &target_uuid),
         "stats" => {
             let cfg = load_from_opnsense_xml(&config_xml).unwrap_or_default();
             println!("{}", collect_stats(&cfg, &health_file, &usage_file));

@@ -9,6 +9,7 @@
         <label>Peer ID</label>
         <type>text</type>
         <help>Unique peer identifier (auto-generated during pairing).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>peer.peer_name</id>
@@ -29,6 +30,7 @@
         <id>peer.max_bandwidth_mbps</id>
         <label>Max Bandwidth (Mbps, 0 = Unlimited)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>peer.vless_uuid</id>

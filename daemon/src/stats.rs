@@ -1,6 +1,6 @@
 use crate::config::PluginConfig;
 use crate::exitnode::{load_health_state, DEFAULT_HEALTH_FILE};
-use crate::usage::{load_usage, poll_and_update_usage, save_usage, DEFAULT_USAGE_FILE};
+use crate::usage::{load_usage, poll_and_update_usage, DEFAULT_USAGE_FILE};
 use serde_json::{json, Value};
 use std::process::Command;
 
@@ -34,8 +34,9 @@ pub fn collect_stats(cfg: &PluginConfig, health_file: &str, usage_file: &str) ->
         usage_file
     };
     let mut usage = load_usage(ufile);
+    // Compute live deltas in memory without writing to disk, so the 60s serve loop
+    // remains the single writer and never misses a newly_over_quota transition.
     let _ = poll_and_update_usage(cfg, &mut usage);
-    let _ = save_usage(ufile, &usage);
 
     let total_exit_nodes = cfg.exit_nodes.values().filter(|n| n.enabled).count();
     let healthy_exit_nodes = cfg

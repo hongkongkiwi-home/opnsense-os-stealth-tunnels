@@ -49,26 +49,31 @@
         <label>Fallback Exit Node</label>
         <type>dropdown</type>
         <help>Optional override fallback exit node if primary is down (otherwise uses the Exit Node's own fallback).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>client.exit_failover_override</id>
         <label>Failover Policy</label>
         <type>dropdown</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <type>header</type>
         <label>Emergency Backup Servers (Cloudflare CDN)</label>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>client.enable_backup_servers</id>
         <label>Include Emergency Backup Servers</label>
         <type>checkbox</type>
         <help>Appends assigned Cloudflare CDN emergency servers at the end of Auto-Failover and in a separate Emergency Backup group (never preferred over the primary router).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>client.backup_servers</id>
         <label>Specific Backup Servers (empty = user's allowed backups)</label>
         <type>select_multiple</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <type>header</type>

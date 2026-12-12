@@ -5,7 +5,7 @@ use crate::exporter::{
     build_surge_subscription, export_client_bundle, resolve_effective_backups,
 };
 use crate::usage::{
-    client_block_reason, expiry_to_epoch, load_usage, now_epoch, ClientUsage, BYTES_PER_GB,
+    client_block_reason_for_cfg, expiry_to_epoch, load_usage, now_epoch, ClientUsage, BYTES_PER_GB,
     DEFAULT_USAGE_FILE,
 };
 use base64::engine::general_purpose::STANDARD as B64;
@@ -92,10 +92,20 @@ impl SessionStore {
 
 fn rand_u64() -> u64 {
     let mut b = [0u8; 8];
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let _ = f.read_exact(&mut b);
-    }
+    let mut f = std::fs::File::open("/dev/urandom").expect("failed to open /dev/urandom");
+    f.read_exact(&mut b).expect("failed to read /dev/urandom");
     u64::from_le_bytes(b)
+}
+
+fn is_loopback_ip(ip: &str) -> bool {
+    ip == "127.0.0.1" || ip == "::1" || ip == "::ffff:127.0.0.1"
+}
+
+fn php_result_ok(raw: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(raw)
+        .ok()
+        .and_then(|v| v.get("status").and_then(|s| s.as_str()).map(|s| s == "ok"))
+        .unwrap_or(false)
 }
 
 fn audit_log(msg: &str) {
@@ -304,8 +314,8 @@ fn handle_conn(
                     }
                 }
                 "user-agent" => user_agent = hvv.to_string(),
-                "x-forwarded-proto" if hvv.eq_ignore_ascii_case("https") => is_https = true,
-                "x-forwarded-for" => {
+                "x-forwarded-proto" if is_loopback_ip(peer_ip) && hvv.eq_ignore_ascii_case("https") => is_https = true,
+                "x-forwarded-for" if is_loopback_ip(peer_ip) => {
                     if let Some(first_ip) = hvv.split(',').next() {
                         if !first_ip.trim().is_empty() {
                             client_ip = first_ip.trim().to_string();
@@ -562,7 +572,7 @@ fn handle_conn(
                         }
                     });
                 let ustat = usage.get(&c.uuid);
-                let blocked_reason = client_block_reason(c, &usage, now);
+                let blocked_reason = client_block_reason_for_cfg(&cfg, c, &usage, now);
                 let (sub_path, sub_url) = build_sub_links(&cfg, &c.subscription_token);
                 clients_out.push(json!({
                     "uuid": c.uuid,
@@ -672,6 +682,14 @@ fn handle_conn(
             if !user_owns_client(&cfg, &username, c) {
                 return send_json(&mut stream, "403 Forbidden", &json!({"status":"forbidden"}), None);
             }
+            if let Some(reason) = client_block_reason_for_cfg(&cfg, c, &usage, now) {
+                return send_json(
+                    &mut stream,
+                    "403 Forbidden",
+                    &json!({"status":"error","message": format!("Client is {}", reason)}),
+                    None,
+                );
+            }
             let route = resolve_for_client(c, &cfg.exit_nodes, &health, &cfg.general.exit_failover_policy);
             let en = route.active_exit_uuid.as_ref().and_then(|id| cfg.exit_nodes.get(id));
             let route_label = en
@@ -749,9 +767,11 @@ fn handle_conn(
         return match out {
             Ok(o) if o.status.success() => {
                 let raw = String::from_utf8_lossy(&o.stdout);
-                audit_log(&format!("portal client_create user={} name={} exit={}", username, name, exit_node));
-                // Immediately trigger reconfigure so the newly minted client works right away
-                let _ = crate::reconfigure_now(config_xml, health_file, usage_file);
+                if php_result_ok(&raw) {
+                    audit_log(&format!("portal client_create user={} name={} exit={}", username, name, exit_node));
+                    // Immediately trigger reconfigure so the newly minted client works right away
+                    let _ = crate::reconfigure_now(config_xml, health_file, usage_file);
+                }
                 send_resp(&mut stream, "200 OK", "application/json", raw.as_bytes(), None)
             }
             _ => send_json(
@@ -788,8 +808,10 @@ fn handle_conn(
         return match out {
             Ok(o) if o.status.success() => {
                 let raw = String::from_utf8_lossy(&o.stdout);
-                audit_log(&format!("portal set_exit user={} client={} exit={}", username, uuid, exit_node));
-                let _ = crate::reconfigure_now(config_xml, health_file, usage_file);
+                if php_result_ok(&raw) {
+                    audit_log(&format!("portal set_exit user={} client={} exit={}", username, uuid, exit_node));
+                    let _ = crate::reconfigure_now(config_xml, health_file, usage_file);
+                }
                 send_resp(&mut stream, "200 OK", "application/json", raw.as_bytes(), None)
             }
             _ => send_json(
@@ -898,8 +920,10 @@ fn handle_conn(
         return match out {
             Ok(o) if o.status.success() => {
                 let raw = String::from_utf8_lossy(&o.stdout);
-                audit_log(&format!("portal client_delete user={} client={}", username, uuid));
-                let _ = crate::reconfigure_now(config_xml, health_file, usage_file);
+                if php_result_ok(&raw) {
+                    audit_log(&format!("portal client_delete user={} client={}", username, uuid));
+                    let _ = crate::reconfigure_now(config_xml, health_file, usage_file);
+                }
                 send_resp(&mut stream, "200 OK", "application/json", raw.as_bytes(), None)
             }
             _ => send_json(
@@ -964,7 +988,7 @@ fn handle_subscription(
     if let Some(c) = cfg
         .clients
         .values()
-        .find(|c| client_block_reason(c, usage, now).is_none() && c.subscription_token == token)
+        .find(|c| client_block_reason_for_cfg(cfg, c, usage, now).is_none() && c.subscription_token == token)
     {
         let route = resolve_for_client(c, &cfg.exit_nodes, health, &cfg.general.exit_failover_policy);
         let en = route.active_exit_uuid.as_ref().and_then(|id| cfg.exit_nodes.get(id));
@@ -982,7 +1006,7 @@ fn handle_subscription(
     {
         let u_uuid = u.uuid.as_str();
         for c in cfg.clients.values() {
-            if client_block_reason(c, usage, now).is_none() && c.owner_user == u_uuid {
+            if client_block_reason_for_cfg(cfg, c, usage, now).is_none() && c.owner_user == u_uuid {
                 let route = resolve_for_client(c, &cfg.exit_nodes, health, &cfg.general.exit_failover_policy);
                 let en = route.active_exit_uuid.as_ref().and_then(|id| cfg.exit_nodes.get(id));
                 if let Some(us) = usage.get(&c.uuid) {
@@ -1230,5 +1254,12 @@ mod tests {
     fn content_length_parses_case_insensitively() {
         let hdr = "POST /api/login HTTP/1.1\r\nHost: localhost\r\ncontent-length: 42\r\n";
         assert_eq!(parse_content_length(hdr), 42);
+    }
+
+    #[test]
+    fn loopback_check_guards_forwarded_headers() {
+        assert!(is_loopback_ip("127.0.0.1"));
+        assert!(is_loopback_ip("::1"));
+        assert!(!is_loopback_ip("203.0.113.5"));
     }
 }

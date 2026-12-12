@@ -58,6 +58,16 @@
         border-radius: 5px;
     }
     .ssvpn-toolbar-label { font-size: 11px; font-weight: 700; text-transform: uppercase; opacity: 0.7; margin-right: 4px; }
+    .ssvpn-adv-toggle {
+        display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 5px 10px;
+        border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 4px;
+        background: rgba(128, 128, 128, 0.08); font-size: 12px; font-weight: 600;
+        cursor: pointer; user-select: none;
+    }
+    .ssvpn-adv-toggle input { margin: 0; cursor: pointer; }
+    .ssvpn-advanced-only { display: none; }
+    body.ssvpn-show-advanced .ssvpn-advanced-only { display: revert; }
+    body.ssvpn-show-advanced li.ssvpn-advanced-only { display: inline-block; }
     #ssvpn-alerts { margin-bottom: 12px; }
     #exportClientModal .nav-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
 </style>
@@ -331,10 +341,39 @@ $(document).ready(function () {
     }
 
     // --- Initial Load ---
+    function applyAdvancedMode(enabled) {
+        $('body').toggleClass('ssvpn-show-advanced', !!enabled);
+        $('#toggle-advanced-mode').prop('checked', !!enabled);
+        try { localStorage.setItem('ssvpn_advanced_mode', enabled ? '1' : '0'); } catch (_) {}
+        if (!enabled) {
+            const $activeLi = $('#maintabs li.active');
+            if ($activeLi.hasClass('ssvpn-advanced-only')) {
+                $('a[href="#tab-clients"]').tab('show');
+            }
+        }
+        // Sync OPNsense native base_form advanced toggle (if present) + fallback row visibility
+        const $nativeAdv = $('#frm_general_settings').find('input[type="checkbox"][id*="advanced"], .advanced_mode input[type="checkbox"]').first();
+        if ($nativeAdv.length && $nativeAdv.prop('checked') !== !!enabled) {
+            $nativeAdv.prop('checked', !!enabled).trigger('change');
+        }
+        $('#frm_general_settings tr[data-advanced="true"], #frm_general_settings .advanced')
+            .toggleClass('hidden', !enabled)
+            .toggle(!!enabled);
+    }
+
+    const savedAdv = (() => {
+        try { return localStorage.getItem('ssvpn_advanced_mode') === '1'; } catch (_) { return false; }
+    })();
+
     const data_get_map = { 'frm_general_settings': '/api/selfservicevpn/general/get' };
     mapDataToFormUI(data_get_map).done(function () {
         formatTokenizersUI();
         $('.selectpicker').selectpicker('refresh');
+        applyAdvancedMode(savedAdv);
+    });
+    applyAdvancedMode(savedAdv);
+    $('#toggle-advanced-mode').on('change', function () {
+        applyAdvancedMode($(this).prop('checked'));
     });
 
     function loadDashboardStats() {
@@ -357,7 +396,16 @@ $(document).ready(function () {
     loadDashboardStats();
     $('#btn-refresh-stats').on('click', loadDashboardStats);
 
-    // --- Clients Grid ---
+    // --- Lazy Grid Registry (prevents OPNsense Tabulator hidden-tab spinner hang) ---
+    const INIT_GRIDS = {};
+    function reloadGrid(sel) {
+        if (INIT_GRIDS[sel]) {
+            $(sel).bootgrid('reload');
+        }
+    }
+
+    // --- Clients Grid (active tab on load) ---
+    INIT_GRIDS['#grid-clients'] = true;
     const gridClients = $('#grid-clients').UIBootgrid({
         search: '/api/selfservicevpn/client/search',
         get: '/api/selfservicevpn/client/get/',
@@ -415,7 +463,7 @@ $(document).ready(function () {
             const uuid = btn.data('row-id');
             if (!confirm('Reset traffic usage counter for this client?')) { return; }
             postApi('/api/selfservicevpn/client/reset_usage/' + uuid, {}, btn, function () {
-                $('#grid-clients').bootgrid('reload');
+                reloadGrid('#grid-clients');
                 loadDashboardStats();
                 showAlert('Client traffic counter reset.', 'ok');
             }, 'Failed to reset client usage');
@@ -434,127 +482,148 @@ $(document).ready(function () {
         });
     });
 
-    // --- Exit Nodes Grid ---
-    const gridExitNodes = $('#grid-exitnodes').UIBootgrid({
-        search: '/api/selfservicevpn/exit_node/search',
-        get: '/api/selfservicevpn/exit_node/get/',
-        set: '/api/selfservicevpn/exit_node/set/',
-        add: '/api/selfservicevpn/exit_node/add/',
-        del: '/api/selfservicevpn/exit_node/del/',
-        toggle: '/api/selfservicevpn/exit_node/toggle/',
-        options: {
-            formatters: {
-                country: function (column, row) {
-                    const flag = row.flag || '';
-                    const label = [row.country_code, row.city].filter(Boolean).join(' / ');
-                    const fam = row.ip_family === 'ipv6_only' ? '<span class="ssvpn-badge ssvpn-badge-info">IPv6</span>'
-                              : (row.ip_family === 'dual_stack' ? '<span class="ssvpn-badge ssvpn-badge-ok">Dual</span>'
-                              : '<span class="ssvpn-badge ssvpn-badge-info">IPv4</span>');
-                    return esc(flag + ' ' + label) + ' ' + fam;
-                },
-                capacity: function (column, row) {
-                    const maxC = Number(row.max_connections || 0);
-                    const curC = Number(row.active_connections || 0);
-                    const maxB = Number(row.max_bandwidth_mbps || 0);
-                    const parts = [];
-                    if (maxC > 0) parts.push(curC + '/' + maxC + ' conn');
-                    if (maxB > 0) parts.push(maxB + ' Mbps');
-                    if (!parts.length) return '<span class="text-muted">Unlimited</span>';
-                    const badge = row.congested === '1' ? ' <span class="ssvpn-badge ssvpn-badge-warn">Congested</span>' : '';
-                    return esc(parts.join(' · ')) + badge;
-                },
-                health: function (column, row) {
-                    if (row.healthy === '1') {
-                        const ms = row.latency_ms ? ' (' + row.latency_ms + 'ms)' : '';
-                        const ips = [row.exit_ip_v4, row.exit_ip_v6].filter(Boolean).join(' / ') || (row.exit_ip || '');
-                        const cls = row.congested === '1' ? 'ssvpn-badge-warn' : 'ssvpn-badge-ok';
-                        const txt = row.congested === '1' ? 'Congested' : 'Healthy';
-                        return '<span class="ssvpn-badge ' + cls + '" title="' + esc(ips) + '">' + txt + ms + '</span>';
+    // --- Exit Nodes Grid (lazy-initialized when tab becomes visible) ---
+    function initExitNodesGrid() {
+        if (INIT_GRIDS['#grid-exitnodes']) return;
+        INIT_GRIDS['#grid-exitnodes'] = true;
+        const gridExitNodes = $('#grid-exitnodes').UIBootgrid({
+            search: '/api/selfservicevpn/exit_node/search',
+            get: '/api/selfservicevpn/exit_node/get/',
+            set: '/api/selfservicevpn/exit_node/set/',
+            add: '/api/selfservicevpn/exit_node/add/',
+            del: '/api/selfservicevpn/exit_node/del/',
+            toggle: '/api/selfservicevpn/exit_node/toggle/',
+            options: {
+                formatters: {
+                    country: function (column, row) {
+                        const flag = row.flag || '';
+                        const label = [row.country_code, row.city].filter(Boolean).join(' / ');
+                        const fam = row.ip_family === 'ipv6_only' ? '<span class="ssvpn-badge ssvpn-badge-info">IPv6</span>'
+                                  : (row.ip_family === 'dual_stack' ? '<span class="ssvpn-badge ssvpn-badge-ok">Dual</span>'
+                                  : '<span class="ssvpn-badge ssvpn-badge-info">IPv4</span>');
+                        return esc(flag + ' ' + label) + ' ' + fam;
+                    },
+                    capacity: function (column, row) {
+                        const maxC = Number(row.max_connections || 0);
+                        const curC = Number(row.active_connections || 0);
+                        const maxB = Number(row.max_bandwidth_mbps || 0);
+                        const parts = [];
+                        if (maxC > 0) parts.push(curC + '/' + maxC + ' conn');
+                        if (maxB > 0) parts.push(maxB + ' Mbps');
+                        if (!parts.length) return '<span class="text-muted">Unlimited</span>';
+                        const badge = row.congested === '1' ? ' <span class="ssvpn-badge ssvpn-badge-warn">Congested</span>' : '';
+                        return esc(parts.join(' · ')) + badge;
+                    },
+                    health: function (column, row) {
+                        if (row.healthy === '1') {
+                            const ms = row.latency_ms ? ' (' + row.latency_ms + 'ms)' : '';
+                            const ips = [row.exit_ip_v4, row.exit_ip_v6].filter(Boolean).join(' / ') || (row.exit_ip || '');
+                            const cls = row.congested === '1' ? 'ssvpn-badge-warn' : 'ssvpn-badge-ok';
+                            const txt = row.congested === '1' ? 'Congested' : 'Healthy';
+                            return '<span class="ssvpn-badge ' + cls + '" title="' + esc(ips) + '">' + txt + ms + '</span>';
+                        }
+                        if (row.healthy === '0') {
+                            return '<span class="ssvpn-badge ssvpn-badge-err" title="' + esc(row.last_error || '') + '">Down</span>';
+                        }
+                        return '<span class="ssvpn-badge ssvpn-badge-warn">Unchecked</span>';
+                    },
+                    exitActions: function (column, row) {
+                        return '<button type="button" class="btn btn-xs btn-info command-test-exit" data-row-id="' + row.uuid + '" title="Test Exit Node Now" aria-label="Test Exit Node"><i class="fa fa-bolt"></i></button> ' +
+                               '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '" title="Edit Exit Node" aria-label="Edit Exit Node"><span class="fa fa-pencil"></span></button> ' +
+                               '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '" title="Delete Exit Node" aria-label="Delete Exit Node"><span class="fa fa-trash-o"></span></button>';
                     }
-                    if (row.healthy === '0') {
-                        return '<span class="ssvpn-badge ssvpn-badge-err" title="' + esc(row.last_error || '') + '">Down</span>';
-                    }
-                    return '<span class="ssvpn-badge ssvpn-badge-warn">Unchecked</span>';
-                },
-                exitActions: function (column, row) {
-                    return '<button type="button" class="btn btn-xs btn-info command-test-exit" data-row-id="' + row.uuid + '" title="Test Exit Node Now" aria-label="Test Exit Node"><i class="fa fa-bolt"></i></button> ' +
-                           '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '" title="Edit Exit Node" aria-label="Edit Exit Node"><span class="fa fa-pencil"></span></button> ' +
-                           '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '" title="Delete Exit Node" aria-label="Delete Exit Node"><span class="fa fa-trash-o"></span></button>';
                 }
             }
-        }
-    });
-
-    gridExitNodes.on('loaded.rs.jquery.bootgrid', function () {
-        gridExitNodes.find('.command-test-exit').off('click').on('click', function () {
-            const btn = $(this);
-            const uuid = btn.data('row-id');
-            postApi('/api/selfservicevpn/exit_node/test/' + uuid, {}, btn, function (res) {
-                $('#grid-exitnodes').bootgrid('reload');
-                loadDashboardStats();
-                if (res && res.result) {
-                    const r = res.result;
-                    showAlert(r.healthy ? ('Exit node healthy — IP: ' + (r.exit_ip || 'n/a') + ' (' + (r.latency_ms || 0) + ' ms)') : ('Exit node probe failed: ' + (r.error || 'unreachable')), r.healthy ? 'ok' : 'err');
-                }
-            }, 'Failed to probe exit node');
         });
-    });
 
-    // --- Portal Users Grid (with User Subscription Export) ---
-    const gridUsers = $('#grid-users').UIBootgrid({
-        search: '/api/selfservicevpn/user/search',
-        get: '/api/selfservicevpn/user/get/',
-        set: '/api/selfservicevpn/user/set/',
-        add: '/api/selfservicevpn/user/add/',
-        del: '/api/selfservicevpn/user/del/',
-        toggle: '/api/selfservicevpn/user/toggle/',
-        options: {
-            formatters: {
-                userActions: function (column, row) {
-                    return '<button type="button" class="btn btn-xs btn-primary command-user-export" data-row-id="' + row.uuid + '" title="All-Devices Subscription QR / URL" aria-label="User Subscription QR"><i class="fa fa-qrcode"></i></button> ' +
-                           '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '" title="Edit User" aria-label="Edit User"><span class="fa fa-pencil"></span></button> ' +
-                           '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '" title="Delete User" aria-label="Delete User"><span class="fa fa-trash-o"></span></button>';
+        gridExitNodes.on('loaded.rs.jquery.bootgrid', function () {
+            gridExitNodes.find('.command-test-exit').off('click').on('click', function () {
+                const btn = $(this);
+                const uuid = btn.data('row-id');
+                postApi('/api/selfservicevpn/exit_node/test/' + uuid, {}, btn, function (res) {
+                    reloadGrid('#grid-exitnodes');
+                    loadDashboardStats();
+                    if (res && res.result) {
+                        const r = res.result;
+                        showAlert(r.healthy ? ('Exit node healthy — IP: ' + (r.exit_ip || 'n/a') + ' (' + (r.latency_ms || 0) + ' ms)') : ('Exit node probe failed: ' + (r.error || 'unreachable')), r.healthy ? 'ok' : 'err');
+                    }
+                }, 'Failed to probe exit node');
+            });
+        });
+    }
+
+    // --- Portal Users Grid (lazy-initialized) ---
+    function initUsersGrid() {
+        if (INIT_GRIDS['#grid-users']) return;
+        INIT_GRIDS['#grid-users'] = true;
+        const gridUsers = $('#grid-users').UIBootgrid({
+            search: '/api/selfservicevpn/user/search',
+            get: '/api/selfservicevpn/user/get/',
+            set: '/api/selfservicevpn/user/set/',
+            add: '/api/selfservicevpn/user/add/',
+            del: '/api/selfservicevpn/user/del/',
+            toggle: '/api/selfservicevpn/user/toggle/',
+            options: {
+                formatters: {
+                    userActions: function (column, row) {
+                        return '<button type="button" class="btn btn-xs btn-primary command-user-export" data-row-id="' + row.uuid + '" title="All-Devices Subscription QR / URL" aria-label="User Subscription QR"><i class="fa fa-qrcode"></i></button> ' +
+                               '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '" title="Edit User" aria-label="Edit User"><span class="fa fa-pencil"></span></button> ' +
+                               '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '" title="Delete User" aria-label="Delete User"><span class="fa fa-trash-o"></span></button>';
+                    }
                 }
             }
-        }
-    });
-
-    gridUsers.on('loaded.rs.jquery.bootgrid', function () {
-        gridUsers.find('.command-user-export').off('click').on('click', function () {
-            const btn = $(this);
-            const uuid = btn.data('row-id');
-            getApi('/api/selfservicevpn/user/export/' + uuid, btn, function (res) {
-                if (!res || res.status !== 'ok') {
-                    showAlert('Could not load user subscription.', 'err');
-                    return;
-                }
-                const url = res.sub_url || res.sub_path || '';
-                $('#user-sub-title').text('All-Devices Subscription: ' + (res.username || uuid));
-                $('#user-sub-url').val(url);
-                renderQr('#qr-user-sub', url);
-                $('#userSubModal').modal('show');
-            }, 'Failed to load user subscription');
         });
-    });
 
-    // --- Mesh Peers & Backups Grids ---
-    $('#grid-meshpeers').UIBootgrid({
-        search: '/api/selfservicevpn/mesh/search',
-        get: '/api/selfservicevpn/mesh/get/',
-        set: '/api/selfservicevpn/mesh/set/',
-        add: '/api/selfservicevpn/mesh/add/',
-        del: '/api/selfservicevpn/mesh/del/',
-        toggle: '/api/selfservicevpn/mesh/toggle/'
-    });
+        gridUsers.on('loaded.rs.jquery.bootgrid', function () {
+            gridUsers.find('.command-user-export').off('click').on('click', function () {
+                const btn = $(this);
+                const uuid = btn.data('row-id');
+                getApi('/api/selfservicevpn/user/export/' + uuid, btn, function (res) {
+                    if (!res || res.status !== 'ok') {
+                        showAlert('Could not load user subscription.', 'err');
+                        return;
+                    }
+                    const url = res.sub_url || res.sub_path || '';
+                    $('#user-sub-title').text('All-Devices Subscription: ' + (res.username || uuid));
+                    $('#user-sub-url').val(url);
+                    renderQr('#qr-user-sub', url);
+                    $('#userSubModal').modal('show');
+                }, 'Failed to load user subscription');
+            });
+        });
+    }
 
-    $('#grid-backups').UIBootgrid({
-        search: '/api/selfservicevpn/backup_server/search',
-        get: '/api/selfservicevpn/backup_server/get/',
-        set: '/api/selfservicevpn/backup_server/set/',
-        add: '/api/selfservicevpn/backup_server/add/',
-        del: '/api/selfservicevpn/backup_server/del/',
-        toggle: '/api/selfservicevpn/backup_server/toggle/'
-    });
+    // --- Mesh Peers & Backups Grids (lazy-initialized) ---
+    function initMeshGrid() {
+        if (INIT_GRIDS['#grid-meshpeers']) return;
+        INIT_GRIDS['#grid-meshpeers'] = true;
+        $('#grid-meshpeers').UIBootgrid({
+            search: '/api/selfservicevpn/mesh/search',
+            get: '/api/selfservicevpn/mesh/get/',
+            set: '/api/selfservicevpn/mesh/set/',
+            add: '/api/selfservicevpn/mesh/add/',
+            del: '/api/selfservicevpn/mesh/del/',
+            toggle: '/api/selfservicevpn/mesh/toggle/'
+        });
+    }
+
+    function initBackupsGrid() {
+        if (INIT_GRIDS['#grid-backups']) return;
+        INIT_GRIDS['#grid-backups'] = true;
+        $('#grid-backups').UIBootgrid({
+            search: '/api/selfservicevpn/backup_server/search',
+            get: '/api/selfservicevpn/backup_server/get/',
+            set: '/api/selfservicevpn/backup_server/set/',
+            add: '/api/selfservicevpn/backup_server/add/',
+            del: '/api/selfservicevpn/backup_server/del/',
+            toggle: '/api/selfservicevpn/backup_server/toggle/'
+        });
+    }
+
+    $('a[href="#tab-exitnodes"]').one('shown.bs.tab', initExitNodesGrid);
+    $('a[href="#tab-mesh"]').one('shown.bs.tab', initMeshGrid);
+    $('a[href="#tab-backups"]').one('shown.bs.tab', initBackupsGrid);
+    $('a[href="#tab-users"]').one('shown.bs.tab', initUsersGrid);
 
     $('#btn-mesh-invite').on('click', function () {
         postApi('/api/selfservicevpn/mesh/create_invite', {}, $(this), function (res) {
@@ -574,8 +643,8 @@ $(document).ready(function () {
         postApi('/api/selfservicevpn/mesh/join', { token: token }, $(this), function (res) {
             if (res && res.status === 'ok') {
                 $('#mesh-join-token').val('');
-                $('#grid-exitnodes').bootgrid('reload');
-                $('#grid-meshpeers').bootgrid('reload');
+                reloadGrid('#grid-exitnodes');
+                reloadGrid('#grid-meshpeers');
                 loadDashboardStats();
                 showAlert('Paired remote mesh router: ' + (res.name || res.peer_id || 'OK'), 'ok');
             } else {
@@ -586,7 +655,7 @@ $(document).ready(function () {
 
     $('#btn-mesh-sync').on('click', function () {
         postApi('/api/selfservicevpn/mesh/sync', {}, $(this), function (res) {
-            $('#grid-exitnodes').bootgrid('reload');
+            reloadGrid('#grid-exitnodes');
             loadDashboardStats();
             showAlert(res && res.status === 'ok' ? 'Mesh sync complete.' : ((res && res.message) || 'Mesh sync finished'), 'info');
         }, 'Failed to sync mesh peers');
@@ -706,7 +775,7 @@ $(document).ready(function () {
         saveFormToEndpoint('/api/selfservicevpn/general/set', 'frm_general_settings', function () {
             postApi('/api/selfservicevpn/service/reconfigure', {}, btn, function () {
                 loadDashboardStats();
-                $('#grid-clients').bootgrid('reload');
+                reloadGrid('#grid-clients');
                 showAlert('General settings saved and services reconfigured.', 'ok');
             }, 'Settings saved, but reconfigure failed');
         }, function () {
@@ -718,16 +787,16 @@ $(document).ready(function () {
     $('#btn-reconfigure').SimpleActionButton({
         onAction: function () {
             loadDashboardStats();
-            $('#grid-clients').bootgrid('reload');
-            $('#grid-exitnodes').bootgrid('reload');
+            reloadGrid('#grid-clients');
+            reloadGrid('#grid-exitnodes');
             showAlert('Services reloaded and configurations synchronized.', 'ok');
         }
     });
 
     $('#btn-check-exits').on('click', function () {
         postApi('/api/selfservicevpn/exit_node/check_all', {}, $(this), function () {
-            $('#grid-exitnodes').bootgrid('reload');
-            $('#grid-clients').bootgrid('reload');
+            reloadGrid('#grid-exitnodes');
+            reloadGrid('#grid-clients');
             loadDashboardStats();
             showAlert('Exit node health probes completed.', 'ok');
         }, 'Exit node health check failed');
@@ -737,7 +806,7 @@ $(document).ready(function () {
         if (!confirm('Import existing Xray, Hysteria2, and AmneziaWG settings from /usr/local/etc into Self-Service VPN config?')) return;
         postApi('/api/selfservicevpn/service/import_live', {}, $(this), function (res) {
             mapDataToFormUI(data_get_map);
-            $('#grid-clients').bootgrid('reload');
+            reloadGrid('#grid-clients');
             loadDashboardStats();
             showAlert((res && res.message) ? res.message : 'Imported live router configs into OPNsense config.xml.', 'ok');
         }, 'Live config import failed');
@@ -834,6 +903,9 @@ $(document).ready(function () {
         <p>{{ lang._('Unified control plane for VLESS+Reality, Hysteria2, AmneziaWG, Residential Exit Nodes & Smart Subscriptions') }}</p>
     </div>
     <div class="ssvpn-header-actions">
+        <label class="ssvpn-adv-toggle" title="Show advanced tabs, obfuscation, mesh, backup & routing options">
+            <input type="checkbox" id="toggle-advanced-mode"> {{ lang._('Advanced') }}
+        </label>
         <button id="btn-refresh-stats" type="button" class="btn btn-sm btn-default">
             <i class="fa fa-refresh"></i> {{ lang._('Refresh') }}
         </button>
@@ -885,12 +957,12 @@ $(document).ready(function () {
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#tab-clients"><i class="fa fa-users"></i> {{ lang._('Clients') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-exitnodes"><i class="fa fa-globe"></i> {{ lang._('Exit Nodes (Residential)') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-mesh"><i class="fa fa-share-alt"></i> {{ lang._('Mesh Network') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-backups"><i class="fa fa-cloud"></i> {{ lang._('Emergency Backup Servers') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-exitnodes"><i class="fa fa-globe"></i> {{ lang._('Exit Nodes') }}</a></li>
+    <li class="ssvpn-advanced-only"><a data-toggle="tab" href="#tab-mesh"><i class="fa fa-share-alt"></i> {{ lang._('Mesh Network') }}</a></li>
+    <li class="ssvpn-advanced-only"><a data-toggle="tab" href="#tab-backups"><i class="fa fa-cloud"></i> {{ lang._('Backup Servers') }}</a></li>
     <li><a data-toggle="tab" href="#tab-users"><i class="fa fa-user-circle"></i> {{ lang._('Portal Users') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-lists"><i class="fa fa-list-alt"></i> {{ lang._('Preset Rule Lists') }}</a></li>
-    <li><a data-toggle="tab" href="#tab-general"><i class="fa fa-cogs"></i> {{ lang._('Server & Portal Settings') }}</a></li>
+    <li class="ssvpn-advanced-only"><a data-toggle="tab" href="#tab-lists"><i class="fa fa-list-alt"></i> {{ lang._('Preset Rule Lists') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-general"><i class="fa fa-cogs"></i> {{ lang._('Settings') }}</a></li>
 </ul>
 
 <div class="tab-content content-box">
@@ -898,33 +970,31 @@ $(document).ready(function () {
     <div id="tab-clients" class="tab-pane fade in active">
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
-                <div class="table-responsive">
-                    <table id="grid-clients" class="table table-condensed table-hover table-striped" data-editDialog="dialogClient">
-                        <thead>
-                            <tr>
-                                <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
-                                <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                                <th data-column-id="name" data-type="string">{{ lang._('Client Name') }}</th>
-                                <th data-column-id="protocols" data-formatter="protocols" data-sortable="false">{{ lang._('Protocols') }}</th>
-                                <th data-column-id="awg_address" data-type="string">{{ lang._('AWG IP') }}</th>
-                                <th data-column-id="effective_exit_label" data-formatter="exitRoute" data-sortable="false">{{ lang._('Active Exit Route') }}</th>
-                                <th data-column-id="quota_gb" data-formatter="traffic" data-sortable="false" data-width="12em">{{ lang._('Online / Traffic') }}</th>
-                                <th data-column-id="expiry_date" data-type="string" data-width="8em">{{ lang._('Expiry') }}</th>
-                                <th data-column-id="commands" data-width="13em" data-formatter="clientActions" data-sortable="false">{{ lang._('Actions') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                        <tfoot>
-                            <tr>
-                                <td></td>
-                                <td>
-                                    <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Client"><span class="fa fa-plus"></span></button>
-                                    <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Clients"><span class="fa fa-trash-o"></span></button>
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                <table id="grid-clients" class="table table-condensed table-hover table-striped" data-editDialog="dialogClient">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="name" data-type="string">{{ lang._('Client Name') }}</th>
+                            <th data-column-id="protocols" data-formatter="protocols" data-sortable="false">{{ lang._('Protocols') }}</th>
+                            <th data-column-id="awg_address" data-type="string">{{ lang._('AWG IP') }}</th>
+                            <th data-column-id="effective_exit_label" data-formatter="exitRoute" data-sortable="false">{{ lang._('Active Exit Route') }}</th>
+                            <th data-column-id="quota_gb" data-formatter="traffic" data-sortable="false" data-width="12em">{{ lang._('Online / Traffic') }}</th>
+                            <th data-column-id="expiry_date" data-type="string" data-width="8em">{{ lang._('Expiry') }}</th>
+                            <th data-column-id="commands" data-width="13em" data-formatter="clientActions" data-sortable="false">{{ lang._('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Client"><span class="fa fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Clients"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
         </div>
     </div>
@@ -939,34 +1009,32 @@ $(document).ready(function () {
                     </button>
                     <span class="text-muted" style="font-size:12px;">Probes SOCKS5/HTTP upstreams with hysteresis and updates 90% spillover status.</span>
                 </div>
-                <div class="table-responsive">
-                    <table id="grid-exitnodes" class="table table-condensed table-hover table-striped" data-editDialog="dialogExitNode">
-                        <thead>
-                            <tr>
-                                <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
-                                <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                                <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
-                                <th data-column-id="country_code" data-formatter="country">{{ lang._('Country / City') }}</th>
-                                <th data-column-id="protocol" data-type="string" data-width="7em">{{ lang._('Proto') }}</th>
-                                <th data-column-id="host" data-type="string">{{ lang._('Proxy Host') }}</th>
-                                <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
-                                <th data-column-id="max_connections" data-formatter="capacity" data-sortable="false">{{ lang._('Limits / Load') }}</th>
-                                <th data-column-id="healthy" data-formatter="health" data-sortable="false">{{ lang._('Health') }}</th>
-                                <th data-column-id="commands" data-width="9em" data-formatter="exitActions" data-sortable="false">{{ lang._('Actions') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                        <tfoot>
-                            <tr>
-                                <td></td>
-                                <td>
-                                    <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Exit Node"><span class="fa fa-plus"></span></button>
-                                    <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Exit Nodes"><span class="fa fa-trash-o"></span></button>
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                <table id="grid-exitnodes" class="table table-condensed table-hover table-striped" data-editDialog="dialogExitNode">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
+                            <th data-column-id="country_code" data-formatter="country">{{ lang._('Country / City') }}</th>
+                            <th data-column-id="protocol" data-type="string" data-width="7em">{{ lang._('Proto') }}</th>
+                            <th data-column-id="host" data-type="string">{{ lang._('Proxy Host') }}</th>
+                            <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
+                            <th data-column-id="max_connections" data-formatter="capacity" data-sortable="false">{{ lang._('Limits / Load') }}</th>
+                            <th data-column-id="healthy" data-formatter="health" data-sortable="false">{{ lang._('Health') }}</th>
+                            <th data-column-id="commands" data-width="9em" data-formatter="exitActions" data-sortable="false">{{ lang._('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Exit Node"><span class="fa fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Exit Nodes"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
         </div>
     </div>
@@ -1007,32 +1075,30 @@ $(document).ready(function () {
                         </div>
                     </div>
                 </div>
-                <div class="table-responsive">
-                    <table id="grid-meshpeers" class="table table-condensed table-hover table-striped" data-editDialog="dialogMeshPeer">
-                        <thead>
-                            <tr>
-                                <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
-                                <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                                <th data-column-id="peer_name" data-type="string">{{ lang._('Peer Name') }}</th>
-                                <th data-column-id="peer_id" data-type="string">{{ lang._('Peer ID') }}</th>
-                                <th data-column-id="peer_api_url" data-type="string">{{ lang._('Peer API URL') }}</th>
-                                <th data-column-id="max_connections" data-type="string" data-width="7em">{{ lang._('Max Conn') }}</th>
-                                <th data-column-id="max_bandwidth_mbps" data-type="string" data-width="7em">{{ lang._('Max Mbps') }}</th>
-                                <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Actions') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                        <tfoot>
-                            <tr>
-                                <td></td>
-                                <td>
-                                    <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Mesh Peer"><span class="fa fa-plus"></span></button>
-                                    <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Mesh Peers"><span class="fa fa-trash-o"></span></button>
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                <table id="grid-meshpeers" class="table table-condensed table-hover table-striped" data-editDialog="dialogMeshPeer">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="peer_name" data-type="string">{{ lang._('Peer Name') }}</th>
+                            <th data-column-id="peer_id" data-type="string">{{ lang._('Peer ID') }}</th>
+                            <th data-column-id="peer_api_url" data-type="string">{{ lang._('Peer API URL') }}</th>
+                            <th data-column-id="max_connections" data-type="string" data-width="7em">{{ lang._('Max Conn') }}</th>
+                            <th data-column-id="max_bandwidth_mbps" data-type="string" data-width="7em">{{ lang._('Max Mbps') }}</th>
+                            <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Mesh Peer"><span class="fa fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Mesh Peers"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
         </div>
     </div>
@@ -1045,32 +1111,30 @@ $(document).ready(function () {
                     <strong>{{ lang._('Emergency Backup Cloudflare Servers:') }}</strong>
                     {{ lang._('Opt-in fallback tier strictly ordered after primary router nodes in Auto-Failover and excluded from Auto-Fastest.') }}
                 </div>
-                <div class="table-responsive">
-                    <table id="grid-backups" class="table table-condensed table-hover table-striped" data-editDialog="dialogBackupServer">
-                        <thead>
-                            <tr>
-                                <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
-                                <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                                <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
-                                <th data-column-id="provider_type" data-type="string">{{ lang._('Type') }}</th>
-                                <th data-column-id="address" data-type="string">{{ lang._('Address') }}</th>
-                                <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
-                                <th data-column-id="priority" data-type="string" data-width="6em">{{ lang._('Priority') }}</th>
-                                <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Actions') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                        <tfoot>
-                            <tr>
-                                <td></td>
-                                <td>
-                                    <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Backup Server"><span class="fa fa-plus"></span></button>
-                                    <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Backup Servers"><span class="fa fa-trash-o"></span></button>
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                <table id="grid-backups" class="table table-condensed table-hover table-striped" data-editDialog="dialogBackupServer">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
+                            <th data-column-id="provider_type" data-type="string">{{ lang._('Type') }}</th>
+                            <th data-column-id="address" data-type="string">{{ lang._('Address') }}</th>
+                            <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
+                            <th data-column-id="priority" data-type="string" data-width="6em">{{ lang._('Priority') }}</th>
+                            <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Backup Server"><span class="fa fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Backup Servers"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
         </div>
     </div>
@@ -1079,32 +1143,30 @@ $(document).ready(function () {
     <div id="tab-users" class="tab-pane fade">
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
-                <div class="table-responsive">
-                    <table id="grid-users" class="table table-condensed table-hover table-striped" data-editDialog="dialogUser">
-                        <thead>
-                            <tr>
-                                <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
-                                <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                                <th data-column-id="username" data-type="string">{{ lang._('Username') }}</th>
-                                <th data-column-id="display_name" data-type="string">{{ lang._('Display Name') }}</th>
-                                <th data-column-id="opnsense_user" data-type="string">{{ lang._('OPNsense Auth User') }}</th>
-                                <th data-column-id="max_clients" data-type="string" data-width="8em">{{ lang._('Max Clients') }}</th>
-                                <th data-column-id="allow_exit_nodes" data-type="string" data-formatter="boolean" data-width="8em">{{ lang._('Exit Nodes') }}</th>
-                                <th data-column-id="commands" data-width="9em" data-formatter="userActions" data-sortable="false">{{ lang._('Actions') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                        <tfoot>
-                            <tr>
-                                <td></td>
-                                <td>
-                                    <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add User"><span class="fa fa-plus"></span></button>
-                                    <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Users"><span class="fa fa-trash-o"></span></button>
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                <table id="grid-users" class="table table-condensed table-hover table-striped" data-editDialog="dialogUser">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
+                            <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="username" data-type="string">{{ lang._('Username') }}</th>
+                            <th data-column-id="display_name" data-type="string">{{ lang._('Display Name') }}</th>
+                            <th data-column-id="opnsense_user" data-type="string">{{ lang._('OPNsense Auth User') }}</th>
+                            <th data-column-id="max_clients" data-type="string" data-width="8em">{{ lang._('Max Clients') }}</th>
+                            <th data-column-id="allow_exit_nodes" data-type="string" data-formatter="boolean" data-width="8em">{{ lang._('Exit Nodes') }}</th>
+                            <th data-column-id="commands" data-width="9em" data-formatter="userActions" data-sortable="false">{{ lang._('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add User"><span class="fa fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Users"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
         </div>
     </div>
@@ -1170,7 +1232,7 @@ $(document).ready(function () {
                     <button id="btn-gen-awg" type="button" class="btn btn-sm btn-default">
                         <i class="fa fa-key"></i> {{ lang._('AWG Server Keypair') }}
                     </button>
-                    <button id="btn-rand-awg" type="button" class="btn btn-sm btn-default">
+                    <button id="btn-rand-awg" type="button" class="btn btn-sm btn-default ssvpn-advanced-only">
                         <i class="fa fa-random"></i> {{ lang._('Randomize AWG Obfuscation') }}
                     </button>
                 </div>

@@ -213,4 +213,13 @@ foreach ($matches as $m) {
     );
 }
 
+// 8. Test outboundTag parity and global protocol flags in ConfigExporter
+assertTrue(ExitNodeResolver::outboundTag('us_east 1') === 'exit-us_east-1', 'outboundTag matches Rust sanitization');
+assertTrue(ExitNodeResolver::outboundTag('---') === 'direct', 'outboundTag returns direct when empty');
+$genOff = array_merge($general, ['xray_enabled' => '0', 'hysteria_enabled' => '0']);
+$clashOff = ConfigExporter::buildClashSubscription($genOff, [['client' => $c, 'exit_node' => $exitNodes['en-us']]]);
+assertTrue(!str_contains($clashOff, 'type: vless') && !str_contains($clashOff, 'type: hysteria2'), 'clash omits globally disabled protocols');
+$sbOff = ConfigExporter::buildSingboxSubscription($genOff, [['client' => $c, 'exit_node' => $exitNodes['en-us']]]);
+assertTrue(!str_contains($sbOff, '"type": "vless"') && !str_contains($sbOff, '"type": "hysteria2"'), 'sing-box omits globally disabled protocols');
+
 echo "ALL PHP UNIT TESTS PASSED\n";

@@ -62,6 +62,7 @@ pub fn apply_congestion_check(
 }
 
 /// Count active PF states targeting `node.host:node.port` on OPNsense/FreeBSD.
+/// Resolves hostnames to numeric IPs and matches both IPv4 `ip:port` and FreeBSD IPv6 `ip[port]` formats.
 pub fn count_active_connections(node: &ExitNodeConfig) -> u32 {
     if node.host.is_empty() || node.port == 0 {
         return 0;
@@ -70,10 +71,21 @@ pub fn count_active_connections(node: &ExitNodeConfig) -> u32 {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
         _ => return 0,
     };
-    let needle = format!("{}:{}", node.host, node.port);
-    let needle_v6 = format!("[{}]:{}", node.host, node.port);
+    let mut needles = vec![
+        format!("{}:{}", node.host, node.port),
+        format!("[{}]:{}", node.host, node.port),
+        format!("{}[{}]", node.host, node.port),
+    ];
+    if let Ok(addrs) = (node.host.as_str(), node.port).to_socket_addrs() {
+        for addr in addrs {
+            let ip = addr.ip().to_string();
+            needles.push(format!("{}:{}", ip, node.port));
+            needles.push(format!("[{}]:{}", ip, node.port));
+            needles.push(format!("{}[{}]", ip, node.port));
+        }
+    }
     out.lines()
-        .filter(|line| line.contains(&needle) || line.contains(&needle_v6))
+        .filter(|line| needles.iter().any(|n| line.contains(n)))
         .count() as u32
 }
 

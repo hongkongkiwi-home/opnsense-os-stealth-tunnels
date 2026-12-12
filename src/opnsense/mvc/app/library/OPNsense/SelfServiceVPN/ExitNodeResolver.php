@@ -220,8 +220,8 @@ class ExitNodeResolver
 
     public static function outboundTag(string $tag): string
     {
-        $clean = preg_replace('/[^a-z0-9\-]/', '', strtolower($tag));
-        return 'exit-' . ($clean !== '' ? $clean : 'node');
+        $clean = trim((string)preg_replace('/[^a-z0-9_\-]/', '-', strtolower($tag)), '-');
+        return $clean === '' ? 'direct' : ('exit-' . $clean);
     }
 
     /**

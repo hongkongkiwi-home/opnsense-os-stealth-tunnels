@@ -50,11 +50,13 @@
         <id>backupserver.tls</id>
         <label>Enable TLS</label>
         <type>checkbox</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>backupserver.fingerprint</id>
         <label>uTLS Fingerprint</label>
         <type>dropdown</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>backupserver.alpn</id>
@@ -67,12 +69,14 @@
         <label>Custom URI (only for Custom Emergency URI)</label>
         <type>text</type>
         <help>Full vless://, trojan://, or hysteria2:// URI when Protocol is set to Custom Emergency URI.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>backupserver.priority</id>
         <label>Backup Priority (Higher = Lower Precedence)</label>
         <type>text</type>
         <help>Backup servers are ordered after primary router nodes in Auto-Failover chains.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>backupserver.allow_self_service</id>
@@ -84,5 +88,6 @@
         <id>backupserver.notes</id>
         <label>Notes</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
 </form>

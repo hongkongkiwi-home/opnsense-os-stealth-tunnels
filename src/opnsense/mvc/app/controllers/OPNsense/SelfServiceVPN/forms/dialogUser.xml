@@ -18,12 +18,14 @@
         <id>user.email</id>
         <label>Email</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>user.opnsense_user</id>
         <label>OPNsense Local Username</label>
         <type>text</type>
         <help>Matches OPNsense System -&gt; Access -&gt; Users account for Local/TOTP Self-Service Portal login (defaults to Username if empty).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>user.max_clients</id>
@@ -46,24 +48,28 @@
         <label>Allowed Exit Nodes (empty = all public)</label>
         <type>select_multiple</type>
         <help>Restrict this user to specific exit nodes, or leave blank to allow all self-service-enabled exit nodes.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>user.allow_backup_servers</id>
         <label>Allow Emergency Backup Servers (Cloudflare)</label>
         <type>checkbox</type>
         <help>When enabled, this user can opt-in to assigned Cloudflare emergency backup servers in their subscriptions and Self-Service Portal (strictly as backup/fallback tier).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>user.allowed_backup_servers</id>
         <label>Allowed Emergency Backup Servers (empty = all public)</label>
         <type>select_multiple</type>
         <help>Restrict this user to specific backup servers, or leave blank to allow all self-service-enabled backup servers when enabled above.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>user.subscription_token</id>
         <label>Subscription Token</label>
         <type>text</type>
         <help>Auto-generated if left blank.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>user.notes</id>

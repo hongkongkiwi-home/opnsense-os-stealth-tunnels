@@ -19,6 +19,12 @@ class ServiceController extends ApiMutableServiceControllerBase
         }
         $backend = new Backend();
         $raw = trim((string)$backend->configdRun('selfservicevpn reconfigure'));
+        $model = new \OPNsense\SelfServiceVPN\General();
+        if ((string)$model->enabled === '1') {
+            $backend->configdRun('selfservicevpn daemon.restart');
+        } else {
+            $backend->configdRun('selfservicevpn stop');
+        }
         $decoded = json_decode($raw, true);
         if (is_array($decoded)) {
             return $decoded;

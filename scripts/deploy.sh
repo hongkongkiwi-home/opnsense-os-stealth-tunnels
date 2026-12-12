@@ -18,8 +18,11 @@ SSH_OPTS="-o ControlMaster=auto -o ControlPath=$CTL_SOCK -o ControlPersist=60"
 trap 'ssh -o ControlPath="$CTL_SOCK" -O exit "$HOST" >/dev/null 2>&1 || true; rm -f "$CTL_SOCK"' EXIT
 
 echo "==> Syncing OPNsense PHP/XML/Volt plugin files to $HOST:/usr/local/ ..."
-COPYFILE_DISABLE=1 tar -C "$REPO_ROOT/src" -cf - . | \
+COPYFILE_DISABLE=1 tar -C "$REPO_ROOT/src" -cf - etc opnsense | \
     ssh $SSH_OPTS "$HOST" "tar --no-same-owner --no-same-permissions -C /usr/local -xf -"
+COPYFILE_DISABLE=1 tar -C "$REPO_ROOT/src/usr" -cf - . | \
+    ssh $SSH_OPTS "$HOST" "tar --no-same-owner --no-same-permissions -C /usr -xf -"
+scp -o ControlPath="$CTL_SOCK" "$SCRIPT_DIR/install-cores.sh" "$HOST:/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/install_cores_impl.sh"
 
 echo "==> Installing executable scripts & Rust daemon binary..."
 scp -o ControlPath="$CTL_SOCK" "$BIN" "$HOST:/usr/local/bin/selfservicevpn-daemon.new"

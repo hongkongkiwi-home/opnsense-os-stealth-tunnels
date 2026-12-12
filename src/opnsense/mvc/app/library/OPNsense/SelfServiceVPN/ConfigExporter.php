@@ -474,9 +474,16 @@ class ConfigExporter
             return '';
         }
 
-        $dnsList = array_values(array_filter(array_map('trim', explode(',', (string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8')))));
-        $dns1 = $dnsList[0] ?? '1.1.1.1';
-        $dns2 = $dnsList[1] ?? '8.8.8.8';
+        if (($general['awg_exit_bridge_enabled'] ?? '0') === '1' && trim((string)($client['exit_node'] ?? '')) !== '') {
+            $gw = trim(explode('/', trim((string)($general['awg_subnet'] ?? '10.66.66.1/24')))[0]) ?: '10.66.66.1';
+            $dns1 = $gw;
+            $dns2 = $gw;
+        } else {
+            $dnsList = array_values(array_filter(array_map('trim', explode(',', (string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8')))));
+            $dns1 = $dnsList[0] ?? '1.1.1.1';
+            $dns2 = $dnsList[1] ?? '8.8.8.8';
+        }
+        $allowedIps = ((string)($general['ipv6_enabled'] ?? '0') === '1') ? ['0.0.0.0/0', '::/0'] : ['0.0.0.0/0'];
         $clientIp = explode('/', trim((string)($client['awg_address'] ?? '')))[0];
         $host = trim((string)($general['public_host'] ?? ''));
         $port = (int)($general['awg_port'] ?? 443);
@@ -491,7 +498,7 @@ class ConfigExporter
             'Jmin' => (string)(int)($general['awg_jmin'] ?? 40),
             'S1' => (string)(int)($general['awg_s1'] ?? 0),
             'S2' => (string)(int)($general['awg_s2'] ?? 0),
-            'allowed_ips' => ['0.0.0.0/0', '::/0'],
+            'allowed_ips' => $allowedIps,
             'client_ip' => $clientIp,
             'client_priv_key' => (string)($client['awg_private_key'] ?? ''),
             'client_pub_key' => (string)($client['awg_public_key'] ?? ''),
@@ -615,7 +622,7 @@ class ConfigExporter
             $ex = $item['exit_node'];
             $suffix = $ex ? (' [' . strtoupper((string)($ex['country_code'] ?? '')) . ']') : '';
 
-            if ((string)($c['enable_vless'] ?? '0') === '1' && !empty($c['vless_uuid'])) {
+            if ((string)($c['enable_vless'] ?? '0') === '1' && (string)($general['xray_enabled'] ?? '1') === '1' && !empty($c['vless_uuid'])) {
                 $pName = $c['name'] . '-VLESS' . $suffix;
                 $names[] = $pName;
                 $proxies[] = [
@@ -657,7 +664,7 @@ class ConfigExporter
                 }
             }
 
-            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && (string)($general['hysteria_enabled'] ?? '1') === '1' && !empty($c['hysteria_password'])) {
                 $pName = $c['name'] . '-Hysteria2' . $suffix;
                 $names[] = $pName;
                 $auth = !empty($c['hysteria_username'])
@@ -900,7 +907,7 @@ class ConfigExporter
             $en = $item['exit_node'] ?? null;
             $suffix = $en !== null && !empty($en['country_code']) ? (' [' . strtoupper((string)$en['country_code']) . ']') : '';
 
-            if ((string)($c['enable_vless'] ?? '0') === '1' && !empty($c['vless_uuid'])) {
+            if ((string)($c['enable_vless'] ?? '0') === '1' && (string)($general['xray_enabled'] ?? '1') === '1' && !empty($c['vless_uuid'])) {
                 $tag = $c['name'] . '-VLESS' . $suffix;
                 $tags[] = $tag;
                 $vlessBase = [
@@ -936,7 +943,7 @@ class ConfigExporter
                 }
             }
 
-            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && (string)($general['hysteria_enabled'] ?? '1') === '1' && !empty($c['hysteria_password'])) {
                 $tag = $c['name'] . '-Hysteria2' . $suffix;
                 $tags[] = $tag;
                 $password = !empty($c['hysteria_username'])
@@ -1059,10 +1066,8 @@ class ConfigExporter
 
         $allTags = array_merge($tags, $backupTags);
         $selectorOutbounds = [];
-        if (!empty($allTags)) {
-            $selectorOutbounds[] = 'Auto-Failover';
-        }
         if (!empty($tags)) {
+            $selectorOutbounds[] = 'Auto-Failover';
             $selectorOutbounds[] = 'Auto-Fastest';
         }
         if (!empty($backupTags)) {
@@ -1073,11 +1078,11 @@ class ConfigExporter
         $groupOutbounds = [
             ['type' => 'selector', 'tag' => 'SelfService-VPN', 'outbounds' => $selectorOutbounds],
         ];
-        if (!empty($allTags)) {
+        if (!empty($tags)) {
             $groupOutbounds[] = [
                 'type' => 'urltest',
                 'tag' => 'Auto-Failover',
-                'outbounds' => $allTags,
+                'outbounds' => $tags,
                 'url' => 'https://www.gstatic.com/generate_204',
                 'interval' => '2m',
                 'tolerance' => 50,
@@ -1108,13 +1113,12 @@ class ConfigExporter
             $outbounds,
             [
                 ['type' => 'direct', 'tag' => 'direct'],
-                ['type' => 'block', 'tag' => 'block'],
             ]
         );
 
         $rules = [];
         if ($blockQuic) {
-            $rules[] = ['protocol' => 'quic', 'outbound' => 'block'];
+            $rules[] = ['protocol' => 'quic', 'action' => 'reject'];
         }
         if ($routingProfile === 'cn_whitelist') {
             $rules[] = ['ip_is_private' => true, 'outbound' => 'direct'];
@@ -1181,7 +1185,7 @@ class ConfigExporter
             $c = $item['client'];
             $en = $item['exit_node'] ?? null;
             $suffix = $en !== null && !empty($en['country_code']) ? (' ' . strtoupper((string)$en['country_code'])) : '';
-            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && (string)($general['hysteria_enabled'] ?? '1') === '1' && !empty($c['hysteria_password'])) {
                 $pName = $c['name'] . '-Hysteria2' . $suffix;
                 $primaryNames[] = $pName;
                 $auth = !empty($c['hysteria_username'])
@@ -1293,12 +1297,11 @@ class ConfigExporter
             $c = $item['client'];
             $en = $item['exit_node'] ?? null;
             $suffix = $en !== null && !empty($en['country_code']) ? (' ' . strtoupper((string)$en['country_code'])) : '';
-            if ((string)($c['enable_vless'] ?? '0') === '1' && !empty($c['vless_uuid'])) {
+            if ((string)($c['enable_vless'] ?? '0') === '1' && (string)($general['xray_enabled'] ?? '1') === '1' && !empty($c['vless_uuid'])) {
                 $tag = $c['name'] . '-VLESS' . $suffix;
                 $lines[] = sprintf(
-                    'vless=%s:%d, method=none, password=%s, obfs=over-tls, obfs-host=%s, reality-base64-pubkey=%s, reality-hex-shortid=%s, vless-flow=xtls-rprx-vision, udp-relay=true, tag=%s',
-                    $host,
-                    $xrayPort,
+                    'vless=%s, method=none, password=%s, obfs=over-tls, obfs-host=%s, reality-base64-pubkey=%s, reality-hex-shortid=%s, vless-flow=xtls-rprx-vision, udp-relay=true, tag=%s',
+                    self::formatHostPort($host, $xrayPort),
                     (string)$c['vless_uuid'],
                     $sni,
                     $pbk,
@@ -1306,15 +1309,14 @@ class ConfigExporter
                     $tag
                 );
             }
-            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && (string)($general['hysteria_enabled'] ?? '1') === '1' && !empty($c['hysteria_password'])) {
                 $tag = $c['name'] . '-Hysteria2' . $suffix;
                 $auth = !empty($c['hysteria_username'])
                     ? ($c['hysteria_username'] . ':' . $c['hysteria_password'])
                     : $c['hysteria_password'];
                 $line = sprintf(
-                    'hysteria2=%s:%d, password=%s, obfs-host=%s, udp-relay=true',
-                    $host,
-                    (int)($general['hysteria_port'] ?? 8443),
+                    'hysteria2=%s, password=%s, obfs-host=%s, udp-relay=true',
+                    self::formatHostPort($host, (int)($general['hysteria_port'] ?? 8443)),
                     $auth,
                     $host
                 );
@@ -1340,9 +1342,8 @@ class ConfigExporter
             }
             if ($bType === 'trojan_ws') {
                 $lines[] = sprintf(
-                    'trojan=%s:%d, password=%s, obfs=%s, obfs-host=%s, obfs-uri=%s, tls-verification=true, udp-relay=true, tag=%s',
-                    $bAddr,
-                    $bPort,
+                    'trojan=%s, password=%s, obfs=%s, obfs-host=%s, obfs-uri=%s, tls-verification=true, udp-relay=true, tag=%s',
+                    self::formatHostPort($bAddr, $bPort),
                     $bUuid,
                     $bTls ? 'wss' : 'ws',
                     $bHost !== '' ? $bHost : $bAddr,
@@ -1351,9 +1352,8 @@ class ConfigExporter
                 );
             } else {
                 $lines[] = sprintf(
-                    'vless=%s:%d, method=none, password=%s, obfs=%s, obfs-host=%s, obfs-uri=%s, tls-verification=true, udp-relay=true, tag=%s',
-                    $bAddr,
-                    $bPort,
+                    'vless=%s, method=none, password=%s, obfs=%s, obfs-host=%s, obfs-uri=%s, tls-verification=true, udp-relay=true, tag=%s',
+                    self::formatHostPort($bAddr, $bPort),
                     $bUuid,
                     $bTls ? 'wss' : 'ws',
                     $bHost !== '' ? $bHost : $bAddr,
@@ -1388,7 +1388,7 @@ class ConfigExporter
             $c = $item['client'];
             $en = $item['exit_node'] ?? null;
             $suffix = $en !== null && !empty($en['country_code']) ? (' ' . strtoupper((string)$en['country_code'])) : '';
-            if ((string)($c['enable_vless'] ?? '0') === '1' && !empty($c['vless_uuid'])) {
+            if ((string)($c['enable_vless'] ?? '0') === '1' && (string)($general['xray_enabled'] ?? '1') === '1' && !empty($c['vless_uuid'])) {
                 $tag = $c['name'] . '-VLESS' . $suffix;
                 $lines[] = sprintf(
                     '%s = VLESS, %s, %d, "%s", transport=tcp, over-tls=true, sni=%s, public-key="%s", short-id="%s", flow=xtls-rprx-vision, udp=true',
@@ -1401,7 +1401,7 @@ class ConfigExporter
                     $sid
                 );
             }
-            if ((string)($c['enable_hysteria'] ?? '0') === '1' && !empty($c['hysteria_password'])) {
+            if ((string)($c['enable_hysteria'] ?? '0') === '1' && (string)($general['hysteria_enabled'] ?? '1') === '1' && !empty($c['hysteria_password'])) {
                 $tag = $c['name'] . '-Hysteria2' . $suffix;
                 $auth = !empty($c['hysteria_username'])
                     ? ($c['hysteria_username'] . ':' . $c['hysteria_password'])

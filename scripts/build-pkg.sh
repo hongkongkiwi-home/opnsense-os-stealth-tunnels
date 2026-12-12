@@ -17,7 +17,10 @@ if [ ! -f "$REPO_ROOT/dist/selfservicevpn-daemon-freebsd-amd64" ]; then
   exit 1
 fi
 
-cp -R "$REPO_ROOT/src/"* "$STAGE/usr/local/"
+cp -R "$REPO_ROOT/src/etc" "$REPO_ROOT/src/opnsense" "$STAGE/usr/local/"
+cp -R "$REPO_ROOT/src/usr/"* "$STAGE/usr/"
+mkdir -p "$STAGE/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN"
+install -m 0755 "$REPO_ROOT/scripts/install-cores.sh" "$STAGE/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/install_cores_impl.sh"
 install -m 0755 "$REPO_ROOT/dist/selfservicevpn-daemon-freebsd-amd64" "$STAGE/usr/local/bin/selfservicevpn-daemon"
 chmod 0755 "$STAGE/usr/local/etc/rc.syshook.d/start/90-selfservicevpn" \
            "$STAGE/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/"* 2>/dev/null || true
@@ -36,8 +39,8 @@ prefix: "/"
 abi: "FreeBSD:14:amd64"
 desc: "Unified 3x-ui style OPNsense plugin + lightweight Rust daemon for VLESS+Reality, Hysteria2, and AmneziaWG with per-client residential exit nodes, failover, connection/bandwidth caps, and toggleable Self-Service Portal."
 scripts: {
-  post-install: "service configd restart >/dev/null 2>&1 || true; /usr/local/opnsense/mvc/script/run_migrations.php >/dev/null 2>&1 || true; /usr/local/etc/rc.syshook.d/start/90-selfservicevpn >/dev/null 2>&1 || true"
-  pre-deinstall: "killall selfservicevpn-daemon >/dev/null 2>&1 || true"
+  post-install: "service configd restart >/dev/null 2>&1 || true; /usr/local/opnsense/mvc/script/run_migrations.php >/dev/null 2>&1 || true; configctl webgui restart >/dev/null 2>&1 || true; /usr/local/etc/rc.syshook.d/start/90-selfservicevpn >/dev/null 2>&1 || true"
+  pre-deinstall: "PID=\$(cat /var/run/selfservicevpn-daemon.pid 2>/dev/null); [ -n \"\$PID\" ] && kill -TERM \"\$PID\" >/dev/null 2>&1 || killall selfservicevpn-daemon >/dev/null 2>&1 || true; rm -f /var/run/selfservicevpn-daemon.pid; pfctl -a selfservicevpn -F all >/dev/null 2>&1 || true"
 }
 EOF
 

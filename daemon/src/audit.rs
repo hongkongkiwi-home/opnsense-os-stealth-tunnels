@@ -151,6 +151,46 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
         );
     }
 
+    // 10. Public Host configured check
+    if g.public_host.trim().is_empty() || g.public_host.trim() == "home.starship.nexus" {
+        add(
+            "cfg_public_host",
+            "warn",
+            "Public Host not customized",
+            "Set your router's public domain or IP under Server & Portal Settings before exporting client configs.".into(),
+        );
+    } else {
+        add("cfg_public_host", "pass", "Public Host configured", g.public_host.clone());
+    }
+
+    // 11. Hysteria2 TLS cert/key existence check
+    if g.hysteria_enabled {
+        let cert_ok = !g.hysteria_cert_path.is_empty() && Path::new(&g.hysteria_cert_path).exists();
+        let key_ok = !g.hysteria_key_path.is_empty() && Path::new(&g.hysteria_key_path).exists();
+        if cert_ok && key_ok {
+            add("hy2_tls_files", "pass", "Hysteria2 TLS cert & key present", g.hysteria_cert_path.clone());
+        } else {
+            add(
+                "hy2_tls_files",
+                "warn",
+                "Hysteria2 TLS cert or key file not found",
+                format!("Checked '{}' and '{}'.", g.hysteria_cert_path, g.hysteria_key_path),
+            );
+        }
+    }
+
+    // 12. PF anchor loaded check
+    match Command::new("pfctl").args(["-a", "selfservicevpn", "-sr"]).output() {
+        Ok(o) if o.status.success() => {
+            let count = String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).count();
+            add("pf_anchor", "pass", "PF anchor loaded", format!("{} filter rule(s) active in anchor 'selfservicevpn'", count));
+        }
+        Ok(o) => {
+            add("pf_anchor", "warn", "PF anchor check failed", String::from_utf8_lossy(&o.stderr).trim().to_string());
+        }
+        Err(_) => {}
+    }
+
     json!({
         "status": "ok",
         "summary": {

@@ -120,7 +120,14 @@ if (!empty($data['awg']['found'])) {
         }
     }
     if (!empty($if['Address'])) {
-        $general->awg_subnet = (string)$if['Address'];
+        $parts = array_filter(array_map('trim', explode(',', (string)$if['Address'])));
+        foreach ($parts as $p) {
+            if (strpos($p, ':') !== false) {
+                $general->awg_subnet_v6 = $p;
+            } else {
+                $general->awg_subnet = $p;
+            }
+        }
     }
     if (!empty($if['ListenPort'])) {
         $general->awg_port = (string)$if['ListenPort'];
@@ -158,6 +165,12 @@ foreach ($data['xray']['clients'] ?? [] as $xc) {
         continue;
     }
     $rawName = (string)($xc['email'] ?? '');
+    if (strpos($rawName, 'mesh:') === 0) {
+        continue;
+    }
+    if (strpos($rawName, 'client:') === 0) {
+        $rawName = substr($rawName, 7);
+    }
     $name = preg_replace('/[^a-zA-Z0-9._-]/', '-', $rawName !== '' ? $rawName : ('xray-' . substr($id, 0, 8)));
     $node = $clientModel->clients->client->Add();
     $node->enabled = '1';
@@ -205,7 +218,14 @@ foreach ($data['awg']['peers'] ?? [] as $idx => $ap) {
     $node->enable_hysteria = '0';
     $node->enable_awg = '1';
     $node->awg_public_key = $pub;
-    $node->awg_address = $addr;
+    $addrParts = array_filter(array_map('trim', explode(',', $addr)));
+    foreach ($addrParts as $apPart) {
+        if (strpos($apPart, ':') !== false) {
+            $node->awg_address_v6 = $apPart;
+        } else {
+            $node->awg_address = $apPart;
+        }
+    }
     if (!empty($ap['PresharedKey'])) {
         $node->awg_preshared_key = (string)$ap['PresharedKey'];
     }

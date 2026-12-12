@@ -137,6 +137,38 @@ pub fn client_block_reason(
     None
 }
 
+/// Same as `client_block_reason`, plus owner `UserConfig` enabled and aggregate `quota_gb` checks.
+pub fn client_block_reason_for_cfg(
+    cfg: &PluginConfig,
+    client: &ClientConfig,
+    usage: &BTreeMap<String, ClientUsage>,
+    now_secs: u64,
+) -> Option<&'static str> {
+    if let Some(reason) = client_block_reason(client, usage, now_secs) {
+        return Some(reason);
+    }
+    if !client.owner_user.is_empty() {
+        if let Some(user) = cfg.users.get(&client.owner_user) {
+            if !user.enabled {
+                return Some("user_disabled");
+            }
+            if user.quota_gb > 0 {
+                let limit = user.quota_gb.saturating_mul(BYTES_PER_GB);
+                let total_used: u64 = cfg
+                    .clients
+                    .values()
+                    .filter(|c| c.owner_user == user.uuid)
+                    .map(|c| usage.get(&c.uuid).map(|u| u.total_bytes()).unwrap_or(0))
+                    .fold(0u64, |acc, v| acc.saturating_add(v));
+                if total_used >= limit {
+                    return Some("user_over_quota");
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn load_usage<P: AsRef<Path>>(path: P) -> BTreeMap<String, ClientUsage> {
     fs::read_to_string(path)
         .ok()
@@ -213,6 +245,27 @@ fn poll_xray_stats(xray_bin: &str, api_port: u16) -> BTreeMap<String, (u64, u64)
     out
 }
 
+/// Decode HTTP/1.1 `Transfer-Encoding: chunked` body (e.g., Go `net/http` responses from Hysteria2).
+pub fn decode_chunked_body(raw_body: &str) -> String {
+    let mut out = String::new();
+    let mut rest = raw_body;
+    while let Some((size_line, after_size)) = rest.split_once("\r\n") {
+        let size_hex = size_line.split(';').next().unwrap_or("").trim();
+        let Ok(len) = usize::from_str_radix(size_hex, 16) else {
+            break;
+        };
+        if len == 0 {
+            break;
+        }
+        if after_size.len() < len {
+            break;
+        }
+        out.push_str(&after_size[..len]);
+        rest = after_size[len..].strip_prefix("\r\n").unwrap_or(&after_size[len..]);
+    }
+    out
+}
+
 /// Poll Hysteria2 HTTP traffic stats (`GET /traffic`).
 /// Returns map of auth_id -> (tx, rx).
 fn poll_hysteria_stats(listen: &str, secret: &str) -> BTreeMap<String, (u64, u64)> {
@@ -233,8 +286,19 @@ fn poll_hysteria_stats(listen: &str, secret: &str) -> BTreeMap<String, (u64, u64
     let mut buf = Vec::new();
     let _ = s.read_to_end(&mut buf);
     let raw = String::from_utf8_lossy(&buf);
-    let Some(body) = raw.split("\r\n\r\n").nth(1) else {
+    let Some((headers, body_raw)) = raw.split_once("\r\n\r\n") else {
         return out;
+    };
+    let is_chunked = headers.lines().any(|l| {
+        let low = l.to_ascii_lowercase();
+        low.starts_with("transfer-encoding:") && low.contains("chunked")
+    });
+    let decoded_body;
+    let body = if is_chunked {
+        decoded_body = decode_chunked_body(body_raw);
+        decoded_body.as_str()
+    } else {
+        body_raw
     };
     let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
         return out;
@@ -367,4 +431,71 @@ pub fn poll_and_update_usage(
     }
 
     newly_over_quota
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_chunked_body_parses_multi_chunk_json() {
+        let chunked = "d\r\n{\"alice\":{\"tx\r\ne\r\n\":10,\"rx\":20}}\r\n0\r\n\r\n";
+        let decoded = decode_chunked_body(chunked);
+        assert_eq!(decoded, "{\"alice\":{\"tx\":10,\"rx\":20}}");
+    }
+
+    #[test]
+    fn client_block_reason_for_cfg_enforces_user_quota_and_disabled_owner() {
+        use crate::config::UserConfig;
+        let mut cfg = PluginConfig::default();
+        cfg.users.insert(
+            "u1".into(),
+            UserConfig {
+                uuid: "u1".into(),
+                enabled: true,
+                quota_gb: 10,
+                ..Default::default()
+            },
+        );
+        let c1 = ClientConfig {
+            uuid: "c1".into(),
+            enabled: true,
+            owner_user: "u1".into(),
+            ..Default::default()
+        };
+        let c2 = ClientConfig {
+            uuid: "c2".into(),
+            enabled: true,
+            owner_user: "u1".into(),
+            ..Default::default()
+        };
+        cfg.clients.insert("c1".into(), c1.clone());
+        cfg.clients.insert("c2".into(), c2);
+
+        let mut usage = BTreeMap::new();
+        usage.insert(
+            "c1".into(),
+            ClientUsage {
+                tx_bytes: 6 * BYTES_PER_GB,
+                ..Default::default()
+            },
+        );
+        usage.insert(
+            "c2".into(),
+            ClientUsage {
+                rx_bytes: 4 * BYTES_PER_GB,
+                ..Default::default()
+            },
+        );
+
+        assert_eq!(
+            client_block_reason_for_cfg(&cfg, &c1, &usage, 1_700_000_000),
+            Some("user_over_quota")
+        );
+        cfg.users.get_mut("u1").unwrap().enabled = false;
+        assert_eq!(
+            client_block_reason_for_cfg(&cfg, &c1, &usage, 1_700_000_000),
+            Some("user_disabled")
+        );
+    }
 }

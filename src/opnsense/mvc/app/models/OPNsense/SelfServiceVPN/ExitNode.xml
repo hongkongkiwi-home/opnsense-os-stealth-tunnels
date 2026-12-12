@@ -99,15 +99,8 @@
                         <block_new>Hard Cap (Reject Excess Connections)</block_new>
                     </OptionValues>
                 </overload_action>
-                <fallback_exit_node type="ModelRelationField">
-                    <Model>
-                        <exitnodes>
-                            <source>OPNsense.SelfServiceVPN.ExitNode</source>
-                            <items>exitnodes.exitnode</items>
-                            <display>name</display>
-                        </exitnodes>
-                    </Model>
-                    <Multiple>N</Multiple>
+                <fallback_exit_node type="TextField">
+                    <Default></Default>
                     <Required>N</Required>
                 </fallback_exit_node>
                 <priority type="IntegerField">
@@ -157,7 +150,7 @@
                     <Default>chrome</Default>
                     <Required>N</Required>
                 </vless_fingerprint>
-                <vless_fallback_port type="PortField">
+                <vless_fallback_port type="TextField">
                     <Default>0</Default>
                     <Required>N</Required>
                 </vless_fallback_port>

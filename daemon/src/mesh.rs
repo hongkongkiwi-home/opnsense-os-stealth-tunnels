@@ -204,9 +204,8 @@ pub fn verify_mesh_signature(
 
 fn rand_bytes<const N: usize>() -> [u8; N] {
     let mut b = [0u8; N];
-    if let Ok(mut f) = fs::File::open("/dev/urandom") {
-        let _ = f.read_exact(&mut b);
-    }
+    let mut f = fs::File::open("/dev/urandom").expect("failed to open /dev/urandom");
+    f.read_exact(&mut b).expect("failed to read /dev/urandom");
     b
 }
 
@@ -223,9 +222,8 @@ fn gen_uuid_v4() -> String {
 
 fn gen_hex_token(byte_len: usize) -> String {
     let mut buf = vec![0u8; byte_len];
-    if let Ok(mut f) = fs::File::open("/dev/urandom") {
-        let _ = f.read_exact(&mut buf);
-    }
+    let mut f = fs::File::open("/dev/urandom").expect("failed to open /dev/urandom");
+    f.read_exact(&mut buf).expect("failed to read /dev/urandom");
     hex_encode(&buf)
 }
 
@@ -353,13 +351,25 @@ fn mesh_node_name(g: &GeneralConfig) -> String {
     }
 }
 
+fn is_loopback_ip(ip: &str) -> bool {
+    ip == "127.0.0.1" || ip == "::1" || ip == "::ffff:127.0.0.1"
+}
+
 fn count_vless_active_conns(g: &GeneralConfig) -> u32 {
     let out = match Command::new("pfctl").arg("-ss").output() {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
         _ => return 0,
     };
-    let needle = format!(":{}", g.xray_port);
-    out.lines().filter(|l| l.contains(&needle)).count() as u32
+    // Only count ESTABLISHED inbound TCP states to the local Xray port, avoiding
+    // unrelated outbound HTTPS connections (-> remote:443).
+    let port_v4 = format!(":{}", g.xray_port);
+    let port_v6 = format!("[{}]", g.xray_port);
+    out.lines()
+        .filter(|l| {
+            let is_inbound = l.contains("<-") && l.contains("ESTABLISHED");
+            is_inbound && (l.contains(&port_v4) || l.contains(&port_v6))
+        })
+        .count() as u32
 }
 
 // ---------------------------------------------------------------------------
@@ -456,6 +466,52 @@ fn find_peer_by_id<'a>(cfg: &'a PluginConfig, peer_id: &str) -> Option<&'a MeshP
         .find(|p| p.enabled && p.peer_id == peer_id)
 }
 
+fn read_http_request(stream: &mut TcpStream) -> Result<String, String> {
+    let mut raw = Vec::with_capacity(2048);
+    let mut chunk = [0u8; 4096];
+    let mut header_end: Option<usize> = None;
+    let mut content_len: usize = 0;
+
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                let take = n.min(MAX_REQUEST_BYTES.saturating_sub(raw.len()));
+                raw.extend_from_slice(&chunk[..take]);
+                if header_end.is_none() {
+                    if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        header_end = Some(pos + 4);
+                        let hdr_str = String::from_utf8_lossy(&raw[..pos]);
+                        for line in hdr_str.lines().skip(1) {
+                            if let Some((k, v)) = line.split_once(':') {
+                                if k.trim().eq_ignore_ascii_case("content-length") {
+                                    content_len = v.trim().parse::<usize>().unwrap_or(0).min(MAX_REQUEST_BYTES);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(hend) = header_end {
+                    if raw.len() >= hend + content_len || raw.len() >= MAX_REQUEST_BYTES {
+                        break;
+                    }
+                } else if raw.len() >= MAX_REQUEST_BYTES {
+                    break;
+                }
+            }
+            Err(ref e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut =>
+            {
+                break;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(String::from_utf8_lossy(&raw).into_owned())
+}
+
 fn handle_mesh_conn(
     mut stream: TcpStream,
     peer_ip: &str,
@@ -466,12 +522,10 @@ fn handle_mesh_conn(
 ) -> Result<(), String> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(6)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(6)));
-    let mut buf = vec![0u8; MAX_REQUEST_BYTES];
-    let n = stream.read(&mut buf).map_err(|e| e.to_string())?;
-    if n == 0 {
+    let req = read_http_request(&mut stream)?;
+    if req.is_empty() {
         return Ok(());
     }
-    let req = String::from_utf8_lossy(&buf[..n]);
     let mut lines = req.lines();
     let first = lines.next().unwrap_or("");
     let mut parts = first.split_whitespace();
@@ -495,7 +549,7 @@ fn handle_mesh_conn(
                 "x-mesh-peer-id" => hdr_peer_id = v.to_string(),
                 "x-mesh-timestamp" => hdr_ts = v.to_string(),
                 "x-mesh-signature" => hdr_sig = v.to_string(),
-                "x-forwarded-for" => {
+                "x-forwarded-for" if is_loopback_ip(peer_ip) => {
                     if let Some(first_ip) = v.split(',').next() {
                         if !first_ip.trim().is_empty() {
                             client_ip = first_ip.trim().to_string();
@@ -800,26 +854,34 @@ fn mesh_http_request(
         for (k, v) in headers {
             cmd.args(["-H", &format!("{}: {}", k, v)]);
         }
-        if let Some(b) = body {
-            cmd.args(["-H", "Content-Type: application/json", "-d", b]);
+        if body.is_some() {
+            cmd.args(["-H", "Content-Type: application/json", "--data-binary", "@-"]);
+            cmd.stdin(std::process::Stdio::piped());
         }
         cmd.arg(full_url);
 
-        if let Ok(out) = cmd.output() {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout).to_string();
-                if let Some((body_s, code_s)) = text.rsplit_once('\n') {
-                    let code = code_s.trim().parse::<u16>().unwrap_or(0);
-                    return Ok((code, body_s.to_string()));
+        if let Ok(mut child) = cmd.spawn() {
+            if let Some(b) = body {
+                if let Some(mut stdin) = child.stdin.take() {
+                    let _ = stdin.write_all(b.as_bytes());
                 }
-                return Ok((200, text));
             }
-            let err = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("HTTPS request via curl failed: {}", err.trim()));
+            if let Ok(out) = child.wait_with_output() {
+                if out.status.success() {
+                    let text = String::from_utf8_lossy(&out.stdout).to_string();
+                    if let Some((body_s, code_s)) = text.rsplit_once('\n') {
+                        let code = code_s.trim().parse::<u16>().unwrap_or(0);
+                        return Ok((code, body_s.to_string()));
+                    }
+                    return Ok((200, text));
+                }
+                let err = String::from_utf8_lossy(&out.stderr);
+                return Err(format!("HTTPS request via curl failed: {}", err.trim()));
+            }
         }
 
-        // Fallback to FreeBSD /usr/bin/fetch for GET requests if curl is absent
-        if method == "GET" && Path::new("/usr/bin/fetch").exists() {
+        // Fallback to FreeBSD /usr/bin/fetch only for unauthenticated GET requests
+        if method == "GET" && headers.is_empty() && Path::new("/usr/bin/fetch").exists() {
             let out = Command::new("/usr/bin/fetch")
                 .args(["-q", "-T", &timeout_secs.to_string(), "-o", "-", full_url])
                 .output()
@@ -1042,7 +1104,10 @@ pub fn cmd_mesh_sync(
                         congested: false,
                     };
                     let mut h = apply_hysteresis(prev_h.as_ref(), raw_probe, 2, 2);
-                    apply_congestion_check(prev_h.as_ref(), &mut h, node);
+                    let mut cap_node = node.clone();
+                    cap_node.max_connections = remote_max_c;
+                    cap_node.max_bandwidth_mbps = remote_max_bw;
+                    apply_congestion_check(prev_h.as_ref(), &mut h, &cap_node);
                     if prev_h.as_ref().map(|p| (p.healthy, p.congested)) != Some((h.healthy, h.congested)) {
                         need_reconfigure = true;
                     }

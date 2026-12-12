@@ -1,6 +1,6 @@
 use crate::config::{ExitNodeConfig, PluginConfig};
 use crate::exitnode::{outbound_tag, resolve_for_client, ExitNodeHealth};
-use crate::usage::{client_block_reason, ClientUsage};
+use crate::usage::{client_block_reason_for_cfg, ClientUsage};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -85,7 +85,7 @@ pub fn render_xray_config(
     }
 
     for client in cfg.clients.values() {
-        if client_block_reason(client, usage, now_secs).is_some() {
+        if client_block_reason_for_cfg(cfg, client, usage, now_secs).is_some() {
             continue;
         }
         let route = resolve_for_client(
@@ -133,6 +133,14 @@ pub fn render_xray_config(
                         "ip": ["::/0"],
                         "outboundTag": route.outbound_tag
                     }));
+                    // Reject IPv4 for IPv6-only exit nodes so traffic does not leak via direct WAN
+                    routing_rules.push(json!({
+                        "type": "field",
+                        "inboundTag": vless_tags,
+                        "user": [email],
+                        "ip": ["0.0.0.0/0"],
+                        "outboundTag": "block"
+                    }));
                 } else {
                     routing_rules.push(json!({
                         "type": "field",
@@ -144,24 +152,24 @@ pub fn render_xray_config(
             }
         }
 
-        if g.awg_exit_bridge_enabled && client.enable_awg && !client.awg_address.is_empty() {
-            if route.outbound_tag != "direct" {
-                let ip = client.awg_address.split('/').next().unwrap_or(&client.awg_address);
+        if g.awg_exit_bridge_enabled && client.enable_awg && !client.awg_address.is_empty()
+            && route.outbound_tag != "direct"
+        {
+            let ip = client.awg_address.split('/').next().unwrap_or(&client.awg_address);
+            routing_rules.push(json!({
+                "type": "field",
+                "inboundTag": ["awg-bridge"],
+                "source": [format!("{}/32", ip)],
+                "outboundTag": route.outbound_tag
+            }));
+            if g.ipv6_enabled && !client.awg_address_v6.is_empty() {
+                let ip6 = client.awg_address_v6.split('/').next().unwrap_or(&client.awg_address_v6);
                 routing_rules.push(json!({
                     "type": "field",
-                    "inboundTag": ["awg-bridge"],
-                    "source": [format!("{}/32", ip)],
+                    "inboundTag": ["awg-bridge-v6"],
+                    "source": [format!("{}/128", ip6)],
                     "outboundTag": route.outbound_tag
                 }));
-                if g.ipv6_enabled && !client.awg_address_v6.is_empty() {
-                    let ip6 = client.awg_address_v6.split('/').next().unwrap_or(&client.awg_address_v6);
-                    routing_rules.push(json!({
-                        "type": "field",
-                        "inboundTag": ["awg-bridge-v6"],
-                        "source": [format!("{}/128", ip6)],
-                        "outboundTag": route.outbound_tag
-                    }));
-                }
             }
         }
     }
@@ -479,7 +487,7 @@ pub fn render_hysteria_yaml(
     let mut has_users = false;
 
     for client in cfg.clients.values() {
-        if client_block_reason(client, usage, now_secs).is_some()
+        if client_block_reason_for_cfg(cfg, client, usage, now_secs).is_some()
             || !client.enable_hysteria
             || client.hysteria_username.is_empty()
         {
@@ -619,7 +627,7 @@ pub fn render_awg_conf(
     out.push_str(&format!("H4 = {}\n", g.awg_h4));
 
     for client in cfg.clients.values() {
-        if client_block_reason(client, usage, now_secs).is_some()
+        if client_block_reason_for_cfg(cfg, client, usage, now_secs).is_some()
             || !client.enable_awg
             || client.awg_public_key.is_empty()
             || client.awg_address.is_empty()
@@ -642,10 +650,37 @@ pub fn render_awg_conf(
     out
 }
 
+fn is_safe_pf_iface(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 16
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn is_safe_pf_host(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 253
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b':')
+}
+
+fn parse_pf_port_range(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let (a, b) = trimmed.split_once('-').or_else(|| trimmed.split_once(':'))?;
+    let p1: u16 = a.trim().parse().ok()?;
+    let p2: u16 = b.trim().parse().ok()?;
+    if p1 == 0 || p2 == 0 || p1 > p2 {
+        return None;
+    }
+    Some(format!("{}:{}", p1, p2))
+}
+
 /// Render PF anchor rules for:
 /// 1) Hysteria2 UDP port hopping (`hysteria_port_hopping`, e.g. `20000-50000` -> `hysteria_port`)
 /// 2) Per-Exit-Node PF connection state caps (`max_connections` to protect against Proxy-Cheap 429s)
 /// 3) AmneziaWG peers assigned to upstream Exit Nodes (TCP tproxy + local DNS allow + strict UDP leak guard)
+///
+/// NOTE: FreeBSD `pfctl` requires translation (`rdr`) rules strictly BEFORE filtering (`pass`/`block`) rules.
 pub fn render_pf_anchor(
     cfg: &PluginConfig,
     health: &BTreeMap<String, ExitNodeHealth>,
@@ -653,24 +688,24 @@ pub fn render_pf_anchor(
     now_secs: u64,
 ) -> String {
     let g = &cfg.general;
-    let mut out = String::from("# Managed by OPNsense Self-Service VPN — PF Anchor\n");
+    let mut rdr_rules: Vec<String> = Vec::new();
+    let mut filter_rules: Vec<String> = Vec::new();
 
     // 1. Hysteria2 UDP port hopping redirect (e.g. "20000-50000" -> 20000:50000)
-    let mport = g.hysteria_port_hopping.trim();
-    if g.hysteria_enabled && !mport.is_empty() {
-        let pf_range = mport.replace('-', ":");
-        if pf_range.contains(':') {
-            out.push_str(&format!(
-                "# Hysteria2 UDP Port Hopping ({} -> {})\n",
-                mport, g.hysteria_port
+    if g.hysteria_enabled && g.hysteria_port > 0 {
+        if let Some(pf_range) = parse_pf_port_range(&g.hysteria_port_hopping) {
+            rdr_rules.push(format!(
+                "# Hysteria2 UDP Port Hopping ({} -> {})",
+                g.hysteria_port_hopping.trim(),
+                g.hysteria_port
             ));
-            out.push_str(&format!(
-                "rdr pass inet proto udp from any to (self) port {} -> 127.0.0.1 port {}\n",
+            rdr_rules.push(format!(
+                "rdr pass inet proto udp from any to (self) port {} -> 127.0.0.1 port {}",
                 pf_range, g.hysteria_port
             ));
             if g.ipv6_enabled {
-                out.push_str(&format!(
-                    "rdr pass inet6 proto udp from any to (self) port {} -> ::1 port {}\n",
+                rdr_rules.push(format!(
+                    "rdr pass inet6 proto udp from any to (self) port {} -> ::1 port {}",
                     pf_range, g.hysteria_port
                 ));
             }
@@ -679,94 +714,204 @@ pub fn render_pf_anchor(
 
     // 2. Per-Exit-Node hard PF connection state cap (prevents provider 429 / suspension)
     for node in cfg.exit_nodes.values() {
-        if !node.enabled || node.host.is_empty() || node.max_connections == 0 {
+        if !node.enabled || node.max_connections == 0 || node.port == 0 || !is_safe_pf_host(&node.host) {
             continue;
         }
         let fam = if node.host.contains(':') { "inet6" } else { "inet" };
-        out.push_str(&format!(
-            "# Exit Node '{}' connection cap ({} max states)\n",
+        filter_rules.push(format!(
+            "# Exit Node '{}' connection cap ({} max states)",
             node.tag, node.max_connections
         ));
-        out.push_str(&format!(
-            "pass out quick {} proto tcp from any to {} port {} keep state (max {})\n",
+        filter_rules.push(format!(
+            "pass out quick {} proto tcp from any to {} port {} keep state (max {})",
             fam, node.host, node.port, node.max_connections
         ));
     }
 
-    if !g.awg_exit_bridge_enabled {
-        return out;
-    }
-
-    let awg_gw_v4 = g.awg_subnet.split('/').next().unwrap_or("10.66.66.1");
-    for client in cfg.clients.values() {
-        if client_block_reason(client, usage, now_secs).is_some()
-            || !client.enable_awg
-            || client.awg_address.is_empty()
-        {
-            continue;
-        }
-        let ip = client.awg_address.split('/').next().unwrap_or(&client.awg_address);
-        let route = resolve_for_client(
-            client,
-            &cfg.exit_nodes,
-            health,
-            &g.exit_failover_policy,
-        );
-        let has_v6 = g.ipv6_enabled && !client.awg_address_v6.is_empty();
-        let ip6 = client.awg_address_v6.split('/').next().unwrap_or(&client.awg_address_v6);
-        let active_family = route
-            .active_exit_uuid
-            .as_ref()
-            .and_then(|u| cfg.exit_nodes.get(u))
-            .map(|n| n.ip_family.as_str())
-            .unwrap_or("dual_stack");
-
-        if route.mode == "block" {
-            out.push_str(&format!(
-                "block drop in quick on {} inet from {}/32 to any\n",
-                g.awg_interface, ip
-            ));
-            if has_v6 {
-                out.push_str(&format!(
-                    "block drop in quick on {} inet6 from {}/128 to any\n",
-                    g.awg_interface, ip6
-                ));
+    if g.awg_exit_bridge_enabled && is_safe_pf_iface(&g.awg_interface) {
+        let awg_gw_v4 = g.awg_subnet.split('/').next().unwrap_or("10.66.66.1");
+        let gw_ok = is_safe_pf_host(awg_gw_v4);
+        for client in cfg.clients.values() {
+            if client_block_reason_for_cfg(cfg, client, usage, now_secs).is_some()
+                || !client.enable_awg
+                || client.awg_address.is_empty()
+            {
+                continue;
             }
-        } else if route.mode == "exit_node" {
-            // Allow local DNS to OPNsense Unbound on the AWG gateway before dropping direct UDP
-            out.push_str(&format!(
-                "pass in quick on {} inet proto udp from {}/32 to {} port 53 keep state\n",
-                g.awg_interface, ip, awg_gw_v4
-            ));
-            if active_family != "ipv6_only" {
-                out.push_str(&format!(
-                    "rdr pass on {} inet proto tcp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }} -> 127.0.0.1 port {}\n",
-                    g.awg_interface, ip, g.awg_exit_tproxy_port
-                ));
-                out.push_str(&format!(
-                    "block drop in quick on {} inet proto udp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }}\n",
+            let ip = client.awg_address.split('/').next().unwrap_or(&client.awg_address);
+            if !is_safe_pf_host(ip) {
+                continue;
+            }
+            let route = resolve_for_client(
+                client,
+                &cfg.exit_nodes,
+                health,
+                &g.exit_failover_policy,
+            );
+            let has_v6 = g.ipv6_enabled && !client.awg_address_v6.is_empty();
+            let ip6 = client.awg_address_v6.split('/').next().unwrap_or(&client.awg_address_v6);
+            let active_family = route
+                .active_exit_uuid
+                .as_ref()
+                .and_then(|u| cfg.exit_nodes.get(u))
+                .map(|n| n.ip_family.as_str())
+                .unwrap_or("dual_stack");
+
+            if route.mode == "block" {
+                filter_rules.push(format!(
+                    "block drop in quick on {} inet from {}/32 to any",
                     g.awg_interface, ip
                 ));
-            }
-            if has_v6 {
-                if active_family == "ipv4_only" {
-                    // Reject IPv6 for IPv4-only exit nodes so clients fall back cleanly to IPv4
-                    out.push_str(&format!(
-                        "block drop in quick on {} inet6 from {}/128 to !{{ fc00::/7, fe80::/10 }}\n",
+                if has_v6 && is_safe_pf_host(ip6) {
+                    filter_rules.push(format!(
+                        "block drop in quick on {} inet6 from {}/128 to any",
                         g.awg_interface, ip6
+                    ));
+                }
+            } else if route.mode == "exit_node" {
+                // Allow local DNS to OPNsense Unbound on the AWG gateway before dropping direct UDP
+                if gw_ok {
+                    filter_rules.push(format!(
+                        "pass in quick on {} inet proto udp from {}/32 to {} port 53 keep state",
+                        g.awg_interface, ip, awg_gw_v4
+                    ));
+                }
+                if active_family == "ipv6_only" {
+                    // Reject IPv4 for IPv6-only exit nodes so traffic does not leak via direct WAN
+                    filter_rules.push(format!(
+                        "block drop in quick on {} inet from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }}",
+                        g.awg_interface, ip
                     ));
                 } else {
-                    out.push_str(&format!(
-                        "rdr pass on {} inet6 proto tcp from {}/128 to !{{ fc00::/7, fe80::/10 }} -> ::1 port {}\n",
-                        g.awg_interface, ip6, g.awg_exit_tproxy_port
+                    if g.awg_exit_tproxy_port > 0 {
+                        rdr_rules.push(format!(
+                            "rdr pass on {} inet proto tcp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }} -> 127.0.0.1 port {}",
+                            g.awg_interface, ip, g.awg_exit_tproxy_port
+                        ));
+                    }
+                    filter_rules.push(format!(
+                        "block drop in quick on {} inet proto udp from {}/32 to !{{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }}",
+                        g.awg_interface, ip
                     ));
-                    out.push_str(&format!(
-                        "block drop in quick on {} inet6 proto udp from {}/128 to !{{ fc00::/7, fe80::/10 }}\n",
-                        g.awg_interface, ip6
-                    ));
+                }
+                if has_v6 && is_safe_pf_host(ip6) {
+                    if active_family == "ipv4_only" {
+                        // Reject IPv6 for IPv4-only exit nodes so clients fall back cleanly to IPv4
+                        filter_rules.push(format!(
+                            "block drop in quick on {} inet6 from {}/128 to !{{ fc00::/7, fe80::/10 }}",
+                            g.awg_interface, ip6
+                        ));
+                    } else {
+                        if g.awg_exit_tproxy_port > 0 {
+                            rdr_rules.push(format!(
+                                "rdr pass on {} inet6 proto tcp from {}/128 to !{{ fc00::/7, fe80::/10 }} -> ::1 port {}",
+                                g.awg_interface, ip6, g.awg_exit_tproxy_port
+                            ));
+                        }
+                        filter_rules.push(format!(
+                            "block drop in quick on {} inet6 proto udp from {}/128 to !{{ fc00::/7, fe80::/10 }}",
+                            g.awg_interface, ip6
+                        ));
+                    }
                 }
             }
         }
     }
+
+    let mut out = String::from("# Managed by OPNsense Self-Service VPN — PF Anchor\n");
+    if !rdr_rules.is_empty() {
+        out.push_str("# Translation rules (must precede filter rules on FreeBSD PF)\n");
+        for line in rdr_rules {
+            out.push_str(&line);
+            out.push('\n');
+        }
+    }
+    if !filter_rules.is_empty() {
+        out.push_str("# Filtering rules\n");
+        for line in filter_rules {
+            out.push_str(&line);
+            out.push('\n');
+        }
+    }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{ClientConfig, ExitNodeConfig, PluginConfig};
+
+    #[test]
+    fn pf_anchor_emits_all_rdr_before_filter_rules_and_validates_tokens() {
+        let mut cfg = PluginConfig::default();
+        cfg.general.hysteria_enabled = true;
+        cfg.general.hysteria_port = 8443;
+        cfg.general.hysteria_port_hopping = "20000-50000".into();
+        cfg.general.awg_exit_bridge_enabled = true;
+        cfg.general.awg_interface = "awg0".into();
+        cfg.general.awg_exit_tproxy_port = 12345;
+        cfg.general.awg_subnet = "10.66.66.1/24".into();
+
+        cfg.exit_nodes.insert(
+            "en1".into(),
+            ExitNodeConfig {
+                uuid: "en1".into(),
+                enabled: true,
+                tag: "us-v6".into(),
+                host: "2001:db8::1".into(),
+                port: 1080,
+                max_connections: 50,
+                ip_family: "ipv6_only".into(),
+                ..Default::default()
+            },
+        );
+        cfg.exit_nodes.insert(
+            "en-bad".into(),
+            ExitNodeConfig {
+                uuid: "en-bad".into(),
+                enabled: true,
+                tag: "bad".into(),
+                host: "1.2.3.4; rm -rf /".into(),
+                port: 1080,
+                max_connections: 50,
+                ..Default::default()
+            },
+        );
+        cfg.clients.insert(
+            "c1".into(),
+            ClientConfig {
+                uuid: "c1".into(),
+                enabled: true,
+                enable_awg: true,
+                awg_address: "10.66.66.2/32".into(),
+                exit_node: "en1".into(),
+                ..Default::default()
+            },
+        );
+        let mut health = BTreeMap::new();
+        health.insert(
+            "en1".into(),
+            ExitNodeHealth {
+                healthy: true,
+                ..Default::default()
+            },
+        );
+
+        let pf = render_pf_anchor(&cfg, &health, &BTreeMap::new(), 1_700_000_000);
+        let mut seen_filter = false;
+        for line in pf.lines() {
+            let l = line.trim();
+            if l.starts_with("pass ") || l.starts_with("block ") {
+                seen_filter = true;
+            }
+            if l.starts_with("rdr ") {
+                assert!(!seen_filter, "rdr appeared after filter rule: {}", l);
+            }
+        }
+        assert!(!pf.contains("rm -rf"), "unsafe exit host was not filtered");
+        assert!(
+            pf.contains("block drop in quick on awg0 inet from 10.66.66.2/32"),
+            "ipv6_only exit node must block IPv4 leak in PF"
+        );
+    }
 }

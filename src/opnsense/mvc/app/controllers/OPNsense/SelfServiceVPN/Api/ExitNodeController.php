@@ -45,7 +45,29 @@ class ExitNodeController extends ApiMutableModelControllerBase
 
     public function getAction($uuid = null)
     {
-        return $this->getBase('exitnode', 'exitnodes.exitnode', $uuid);
+        $res = $this->getBase('exitnode', 'exitnodes.exitnode', $uuid);
+        if (isset($res['exitnode']) && is_array($res['exitnode'])) {
+            $selected = is_string($res['exitnode']['fallback_exit_node'] ?? '')
+                ? trim($res['exitnode']['fallback_exit_node'])
+                : '';
+            $opts = [
+                '' => [
+                    'value' => gettext('None (Use Policy)'),
+                    'selected' => $selected === '' ? 1 : 0,
+                ],
+            ];
+            foreach ($this->getModel()->exitnodes->exitnode->iterateItems() as $eUuid => $en) {
+                if ($uuid !== null && $eUuid === $uuid) {
+                    continue;
+                }
+                $opts[$eUuid] = [
+                    'value' => (string)$en->name,
+                    'selected' => ($selected === $eUuid) ? 1 : 0,
+                ];
+            }
+            $res['exitnode']['fallback_exit_node'] = $opts;
+        }
+        return $res;
     }
 
     public function addAction()

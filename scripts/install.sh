@@ -26,7 +26,10 @@ if [ -z "$SRC_DIR" ]; then
 fi
 
 echo "==> Installing OPNsense MVC/GUI plugin files..."
-cp -R "$SRC_DIR/src/"* /usr/local/
+cp -R "$SRC_DIR/src/etc" "$SRC_DIR/src/opnsense" /usr/local/
+cp -R "$SRC_DIR/src/usr/"* /usr/
+mkdir -p /usr/local/opnsense/scripts/OPNsense/SelfServiceVPN
+install -m 0755 "$SRC_DIR/scripts/install-cores.sh" /usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/install_cores_impl.sh
 
 echo "==> Installing selfservicevpn-daemon (FreeBSD amd64)..."
 if [ -f "$SRC_DIR/dist/selfservicevpn-daemon-freebsd-amd64" ]; then

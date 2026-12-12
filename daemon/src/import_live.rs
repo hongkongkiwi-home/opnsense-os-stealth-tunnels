@@ -31,34 +31,44 @@ fn parse_xray_file(path: &str) -> Value {
     };
 
     let mut port = 443u64;
+    let mut fallback_port = 0u64;
+    let mut saw_primary = false;
     let mut dest = String::new();
     let mut sni = String::new();
     let mut priv_key = String::new();
-    let mut short_ids = Vec::new();
+    let mut short_ids: Vec<String> = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
     let mut clients = Vec::new();
 
     if let Some(inbounds) = v.get("inbounds").and_then(|x| x.as_array()) {
         for ib in inbounds {
             if ib.get("protocol").and_then(|p| p.as_str()) == Some("vless") {
                 if let Some(p) = ib.get("port").and_then(|x| x.as_u64()) {
-                    port = p;
-                }
-                if let Some(rs) = ib
-                    .get("streamSettings")
-                    .and_then(|s| s.get("realitySettings"))
-                {
-                    dest = rs.get("dest").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    priv_key = rs.get("privateKey").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    if let Some(arr) = rs.get("serverNames").and_then(|x| x.as_array()) {
-                        if let Some(first) = arr.first().and_then(|x| x.as_str()) {
-                            sni = first.to_string();
-                        }
+                    if !saw_primary {
+                        port = p;
+                        saw_primary = true;
+                    } else if p != port && fallback_port == 0 {
+                        fallback_port = p;
                     }
-                    if let Some(arr) = rs.get("shortIds").and_then(|x| x.as_array()) {
-                        for sid in arr {
-                            if let Some(s) = sid.as_str() {
-                                if !s.is_empty() {
-                                    short_ids.push(s.to_string());
+                }
+                if dest.is_empty() {
+                    if let Some(rs) = ib
+                        .get("streamSettings")
+                        .and_then(|s| s.get("realitySettings"))
+                    {
+                        dest = rs.get("dest").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                        priv_key = rs.get("privateKey").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                        if let Some(arr) = rs.get("serverNames").and_then(|x| x.as_array()) {
+                            if let Some(first) = arr.first().and_then(|x| x.as_str()) {
+                                sni = first.to_string();
+                            }
+                        }
+                        if let Some(arr) = rs.get("shortIds").and_then(|x| x.as_array()) {
+                            for sid in arr {
+                                if let Some(s) = sid.as_str() {
+                                    if !s.is_empty() && !short_ids.contains(&s.to_string()) {
+                                        short_ids.push(s.to_string());
+                                    }
                                 }
                             }
                         }
@@ -66,12 +76,17 @@ fn parse_xray_file(path: &str) -> Value {
                 }
                 if let Some(arr) = ib.get("settings").and_then(|s| s.get("clients")).and_then(|x| x.as_array()) {
                     for c in arr {
-                        if let Some(id) = c.get("id").and_then(|x| x.as_str()) {
-                            clients.push(json!({
-                                "id": id,
-                                "email": c.get("email").and_then(|x| x.as_str()).unwrap_or("")
-                            }));
+                        let Some(id) = c.get("id").and_then(|x| x.as_str()) else {
+                            continue;
+                        };
+                        let email = c.get("email").and_then(|x| x.as_str()).unwrap_or("");
+                        if email.starts_with("mesh:") || !seen_ids.insert(id.to_string()) {
+                            continue;
                         }
+                        clients.push(json!({
+                            "id": id,
+                            "email": email
+                        }));
                     }
                 }
             }
@@ -81,6 +96,7 @@ fn parse_xray_file(path: &str) -> Value {
     json!({
         "found": true,
         "port": port,
+        "fallback_port": fallback_port,
         "reality_dest": dest,
         "reality_sni": sni,
         "reality_private_key": priv_key,
@@ -206,4 +222,56 @@ fn parse_awg_file(path: &str) -> Value {
         "interface": Value::Object(iface),
         "peers": peers
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_xray_file_keeps_primary_port_dedupes_and_skips_mesh() {
+        let path = format!("/tmp/ssvpn_test_xray_{}.json", std::process::id());
+        let doc = json!({
+            "inbounds": [
+                {
+                    "protocol": "vless",
+                    "port": 443,
+                    "streamSettings": {
+                        "realitySettings": {
+                            "dest": "www.cloudflare.com:443",
+                            "serverNames": ["www.cloudflare.com"],
+                            "privateKey": "PRIV",
+                            "shortIds": ["abcd1234"]
+                        }
+                    },
+                    "settings": {
+                        "clients": [
+                            {"id": "uuid-1", "email": "client:alice"},
+                            {"id": "uuid-m", "email": "mesh:peer-1"}
+                        ]
+                    }
+                },
+                {
+                    "protocol": "vless",
+                    "port": 2053,
+                    "settings": {
+                        "clients": [
+                            {"id": "uuid-1", "email": "client:alice"},
+                            {"id": "uuid-2", "email": "client:bob"}
+                        ]
+                    }
+                }
+            ]
+        });
+        fs::write(&path, doc.to_string()).unwrap();
+        let res = parse_xray_file(&path);
+        let _ = fs::remove_file(&path);
+
+        assert_eq!(res["port"], 443);
+        assert_eq!(res["fallback_port"], 2053);
+        let clients = res["clients"].as_array().unwrap();
+        assert_eq!(clients.len(), 2);
+        assert_eq!(clients[0]["id"], "uuid-1");
+        assert_eq!(clients[1]["id"], "uuid-2");
+    }
 }

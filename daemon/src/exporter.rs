@@ -181,16 +181,28 @@ pub fn decode_amnezia_vpn_uri(uri: &str) -> Result<Value, String> {
 
 pub fn build_amnezia_awg_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) -> Option<String> {
     let conf = build_awg_conf(g, c)?;
-    let dns: Vec<&str> = g.awg_dns.split(',').map(|s| s.trim()).collect();
-    let dns1 = dns.first().copied().unwrap_or("1.1.1.1");
-    let dns2 = dns.get(1).copied().unwrap_or("8.8.8.8");
+    let (dns1, dns2) = if g.awg_exit_bridge_enabled && !c.exit_node.is_empty() {
+        let gw = g.awg_subnet.split('/').next().unwrap_or("10.66.66.1").trim();
+        (gw, gw)
+    } else {
+        let dns: Vec<&str> = g.awg_dns.split(',').map(|s| s.trim()).collect();
+        (
+            dns.first().copied().unwrap_or("1.1.1.1"),
+            dns.get(1).copied().unwrap_or("8.8.8.8"),
+        )
+    };
+    let allowed_ips: Vec<&str> = if g.ipv6_enabled {
+        vec!["0.0.0.0/0", "::/0"]
+    } else {
+        vec!["0.0.0.0/0"]
+    };
     let client_ip = c.awg_address.split('/').next().unwrap_or(&c.awg_address);
 
     let last_config = json!({
         "H1": g.awg_h1, "H2": g.awg_h2, "H3": g.awg_h3, "H4": g.awg_h4,
         "Jc": g.awg_jc.to_string(), "Jmax": g.awg_jmax.to_string(), "Jmin": g.awg_jmin.to_string(),
         "S1": g.awg_s1.to_string(), "S2": g.awg_s2.to_string(),
-        "allowed_ips": ["0.0.0.0/0", "::/0"],
+        "allowed_ips": allowed_ips,
         "client_ip": client_ip,
         "client_priv_key": c.awg_private_key,
         "client_pub_key": c.awg_public_key,
@@ -906,10 +918,8 @@ pub fn build_singbox_subscription(
     all_tags.extend(backup_tags.iter().cloned());
 
     let mut selector_outbounds: Vec<String> = Vec::new();
-    if !all_tags.is_empty() {
-        selector_outbounds.push("Auto-Failover".into());
-    }
     if !tags.is_empty() {
+        selector_outbounds.push("Auto-Failover".into());
         selector_outbounds.push("Auto-Fastest".into());
     }
     if !backup_tags.is_empty() {
@@ -923,11 +933,11 @@ pub fn build_singbox_subscription(
         "tag": "SelfService-VPN",
         "outbounds": selector_outbounds
     })];
-    if !all_tags.is_empty() {
+    if !tags.is_empty() {
         all_outbounds.push(json!({
             "type": "urltest",
             "tag": "Auto-Failover",
-            "outbounds": all_tags,
+            "outbounds": tags,
             "url": "https://www.gstatic.com/generate_204",
             "interval": "2m",
             "tolerance": 50
@@ -955,11 +965,10 @@ pub fn build_singbox_subscription(
     }
     all_outbounds.extend(outbounds);
     all_outbounds.push(json!({ "type": "direct", "tag": "direct" }));
-    all_outbounds.push(json!({ "type": "block", "tag": "block" }));
 
     let mut rules: Vec<Value> = Vec::new();
     if g.sub_block_quic {
-        rules.push(json!({ "protocol": "quic", "outbound": "block" }));
+        rules.push(json!({ "protocol": "quic", "action": "reject" }));
     }
     rules.push(json!({ "ip_is_private": true, "outbound": "direct" }));
     if g.sub_routing_profile == "cn_whitelist" {
@@ -1153,9 +1162,16 @@ pub fn build_qx_subscription(
         if c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
             let tag = format!("{}-VLESS{}", c.name, suffix);
             lines.push(format!(
-                "vless={}:{}, method=none, password={}, obfs=over-tls, obfs-host={}, reality-base64-pubkey={}, reality-hex-shortid={}, vless-flow=xtls-rprx-vision, udp-relay=true, tag={}",
-                g.public_host, g.xray_port, c.vless_uuid, g.xray_reality_sni, g.xray_reality_public_key, sid, tag
+                "vless={}, method=none, password={}, obfs=over-tls, obfs-host={}, reality-base64-pubkey={}, reality-hex-shortid={}, vless-flow=xtls-rprx-vision, udp-relay=true, tag={}",
+                format_host_port(&g.public_host, g.xray_port), c.vless_uuid, g.xray_reality_sni, g.xray_reality_public_key, sid, tag
             ));
+            if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+                let fb_tag = format!("{}-VLESS-{}{}", c.name, g.xray_fallback_port, suffix);
+                lines.push(format!(
+                    "vless={}, method=none, password={}, obfs=over-tls, obfs-host={}, reality-base64-pubkey={}, reality-hex-shortid={}, vless-flow=xtls-rprx-vision, udp-relay=true, tag={}",
+                    format_host_port(&g.public_host, g.xray_fallback_port), c.vless_uuid, g.xray_reality_sni, g.xray_reality_public_key, sid, fb_tag
+                ));
+            }
         }
         if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
             let tag = format!("{}-Hysteria2{}", c.name, suffix);
@@ -1165,8 +1181,8 @@ pub fn build_qx_subscription(
                 c.hysteria_password.clone()
             };
             let mut line = format!(
-                "hysteria2={}:{}, password={}, obfs-host={}, udp-relay=true",
-                g.public_host, g.hysteria_port, auth, g.public_host
+                "hysteria2={}, password={}, obfs-host={}, udp-relay=true",
+                format_host_port(&g.public_host, g.hysteria_port), auth, g.public_host
             );
             if !g.hysteria_obfs_password.is_empty() {
                 line.push_str(&format!(
@@ -1202,16 +1218,17 @@ pub fn build_qx_subscription(
             bs.path.trim()
         };
         let btag = backup_server_label(bs);
+        let bhost_port = format_host_port(baddr, bport);
         let obfs = if bs.tls { "wss" } else { "ws" };
         if btype == "trojan_ws" {
             lines.push(format!(
-                "trojan={}:{}, password={}, obfs={}, obfs-host={}, obfs-uri={}, tls-verification=true, udp-relay=true, tag={}",
-                baddr, bport, buuid, obfs, bhost, bpath, btag
+                "trojan={}, password={}, obfs={}, obfs-host={}, obfs-uri={}, tls-verification=true, udp-relay=true, tag={}",
+                bhost_port, buuid, obfs, bhost, bpath, btag
             ));
         } else {
             lines.push(format!(
-                "vless={}:{}, method=none, password={}, obfs={}, obfs-host={}, obfs-uri={}, tls-verification=true, udp-relay=true, tag={}",
-                baddr, bport, buuid, obfs, bhost, bpath, btag
+                "vless={}, method=none, password={}, obfs={}, obfs-host={}, obfs-uri={}, tls-verification=true, udp-relay=true, tag={}",
+                bhost_port, buuid, obfs, bhost, bpath, btag
             ));
         }
     }
@@ -1250,6 +1267,13 @@ pub fn build_loon_subscription(
                 "{} = VLESS, {}, {}, \"{}\", transport=tcp, over-tls=true, sni={}, public-key=\"{}\", short-id=\"{}\", flow=xtls-rprx-vision, udp=true",
                 tag, g.public_host, g.xray_port, c.vless_uuid, g.xray_reality_sni, g.xray_reality_public_key, sid
             ));
+            if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
+                let fb_tag = format!("{}-VLESS-{}{}", c.name, g.xray_fallback_port, suffix);
+                lines.push(format!(
+                    "{} = VLESS, {}, {}, \"{}\", transport=tcp, over-tls=true, sni={}, public-key=\"{}\", short-id=\"{}\", flow=xtls-rprx-vision, udp=true",
+                    fb_tag, g.public_host, g.xray_fallback_port, c.vless_uuid, g.xray_reality_sni, g.xray_reality_public_key, sid
+                ));
+            }
         }
         if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
             let tag = format!("{}-Hysteria2{}", c.name, suffix);

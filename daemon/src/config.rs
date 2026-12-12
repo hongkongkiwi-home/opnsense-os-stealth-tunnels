@@ -101,7 +101,7 @@ impl Default for GeneralConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            public_host: "home.starship.nexus".into(),
+            public_host: String::new(),
             xray_enabled: true,
             xray_binary: "/usr/local/bin/xray".into(),
             xray_config_path: "/usr/local/etc/xray/config.json".into(),

@@ -9,7 +9,7 @@
         <id>general.public_host</id>
         <label>Public Hostname / Domain</label>
         <type>text</type>
-        <help>Public FQDN or IP used in exported VLESS, Hysteria2, and AmneziaWG client configs (e.g. home.starship.nexus).</help>
+        <help>Public FQDN or IP used in exported VLESS, Hysteria2, and AmneziaWG client configs (e.g. vpn.example.com).</help>
     </field>
 
     <field>
@@ -31,17 +31,20 @@
         <label>VLESS Non-443 Fallback Port (TCP)</label>
         <type>text</type>
         <help>Optional secondary TCP port (e.g. 2053 or 8443) to survive GFW TCP/443 disruption windows. Leave blank or 0 to disable.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.xray_api_port</id>
         <label>Xray Stats API Port (127.0.0.1)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.xray_reality_dest</id>
         <label>Reality Destination</label>
         <type>text</type>
         <help>Target server for Reality camouflage (e.g. www.cloudflare.com:443).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.xray_reality_sni</id>
@@ -65,11 +68,13 @@
         <label>Reality Short IDs</label>
         <type>text</type>
         <help>Comma-separated hex short IDs (e.g. a1b2c3d4).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.xray_fingerprint</id>
         <label>uTLS Fingerprint</label>
         <type>dropdown</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.xray_config_path</id>
@@ -103,6 +108,7 @@
         <label>Hysteria2 UDP Port Hopping Range</label>
         <type>text</type>
         <help>Optional UDP port range (e.g. 20000-50000) redirected via PF to Hysteria2 port and exported as mport to defeat UDP throttling.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.hysteria_cert_path</id>
@@ -123,6 +129,7 @@
         <id>general.hysteria_masquerade_url</id>
         <label>Masquerade Proxy URL</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.hysteria_stats_listen</id>
@@ -162,6 +169,7 @@
         <id>general.awg_interface</id>
         <label>Interface Name</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_port</id>
@@ -172,6 +180,7 @@
         <id>general.awg_subnet</id>
         <label>Server Tunnel Address/CIDR (IPv4)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_subnet_v6</id>
@@ -184,11 +193,13 @@
         <id>general.awg_dns</id>
         <label>Client DNS Servers</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_mtu</id>
         <label>Client MTU</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_private_key</id>
@@ -204,46 +215,55 @@
         <id>general.awg_jc</id>
         <label>Jc (Junk Packet Count)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_jmin</id>
         <label>Jmin (Min Junk Size)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_jmax</id>
         <label>Jmax (Max Junk Size)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_s1</id>
         <label>S1 (Init Padding)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_s2</id>
         <label>S2 (Response Padding)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_h1</id>
         <label>H1 (Init Header)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_h2</id>
         <label>H2 (Response Header)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_h3</id>
         <label>H3 (Cookie Header)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_h4</id>
         <label>H4 (Transport Header)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_config_path</id>
@@ -254,62 +274,73 @@
     <field>
         <type>header</type>
         <label>IPv6 &amp; Dual-Stack</label>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.ipv6_enabled</id>
         <label>Enable IPv6 Dual-Stack</label>
         <type>checkbox</type>
         <help>Keep unchecked if IPv6 is not configured or unreliable on WAN. When enabled, binds IPv4+IPv6 listeners (Xray/Hysteria2) and enables dual-stack AmneziaWG + PF rules.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.ipv6_egress_mode</id>
         <label>Outbound IPv4/IPv6 Egress Mode</label>
         <type>dropdown</type>
         <help>Controls Xray freedom domainStrategy and Hysteria2 direct mode. IPv4 Only prevents timeouts when WAN IPv6 is broken or unconfigured.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <type>header</type>
         <label>GFW Anti-Censorship &amp; Subscription Routing</label>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.sub_routing_profile</id>
         <label>Subscription Routing Profile</label>
         <type>dropdown</type>
         <help>CN Whitelist emits GEOIP/GEOSITE CN direct rules + split-horizon encrypted DoH/Fake-IP DNS in Clash &amp; Sing-Box profiles.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.sub_block_quic</id>
         <label>Block Direct QUIC (UDP/443) in Subscriptions</label>
         <type>checkbox</type>
         <help>Rejects unproxied UDP/443 QUIC in Clash/Sing-Box subscriptions to prevent QUIC SNI leaks and force reliable TLS/TCP fallback.</help>
+        <advanced>true</advanced>
     </field>
 
     <field>
         <type>header</type>
         <label>Upstream Exit Nodes &amp; Failover</label>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.exit_healthcheck_enabled</id>
         <label>Enable Exit Node Health Checks</label>
         <type>checkbox</type>
         <help>Periodically probe upstream residential proxies and automatically fail over unhealthy exit nodes.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.exit_healthcheck_interval</id>
         <label>Health Check Interval (sec)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.exit_failover_policy</id>
         <label>Default Failover Policy</label>
         <type>dropdown</type>
         <help>Behavior when a client's primary exit node fails health checks.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_exit_bridge_enabled</id>
         <label>Enable AmneziaWG Exit-Node Bridge</label>
         <type>checkbox</type>
         <help>Route AmneziaWG peers assigned to an Exit Node through Xray's local dokodemo-door transparent proxy via PF rdr anchor.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.awg_exit_tproxy_port</id>
@@ -333,17 +364,19 @@
         <label>Portal Listen Host</label>
         <type>text</type>
         <help>Bind address (e.g. 127.0.0.1 behind reverse proxy, or 0.0.0.0 for direct).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.portal_listen_port</id>
         <label>Portal Listen Port</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.portal_public_url</id>
         <label>Portal Public Base URL</label>
         <type>text</type>
-        <help>Optional external URL for subscription links (e.g. https://vpn.starship.nexus).</help>
+        <help>Optional external URL for subscription links (e.g. https://vpn.example.com).</help>
     </field>
     <field>
         <id>general.portal_auth_server</id>
@@ -355,75 +388,89 @@
         <id>general.portal_allow_client_create</id>
         <label>Allow Users to Create Clients</label>
         <type>checkbox</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.portal_allow_exit_node_pick</id>
         <label>Allow Users to Select Exit Nodes</label>
         <type>checkbox</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.portal_default_max_clients</id>
         <label>Default Max Clients per User</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
 
     <field>
         <type>header</type>
         <label>Residential Router Mesh REST API (Optional)</label>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_enabled</id>
         <label>Enable Mesh Peer REST API</label>
         <type>checkbox</type>
         <help>Disabled by default. Allows authorized remote OPNsense Self-Service VPN routers to pair via 1-click invite token and use this router as a VLESS+Reality residential exit node (with strict anti-loop direct WAN egress).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_listen_host</id>
         <label>Mesh API Listen Host</label>
         <type>text</type>
         <help>Bind to 127.0.0.1 behind a TLS reverse proxy (Caddy/HAProxy) for encrypted transport.</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_listen_port</id>
         <label>Mesh API Listen Port</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_public_url</id>
         <label>Mesh Public Base URL</label>
         <type>text</type>
         <help>External HTTPS URL encoded into 1-click mesh invite tokens (e.g. https://mesh.home.example.com).</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_node_name</id>
         <label>Local Mesh Node Name</label>
         <type>text</type>
         <help>Friendly name advertised to remote routers when pairing (e.g. "Home-US-Fiber").</help>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_country_code</id>
         <label>Local Mesh Country Code (ISO-2)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_city</id>
         <label>Local Mesh City</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_ip_family</id>
         <label>Local Mesh WAN IP Family</label>
         <type>dropdown</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_max_connections</id>
         <label>Mesh Max Connections (0 = Unlimited)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_max_bandwidth_mbps</id>
         <label>Mesh Max Bandwidth (Mbps, 0 = Unlimited)</label>
         <type>text</type>
+        <advanced>true</advanced>
     </field>
     <field>
         <id>general.mesh_sync_interval</id>

@@ -9,6 +9,12 @@ if [ ! -x "$DAEMON" ]; then
     exit 0
 fi
 
+# Respect plugin enabled flag in /conf/config.xml
+ENABLED=$(/usr/local/bin/php -r 'require_once "config.inc"; echo (string)(new \OPNsense\SelfServiceVPN\General())->enabled;' 2>/dev/null || echo "1")
+if [ "$ENABLED" = "0" ]; then
+    exit 0
+fi
+
 # Stop existing daemon if running
 if [ -f "$PIDFILE" ]; then
     OLD_PID=$(cat "$PIDFILE" 2>/dev/null)
@@ -20,5 +26,7 @@ if [ -f "$PIDFILE" ]; then
 fi
 
 # Render configs on boot and start background healthcheck + optional portal daemon
-"$DAEMON" reconfigure >/dev/null 2>&1 || true
+if [ "${1:-}" != "--no-reconfigure" ]; then
+    "$DAEMON" reconfigure >/dev/null 2>&1 || true
+fi
 /usr/sbin/daemon -f -p "$PIDFILE" "$DAEMON" serve
