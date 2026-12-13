@@ -31,23 +31,23 @@ pub fn has_any_channel(general: &GeneralConfig) -> bool {
             && !general.notify_telegram_chat_id.trim().is_empty())
 }
 
+fn is_valid_telegram_token(token: &str) -> bool {
+    let Some((digits, secret)) = token.split_once(':') else {
+        return false;
+    };
+    !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && !secret.is_empty()
+        && secret.len() <= 128
+        && secret
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
 fn post_json_curl_stdin_url(url: &str, body: &str) -> Result<(), String> {
-    // Pass URL via `-K -` config on stdin and body via temp file? No — keep zero temp files:
-    // Use `curl -K -` with both `url = "..."` and `data-raw = "..."`? Safer for arbitrary JSON:
-    // write body via stdin (`-d @-`) when URL has no secret (webhook), or write Telegram payload
-    // to a 0600 temp file and pass URL via `-K -` stdin so neither token nor payload hits argv.
-    let stage = format!(
-        "/tmp/ssvpn-notify-{}-{}",
-        std::process::id(),
-        now_epoch()
-    );
-    std::fs::write(&stage, body).map_err(|e| format!("write notify payload: {}", e))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&stage, std::fs::Permissions::from_mode(0o600));
-    }
-    let escaped_url = url.replace('\\', "\\\\").replace('"', "\\\"");
+    let stage = crate::create_private_temp_file("notify", ".json", body.as_bytes(), 0o600)?;
+    let stage_str = stage.to_string_lossy().to_string();
+    let escaped_url = curl_escape(url);
     let curl_cfg = format!("url = \"{}\"\n", escaped_url);
 
     let res = Command::new("curl")
@@ -61,7 +61,7 @@ fn post_json_curl_stdin_url(url: &str, body: &str) -> Result<(), String> {
             "-H",
             "Content-Type: application/json",
             "-d",
-            &format!("@{}", stage),
+            &format!("@{}", stage_str),
             "-K",
             "-",
         ])
@@ -118,17 +118,21 @@ pub fn send_notification(
     let tg_token = general.notify_telegram_bot_token.trim();
     let tg_chat = general.notify_telegram_chat_id.trim();
     if !tg_token.is_empty() && !tg_chat.is_empty() {
-        let url = format!("https://api.telegram.org/bot{}/sendMessage", tg_token);
-        let text = format!("[{}] {}\n{}", event.to_uppercase(), title, body);
-        let payload = json!({
-            "chat_id": tg_chat,
-            "text": text,
-            "disable_web_page_preview": true
-        })
-        .to_string();
-        match post_json_curl_stdin_url(&url, &payload) {
-            Ok(()) => sent += 1,
-            Err(e) => errors.push(format!("telegram: {}", e)),
+        if !is_valid_telegram_token(tg_token) {
+            errors.push("telegram: invalid bot token format".into());
+        } else {
+            let url = format!("https://api.telegram.org/bot{}/sendMessage", tg_token);
+            let text = format!("[{}] {}\n{}", event.to_uppercase(), title, body);
+            let payload = json!({
+                "chat_id": tg_chat,
+                "text": text,
+                "disable_web_page_preview": true
+            })
+            .to_string();
+            match post_json_curl_stdin_url(&url, &payload) {
+                Ok(()) => sent += 1,
+                Err(e) => errors.push(format!("telegram: {}", e)),
+            }
         }
     }
 
@@ -231,22 +235,8 @@ pub fn send_smtp_email(
     );
 
     let msg = build_rfc5322_message(&general.smtp_from, to_email, subject, body_text);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.subsec_nanos())
-        .unwrap_or(0);
-    let stage = format!(
-        "/tmp/ssvpn-mail-{}-{}-{}",
-        std::process::id(),
-        now_epoch(),
-        nanos
-    );
-    std::fs::write(&stage, msg.as_bytes()).map_err(|e| format!("write mail payload: {}", e))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&stage, std::fs::Permissions::from_mode(0o600));
-    }
+    let stage_path = crate::create_private_temp_file("mail", ".eml", msg.as_bytes(), 0o600)?;
+    let stage = stage_path.to_string_lossy().to_string();
 
     let mut curl_cfg = format!(
         "url = \"{}\"\nmail-from = \"{}\"\nmail-rcpt = \"{}\"\n",

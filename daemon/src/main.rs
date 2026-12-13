@@ -4,6 +4,7 @@ mod exitnode;
 mod exporter;
 mod import_live;
 mod lists;
+mod lists_sync;
 mod mesh;
 mod notify;
 mod portal;
@@ -29,8 +30,10 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{exit, Command};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 
@@ -39,19 +42,116 @@ const DEFAULT_PF_ANCHOR: &str = "/var/etc/selfservicevpn_pf.conf";
 const FAIL_THRESHOLD: u32 = 2;
 const PASS_THRESHOLD: u32 = 2;
 
-fn write_atomic(path: &str, content: &str, mode: u32) -> Result<(), String> {
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+pub(crate) fn reconfigure_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
+pub(crate) fn temp_suffix() -> String {
+    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut rnd = [0u8; 8];
+    if let Ok(mut f) = fs::File::open("/dev/urandom") {
+        use std::io::Read;
+        let _ = f.read_exact(&mut rnd);
+    }
+    let hex: String = rnd.iter().map(|b| format!("{:02x}", b)).collect();
+    format!("{}-{}-{}", std::process::id(), seq, hex)
+}
+
+pub(crate) fn private_temp_dir() -> PathBuf {
+    let preferred = Path::new("/var/run/selfservicevpn/tmp");
+    let mut ok = false;
+    if fs::create_dir_all(preferred).is_ok() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(preferred, fs::Permissions::from_mode(0o700));
+        }
+        if fs::metadata(preferred).map(|m| m.is_dir()).unwrap_or(false) {
+            ok = true;
+        }
+    }
+    if ok {
+        preferred.to_path_buf()
+    } else {
+        std::env::temp_dir()
+    }
+}
+
+pub(crate) fn create_private_temp_file(label: &str, ext: &str, content: &[u8], mode: u32) -> Result<PathBuf, String> {
+    use std::io::Write;
+    let dir = private_temp_dir();
+    for _ in 0..8 {
+        let path = dir.join(format!("ssvpn-{}-{}{}", label, temp_suffix(), ext));
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(mode);
+        }
+        match opts.open(&path) {
+            Ok(mut f) => {
+                if let Err(e) = f.write_all(content) {
+                    let _ = fs::remove_file(&path);
+                    return Err(format!("write {}: {}", path.display(), e));
+                }
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("create {}: {}", path.display(), e)),
+        }
+    }
+    Err("failed to allocate unique temp file".into())
+}
+
+pub(crate) fn write_atomic_bytes(path: &str, content: &[u8], mode: u32) -> Result<(), String> {
+    use std::io::Write;
     let p = Path::new(path);
     if let Some(parent) = p.parent() {
-        let _ = fs::create_dir_all(parent);
+        if !parent.as_os_str().is_empty() {
+            let _ = fs::create_dir_all(parent);
+        }
     }
-    let tmp = format!("{}.tmp.{}", path, std::process::id());
-    fs::write(&tmp, content).map_err(|e| format!("write {}: {}", tmp, e))?;
+    let tmp = format!("{}.tmp.{}", path, temp_suffix());
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(mode));
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(mode);
     }
-    fs::rename(&tmp, path).map_err(|e| format!("rename {} -> {}: {}", tmp, path, e))
+    let mut f = opts
+        .open(&tmp)
+        .map_err(|e| format!("create {}: {}", tmp, e))?;
+    if let Err(e) = f.write_all(content) {
+        drop(f);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("write {}: {}", tmp, e));
+    }
+    let _ = f.sync_all();
+    drop(f);
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("rename {} -> {}: {}", tmp, path, e));
+    }
+    Ok(())
+}
+
+pub(crate) fn write_atomic(path: &str, content: &str, mode: u32) -> Result<(), String> {
+    write_atomic_bytes(path, content.as_bytes(), mode)
+}
+
+fn is_service_running(name: &str) -> bool {
+    Command::new("service")
+        .args([name, "onestatus"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 fn reload_service(cmd: &str, args: &[&str]) {
@@ -70,14 +170,14 @@ fn sync_or_start_awg(iface: &str, conf_path: &str) {
         let strip = Command::new("awg-quick").args(["strip", conf_path]).output();
         if let Ok(out) = strip {
             if out.status.success() {
-                let tmp_stripped = format!("/tmp/ssvpn_{}_strip.conf", iface);
-                if write_atomic(&tmp_stripped, &String::from_utf8_lossy(&out.stdout), 0o600).is_ok() {
+                if let Ok(stage) = create_private_temp_file(&format!("awg-{}", iface), ".conf", &out.stdout, 0o600) {
+                    let stage_str = stage.to_string_lossy().to_string();
                     let sync_ok = Command::new("awg")
-                        .args(["syncconf", iface, &tmp_stripped])
+                        .args(["syncconf", iface, &stage_str])
                         .status()
                         .map(|s| s.success())
                         .unwrap_or(false);
-                    let _ = fs::remove_file(&tmp_stripped);
+                    let _ = fs::remove_file(&stage);
                     if sync_ok {
                         return;
                     }
@@ -96,6 +196,10 @@ const DEFAULT_HYSTERIA_KEY_SYNC: &str = "/var/db/selfservicevpn_hysteria_key.pem
 /// to form a fullchain when available) and write PEM cert/key (mode 0600) only when changed.
 /// Returns `Ok((found, changed))`.
 fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<(bool, bool), String> {
+    sync_opnsense_cert_inner(config_xml, refid, true)
+}
+
+fn sync_opnsense_cert_inner(config_xml: &str, refid: &str, write_files: bool) -> Result<(bool, bool), String> {
     let target = refid.trim();
     if target.is_empty() {
         return Ok((false, false));
@@ -118,13 +222,13 @@ fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<(bool, bool), Str
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
-                if name == "cert" && stack.len() == 1 {
+                if name == "cert" && stack.len() == 1 && stack[0] == "opnsense" {
                     in_cert = true;
                     cur_refid.clear();
                     cur_crt.clear();
                     cur_prv.clear();
                     cur_caref.clear();
-                } else if name == "ca" && stack.len() == 1 {
+                } else if name == "ca" && stack.len() == 1 && stack[0] == "opnsense" {
                     in_ca = true;
                     cur_refid.clear();
                     cur_crt.clear();
@@ -134,10 +238,20 @@ fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<(bool, bool), Str
             Ok(Event::Text(e)) if in_cert || in_ca => {
                 let txt = e.unescape().unwrap_or_default().to_string();
                 match stack.last().map(|s| s.as_str()) {
-                    Some("refid") => cur_refid = txt,
-                    Some("crt") => cur_crt = txt,
-                    Some("prv") if in_cert => cur_prv = txt,
-                    Some("caref") if in_cert => cur_caref = txt,
+                    Some("refid") => cur_refid.push_str(&txt),
+                    Some("crt") => cur_crt.push_str(&txt),
+                    Some("prv") if in_cert => cur_prv.push_str(&txt),
+                    Some("caref") if in_cert => cur_caref.push_str(&txt),
+                    _ => {}
+                }
+            }
+            Ok(Event::CData(e)) if in_cert || in_ca => {
+                let txt = String::from_utf8_lossy(e.as_ref()).to_string();
+                match stack.last().map(|s| s.as_str()) {
+                    Some("refid") => cur_refid.push_str(&txt),
+                    Some("crt") => cur_crt.push_str(&txt),
+                    Some("prv") if in_cert => cur_prv.push_str(&txt),
+                    Some("caref") if in_cert => cur_caref.push_str(&txt),
                     _ => {}
                 }
             }
@@ -196,13 +310,17 @@ fn sync_opnsense_cert(config_xml: &str, refid: &str) -> Result<(bool, bool), Str
     let old_crt = fs::read_to_string(DEFAULT_HYSTERIA_CERT_SYNC).unwrap_or_default();
     let old_prv = fs::read_to_string(DEFAULT_HYSTERIA_KEY_SYNC).unwrap_or_default();
     let mut changed = false;
-    if old_crt != crt_pem {
-        write_atomic(DEFAULT_HYSTERIA_CERT_SYNC, &crt_pem, 0o600)?;
-        changed = true;
-    }
-    if old_prv != prv_pem {
-        write_atomic(DEFAULT_HYSTERIA_KEY_SYNC, &prv_pem, 0o600)?;
-        changed = true;
+    if write_files {
+        if old_crt != crt_pem {
+            write_atomic(DEFAULT_HYSTERIA_CERT_SYNC, &crt_pem, 0o600)?;
+            changed = true;
+        }
+        if old_prv != prv_pem {
+            write_atomic(DEFAULT_HYSTERIA_KEY_SYNC, &prv_pem, 0o600)?;
+            changed = true;
+        }
+    } else {
+        changed = old_crt != crt_pem || old_prv != prv_pem;
     }
     Ok((true, changed))
 }
@@ -215,19 +333,7 @@ fn validate_with_stage_file(
     bin: &str,
     args_prefix: &[&str],
 ) -> Result<(), String> {
-    let stage = format!(
-        "/tmp/ssvpn-validate-{}-{}-{}{}",
-        label,
-        std::process::id(),
-        now_epoch(),
-        ext
-    );
-    fs::write(&stage, content).map_err(|e| format!("write stage {}: {}", stage, e))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&stage, fs::Permissions::from_mode(mode));
-    }
+    let stage = create_private_temp_file(&format!("validate-{}", label), ext, content.as_bytes(), mode)?;
     let out = Command::new(bin).args(args_prefix).arg(&stage).output();
     let _ = fs::remove_file(&stage);
     match out {
@@ -315,7 +421,7 @@ fn strip_vless_clients(doc: &mut serde_json::Value) -> BTreeMap<String, Vec<serd
                     .get_mut("settings")
                     .and_then(|s| s.get_mut("clients"))
                     .and_then(|c| c.as_array_mut())
-                    .map(|arr| std::mem::take(arr))
+                    .map(std::mem::take)
                     .unwrap_or_default();
                 map.insert(tag, clients);
             }
@@ -412,20 +518,15 @@ fn apply_xray_delta(
                 "settings": { "clients": clients }
             }]
         });
-        let stage = format!(
-            "/tmp/ssvpn-xray-adu-{}-{}-{}.json",
-            tag,
-            std::process::id(),
-            now_epoch()
-        );
-        fs::write(&stage, payload.to_string()).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&stage, fs::Permissions::from_mode(0o600));
-        }
+        let stage = create_private_temp_file(
+            &format!("xray-adu-{}", tag.replace(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_', "_")),
+            ".json",
+            payload.to_string().as_bytes(),
+            0o600,
+        )?;
+        let stage_str = stage.to_string_lossy().to_string();
         let out = Command::new(bin)
-            .args(["api", "adu", &format!("--server={}", server), &stage])
+            .args(["api", "adu", &format!("--server={}", server), &stage_str])
             .output();
         let _ = fs::remove_file(&stage);
         match out {
@@ -451,6 +552,7 @@ fn apply_reconfigure(
     health_file: &str,
     usage_file: &str,
 ) -> Result<Option<String>, String> {
+    let _guard = reconfigure_lock().lock().unwrap_or_else(|e| e.into_inner());
     let mut cfg = load_from_opnsense_xml(config_xml)?;
     if !cfg.general.enabled {
         reload_service("service", &["xray", "stop"]);
@@ -469,10 +571,21 @@ fn apply_reconfigure(
 
     let mut hy_cert_changed = false;
     if cfg.general.hysteria_enabled && !cfg.general.hysteria_cert_ref.is_empty() {
-        if let Ok((true, changed)) = sync_opnsense_cert(config_xml, &cfg.general.hysteria_cert_ref) {
-            cfg.general.hysteria_cert_path = DEFAULT_HYSTERIA_CERT_SYNC.to_string();
-            cfg.general.hysteria_key_path = DEFAULT_HYSTERIA_KEY_SYNC.to_string();
-            hy_cert_changed = changed;
+        match sync_opnsense_cert(config_xml, &cfg.general.hysteria_cert_ref) {
+            Ok((true, changed)) => {
+                cfg.general.hysteria_cert_path = DEFAULT_HYSTERIA_CERT_SYNC.to_string();
+                cfg.general.hysteria_key_path = DEFAULT_HYSTERIA_KEY_SYNC.to_string();
+                hy_cert_changed = changed;
+            }
+            Ok((false, _)) => {
+                return Err(format!(
+                    "hysteria certificate ref '{}' not found in config.xml",
+                    cfg.general.hysteria_cert_ref
+                ));
+            }
+            Err(e) => {
+                return Err(format!("hysteria certificate sync failed: {}", e));
+            }
         }
     }
 
@@ -486,21 +599,34 @@ fn apply_reconfigure(
     let awg_conf = render_awg_conf(&cfg, &usage, now);
     let pf_anchor = render_pf_anchor(&cfg, &health, &usage, now);
 
+    // Validate all enabled services BEFORE mutating any config file or restarting services.
     if cfg.general.xray_enabled {
         validate_xray_config(&cfg.general.xray_binary, &xray_json)?;
+    }
+    if cfg.general.hysteria_enabled {
+        validate_hysteria_prereqs(&cfg)?;
+    }
+    validate_pf_config(&pf_anchor)?;
+
+    if cfg.general.xray_enabled {
         let old_xray = fs::read_to_string(&cfg.general.xray_config_path).unwrap_or_default();
         let delta = if old_xray.is_empty() {
             None
         } else {
             compute_xray_client_delta(&old_xray, &xray_json)
         };
+        let xray_running = is_service_running("xray");
         match delta {
             Some(XrayClientDelta::NoOp) => {
-                // Config is identical; skip restart to preserve active sessions.
+                if !xray_running {
+                    reload_service("service", &["xray", "start"]);
+                }
             }
             Some(XrayClientDelta::ClientsOnly { to_remove, to_add }) => {
                 write_atomic(&cfg.general.xray_config_path, &xray_json, 0o600)?;
-                if let Err(e) = apply_xray_delta(
+                if !xray_running {
+                    reload_service("service", &["xray", "start"]);
+                } else if let Err(e) = apply_xray_delta(
                     &cfg.general.xray_binary,
                     cfg.general.xray_api_port,
                     &to_remove,
@@ -519,13 +645,15 @@ fn apply_reconfigure(
         reload_service("service", &["xray", "stop"]);
     }
     if cfg.general.hysteria_enabled {
-        validate_hysteria_prereqs(&cfg)?;
         let old_hy = fs::read_to_string(&cfg.general.hysteria_config_path).unwrap_or_default();
+        let hy_running = is_service_running("hysteria");
         if old_hy != hy_yaml || hy_cert_changed {
             if old_hy != hy_yaml {
                 write_atomic(&cfg.general.hysteria_config_path, &hy_yaml, 0o600)?;
             }
             reload_service("service", &["hysteria", "restart"]);
+        } else if !hy_running {
+            reload_service("service", &["hysteria", "start"]);
         }
     } else {
         reload_service("service", &["hysteria", "stop"]);
@@ -541,7 +669,6 @@ fn apply_reconfigure(
     {
         reload_service("awg-quick", &["down", &cfg.general.awg_config_path]);
     }
-    validate_pf_config(&pf_anchor)?;
     write_atomic(DEFAULT_PF_ANCHOR, &pf_anchor, 0o644)?;
     let pf_warning = match Command::new("pfctl")
         .args(["-a", "selfservicevpn", "-f", DEFAULT_PF_ANCHOR])
@@ -571,7 +698,7 @@ fn cmd_reconfigure(
     if dry_run {
         let mut cfg = load_from_opnsense_xml(config_xml)?;
         if cfg.general.hysteria_enabled && !cfg.general.hysteria_cert_ref.is_empty() {
-            if let Ok((true, _)) = sync_opnsense_cert(config_xml, &cfg.general.hysteria_cert_ref) {
+            if let Ok((true, _)) = sync_opnsense_cert_inner(config_xml, &cfg.general.hysteria_cert_ref, false) {
                 cfg.general.hysteria_cert_path = DEFAULT_HYSTERIA_CERT_SYNC.to_string();
                 cfg.general.hysteria_key_path = DEFAULT_HYSTERIA_KEY_SYNC.to_string();
             }
@@ -643,7 +770,9 @@ fn cmd_healthcheck_with_mbps(
             h.current_mbps = *mbps;
         }
         apply_congestion_check(prev.get(uuid), &mut h, node);
-        if prev.get(uuid).map(|p| (p.healthy, p.congested)) != Some((h.healthy, h.congested)) {
+        if prev.get(uuid).map(|p| (p.healthy, p.congested, p.using_fallback_port))
+            != Some((h.healthy, h.congested, h.using_fallback_port))
+        {
             changed = true;
             if let Some(prev_h) = prev.get(uuid) {
                 if prev_h.healthy && !h.healthy {
@@ -886,6 +1015,25 @@ fn cmd_serve(config_xml: &str, health_file: &str, usage_file: &str) -> Result<()
         });
     }
 
+    // Background list sync check (every 15 minutes) for subscribed custom & referenced preset lists
+    {
+        let xml_ls = config_xml.to_string();
+        let hf_ls = health_file.to_string();
+        let uf_ls = usage_file.to_string();
+        thread::spawn(move || loop {
+            thread::sleep(Duration::from_secs(900));
+            if let Ok(c) = load_from_opnsense_xml(&xml_ls) {
+                if c.general.lists_auto_sync_enabled {
+                    let (_results, changed) =
+                        lists_sync::sync_lists_for_config(&c, lists::DEFAULT_LISTS_DIR, None, false);
+                    if changed {
+                        let _ = apply_reconfigure(&xml_ls, &hf_ls, &uf_ls);
+                    }
+                }
+            }
+        });
+    }
+
     if cfg.general.portal_enabled {
         run_portal_server(
             config_xml.to_string(),
@@ -911,6 +1059,8 @@ fn main() {
     let mut mesh_token = String::new();
     let mut dry_run = false;
 
+    let mut list_ref = String::new();
+    let mut force_sync = false;
     let mut i = 2;
     while i < args.len() {
         match args[i].as_str() {
@@ -934,6 +1084,14 @@ fn main() {
                 mesh_token = args[i + 1].clone();
                 i += 2;
             }
+            "--list" if i + 1 < args.len() => {
+                list_ref = args[i + 1].clone();
+                i += 2;
+            }
+            "--force" => {
+                force_sync = true;
+                i += 1;
+            }
             "--dry-run" => {
                 dry_run = true;
                 i += 1;
@@ -951,26 +1109,20 @@ fn main() {
         "healthcheck" => cmd_healthcheck(&config_xml, &health_file, &usage_file, true, true),
         "test-exit" => cmd_test_exit(&config_xml, &target_uuid),
         "reset-usage" => cmd_reset_usage(&config_xml, &health_file, &usage_file, &target_uuid),
-        "stats" => {
-            let cfg = load_from_opnsense_xml(&config_xml).unwrap_or_default();
+        "stats" => load_from_opnsense_xml(&config_xml).map(|cfg| {
             println!("{}", collect_stats(&cfg, &health_file, &usage_file));
-            Ok(())
-        }
-        "import-live" => {
-            let cfg = load_from_opnsense_xml(&config_xml).unwrap_or_default();
+        }),
+        "import-live" => load_from_opnsense_xml(&config_xml).map(|cfg| {
             let res = scan_live_configs(
                 &cfg.general.xray_config_path,
                 &cfg.general.hysteria_config_path,
                 &cfg.general.awg_config_path,
             );
             println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
-            Ok(())
-        }
-        "audit" => {
-            let cfg = load_from_opnsense_xml(&config_xml).unwrap_or_default();
+        }),
+        "audit" => load_from_opnsense_xml(&config_xml).map(|cfg| {
             println!("{}", serde_json::to_string_pretty(&run_audit(&cfg)).unwrap_or_default());
-            Ok(())
-        }
+        }),
         "mesh-invite" => mesh::cmd_mesh_invite(&config_xml),
         "mesh-pair" => {
             let tok = if !mesh_token.is_empty() {
@@ -986,12 +1138,52 @@ fn main() {
         "test-reality" => cmd_test_reality(&config_xml),
         "send-invite" => cmd_send_invite(&config_xml, &target_uuid),
         "list-presets" => {
-            println!("{}", serde_json::to_string_pretty(&lists::catalog_json(lists::DEFAULT_LISTS_DIR)).unwrap_or_default());
+            let cfg = load_from_opnsense_xml(&config_xml).unwrap_or_default();
+            let custom_lists: Vec<config::RoutingListConfig> = cfg.routing_lists.values().cloned().collect();
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&lists::catalog_json_with_custom(
+                    lists::DEFAULT_LISTS_DIR,
+                    &custom_lists,
+                ))
+                .unwrap_or_default()
+            );
             Ok(())
         }
+        "sync-lists" => match load_from_opnsense_xml(&config_xml) {
+            Err(e) => Err(e),
+            Ok(cfg) => {
+                let only = if !list_ref.is_empty() {
+                    Some(list_ref.as_str())
+                } else if !target_uuid.is_empty() {
+                    Some(target_uuid.as_str())
+                } else {
+                    None
+                };
+                let (results, changed) = lists_sync::sync_lists_for_config(
+                    &cfg,
+                    lists::DEFAULT_LISTS_DIR,
+                    only,
+                    force_sync || only.is_some(),
+                );
+                if changed {
+                    let _ = apply_reconfigure(&config_xml, &health_file, &usage_file);
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({
+                        "ok": results.iter().all(|r| r.ok),
+                        "changed": changed,
+                        "results": results,
+                    }))
+                    .unwrap_or_default()
+                );
+                Ok(())
+            }
+        },
         "serve" => cmd_serve(&config_xml, &health_file, &usage_file),
         _ => {
-            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|mesh-revoke|send-invite|list-presets|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--dry-run]");
+            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|mesh-revoke|send-invite|list-presets|sync-lists|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--list REF] [--force] [--dry-run]");
             exit(2);
         }
     };
@@ -1177,7 +1369,7 @@ mod tests {
         assert!(xray_str.contains("client:alice-iphone"));
 
         let hy = render_hysteria_yaml(&cfg, &health, &usage, now);
-        assert!(hy.contains("auth.id == 'alice'"));
+        assert!(hy.contains("auth.id == \\\"alice\\\""));
         assert!(hy.contains("outbound: \"exit-us-res\""));
         assert!(hy.contains("type: salamander"));
 
@@ -1500,20 +1692,25 @@ mod tests {
         let xray_on_str = xray_on.to_string();
         assert!(xray_on_str.contains("mesh:peer-uk01"));
         let rules = xray_on["routing"]["rules"].as_array().unwrap();
-        let mesh_rule = rules.iter().find(|r| r["user"].to_string().contains("mesh:peer-uk01")).unwrap();
-        assert_eq!(mesh_rule["outboundTag"], "direct");
+        let mesh_rules: Vec<_> = rules
+            .iter()
+            .filter(|r| r["user"].to_string().contains("mesh:peer-uk01"))
+            .collect();
+        assert_eq!(mesh_rules.len(), 2);
+        assert_eq!(mesh_rules[0]["outboundTag"], "block");
+        assert_eq!(mesh_rules[1]["outboundTag"], "direct");
 
         // Hysteria2 routes vless_reality mesh exit-node clients via the loopback Xray SOCKS5 bridge when Xray is enabled
         let hy = render_hysteria_yaml(&cfg, &health, &usage, now);
         assert!(hy.contains("exit-mesh-peer-uk01") && hy.contains("127.0.0.1:10900"));
-        assert!(hy.contains("auth.id == 'alice'"));
+        assert!(hy.contains("auth.id == \\\"alice\\\""));
 
         // When Xray is disabled, Hysteria2 falls back to direct for vless_reality mesh peers
         let mut cfg_no_xr = cfg.clone();
         cfg_no_xr.general.xray_enabled = false;
         let hy_no_xr = render_hysteria_yaml(&cfg_no_xr, &health, &usage, now);
         assert!(!hy_no_xr.contains("exit-mesh"));
-        assert!(!hy_no_xr.contains("auth.id == 'alice'"));
+        assert!(!hy_no_xr.contains("auth.id == \\\"alice\\\""));
 
         // HMAC-SHA256 signing + verification + tamper + replay drift rejection
         let secret = "test-shared-secret";
@@ -1650,12 +1847,9 @@ mod tests {
         let awg = render_awg_conf(&cfg, &BTreeMap::new(), 1_700_000_000);
         assert!(awg.contains("I1 = <b 0xc0ffee>"));
 
-        // PF anchor: IPv6 nat must appear before pass/block rules
+        // PF anchor: invalid FreeBSD `nat on egress inet6` must NOT be emitted
         let pf = render_pf_anchor(&cfg, &health, &BTreeMap::new(), 1_700_000_000);
-        let nat_pos = pf.find("nat on egress inet6 from fd66:66::1/64").unwrap();
-        if let Some(pass_pos) = pf.find("\npass ") {
-            assert!(nat_pos < pass_pos, "PF nat must precede pass rules");
-        }
+        assert!(!pf.contains("nat on egress inet6"));
 
         // Plain WG export omits AWG obfuscation lines
         let c = cfg.clients.get("c-alice").unwrap();
@@ -1666,7 +1860,7 @@ mod tests {
         let clash = crate::exporter::build_clash_yaml(&cfg.general, &[(c, None)], &[]);
         assert!(clash.contains("rule-providers:") && clash.contains("RULE-SET,openai,SelfService-VPN") && clash.contains("RULE-SET,adblock,REJECT"));
         let sb = build_singbox_subscription(&cfg.general, &[(c, None)], &[]).to_string();
-        assert!(sb.contains("openai.srs") && sb.contains("adblock.srs"));
+        assert!(sb.contains("ai/openai?format=singbox") && sb.contains("adblock?format=singbox"));
 
         // compute_exit_mbps: 10s, 1_250_000 bytes => 1.0 Mbps
         let prev_u = BTreeMap::new();

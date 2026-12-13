@@ -60,7 +60,17 @@ pub const CATEGORIES: &[CategoryMeta] = &[
     CategoryMeta {
         id: "cloud-dev",
         name: "Cloud & Tech Giants",
-        description: "GitHub, Google, Apple, Microsoft, Cloudflare (CIDRs + domains), and AWS.",
+        description: "GitHub, Google, Apple, Microsoft, Cloudflare (CIDRs + domains), AWS, package registries, and VPS clouds.",
+    },
+    CategoryMeta {
+        id: "regional-media",
+        name: "Regional Streaming & Media",
+        description: "Geo-locked regional streaming beyond raw country GeoIP (JP, UK, US, TW/HK, KR).",
+    },
+    CategoryMeta {
+        id: "finance-shopping",
+        name: "Finance, Crypto & Shopping",
+        description: "Geo-fenced crypto exchanges and regional retail/payment platforms.",
     },
 ];
 
@@ -138,7 +148,7 @@ pub const LISTS: &[ListMeta] = &[
         description: "All China IPv4 & IPv6 CIDRs for direct bypass split-tunneling.",
         kind: "cidr",
         default_policy: "DIRECT",
-        include: &[],
+        include: &["cn"],
         builtin: &[],
     },
     ListMeta {
@@ -191,18 +201,18 @@ pub const LISTS: &[ListMeta] = &[
         id: "ai-all",
         category: "ai",
         name: "All AI Services",
-        description: "Combined rule list for OpenAI, Anthropic, Google AI, Copilot, Cursor/Codeium, Perplexity, xAI, and more.",
-        kind: "domain",
+        description: "Combined rule list for OpenAI, Anthropic, Google AI, Copilot, Cursor/Codeium, Perplexity, xAI, and AI media hubs.",
+        kind: "mixed",
         default_policy: "PROXY",
-        include: &["openai", "anthropic", "google-ai", "github-copilot", "cursor-codeium", "perplexity-xai"],
+        include: &["openai", "anthropic", "google-ai", "github-copilot", "cursor-codeium", "perplexity-xai", "ai-media-hubs"],
         builtin: &[],
     },
     ListMeta {
         id: "openai",
         category: "ai",
         name: "OpenAI / ChatGPT",
-        description: "OpenAI, ChatGPT, Sora, API, and CDN domains.",
-        kind: "domain",
+        description: "OpenAI, ChatGPT, Sora, API, CDN domains, and official OpenAI IP JSON ranges.",
+        kind: "mixed",
         default_policy: "PROXY",
         include: &[],
         builtin: &[
@@ -214,11 +224,43 @@ pub const LISTS: &[ListMeta] = &[
         id: "anthropic",
         category: "ai",
         name: "Anthropic / Claude",
-        description: "Anthropic, Claude.ai, Claude API, and asset domains.",
+        description: "Anthropic, Claude.ai, Claude API, asset domains, and official Anthropic CIDRs.",
+        kind: "mixed",
+        default_policy: "PROXY",
+        include: &[],
+        builtin: &[
+            "160.79.104.0/21", "2607:6bc0::/48",
+            "anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com",
+        ],
+    },
+    ListMeta {
+        id: "deepseek-cn-ai",
+        category: "ai",
+        name: "DeepSeek & China AI",
+        description: "DeepSeek, Qwen/DashScope, Kimi/Moonshot, Zhipu/GLM, Ernie, and Doubao domains (default DIRECT).",
+        kind: "domain",
+        default_policy: "DIRECT",
+        include: &[],
+        builtin: &[
+            "bigmodel.cn", "chatglm.cn", "dashscope.aliyuncs.com", "deepseek.com",
+            "doubao.com", "kimi.ai", "moonshot.cn", "qianwen.com", "qwen.ai",
+            "siliconflow.cn", "yiyan.baidu.com", "zhipuai.cn",
+        ],
+    },
+    ListMeta {
+        id: "ai-media-hubs",
+        category: "ai",
+        name: "AI Media & Inference Hubs",
+        description: "Midjourney, Runway, ElevenLabs, Suno, HuggingFace, Replicate, Groq, Together, OpenRouter, Stability AI.",
         kind: "domain",
         default_policy: "PROXY",
         include: &[],
-        builtin: &["anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com"],
+        builtin: &[
+            "civitai.com", "elevenlabs.io", "fal.ai", "fireworks.ai", "groq.com",
+            "hf.co", "hf.space", "huggingface.co", "klingai.com", "luma.ai",
+            "midjourney.com", "openrouter.ai", "replicate.com", "runwayml.com",
+            "stability.ai", "suno.ai", "suno.com", "together.ai", "together.xyz",
+        ],
     },
     ListMeta {
         id: "google-ai",
@@ -360,6 +402,24 @@ pub const LISTS: &[ListMeta] = &[
         ],
     },
     ListMeta { id: "aws", category: "cloud-dev", name: "Amazon Web Services (AWS)", description: "AWS console, CloudFront, S3, and Amazon domains.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["amazon.com", "amazonaws.com", "aws.amazon.com", "awsstatic.com", "cloudfront.net"] },
+    ListMeta { id: "package-registries", category: "cloud-dev", name: "Developer Package Registries", description: "Docker Hub, GHCR, npm, PyPI, crates.io, Go proxy, RubyGems, and Maven Central.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["crates.io", "docker.com", "docker.io", "ghcr.io", "npmjs.com", "npmjs.org", "proxy.golang.org", "pypi.org", "pythonhosted.org", "quay.io", "repo.maven.apache.org", "rubygems.org", "static.crates.io"] },
+    ListMeta { id: "vps-clouds", category: "cloud-dev", name: "VPS & Cloud Providers", description: "Hetzner, DigitalOcean, Vultr, Linode/Akamai, and Oracle Cloud domains.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["digitalocean.com", "hetzner.cloud", "hetzner.com", "linode.com", "oraclecloud.com", "vultr.com"] },
+
+    // --- Social & Gaming additions ---
+    ListMeta { id: "line-kakao", category: "social-gaming", name: "LINE & Kakao", description: "LINE (JP/TW/TH) and KakaoTalk (KR) messaging and CDN domains.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["kakao.com", "kakaocdn.net", "line-apps.com", "line-scdn.net", "line.me", "naver.jp"] },
+    ListMeta { id: "signal", category: "social-gaming", name: "Signal Messenger", description: "Signal encrypted messaging, voice, and CDN domains.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["signal.art", "signal.org", "whispersystems.org"] },
+    ListMeta { id: "vr-meta-quest", category: "social-gaming", name: "Meta Quest / VR", description: "Meta Quest / Oculus store, firmware updates, and VR telemetry domains.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["meta.com", "oculus.com", "oculuscdn.com", "oculusrift.com"] },
+
+    // --- Regional Streaming & Media ---
+    ListMeta { id: "jp-media", category: "regional-media", name: "Japan Streaming & Media", description: "Abema, DMM, Niconico, TVer, U-NEXT, Radiko, Pixiv, NHK Plus, and Crunchyroll JP.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["abema.io", "abema.tv", "ameba.jp", "dmm.co.jp", "dmm.com", "nhk.or.jp", "nicovideo.jp", "nimg.jp", "pixiv.net", "pximg.net", "radiko.jp", "tver.jp", "unext.jp", "video.unext.jp"] },
+    ListMeta { id: "uk-media", category: "regional-media", name: "UK Streaming & Media", description: "BBC iPlayer, ITVX, Channel 4, Sky Go, and NowTV UK domains.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["bbc.co.uk", "bbc.com", "bbci.co.uk", "channel4.com", "itv.com", "itvstatic.com", "nowtv.com", "sky.com"] },
+    ListMeta { id: "us-media", category: "regional-media", name: "US Streaming & Media", description: "Hulu, Peacock, Paramount+, ESPN+, Crunchyroll, and Sling TV.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["crunchyroll.com", "espn.com", "hulu.com", "huluim.com", "paramountplus.com", "peacocktv.com", "sling.com", "vrv.co"] },
+    ListMeta { id: "tw-hk-media", category: "regional-media", name: "Taiwan & Hong Kong Media", description: "Bahamut Anime, Viu, ViuTV, myTV SUPER, and KKTV.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["bahamut.com.tw", "gamer.com.tw", "kktv.me", "mytvsuper.com", "viu.com", "viu.tv"] },
+    ListMeta { id: "kr-media", category: "regional-media", name: "South Korea Streaming & Media", description: "TVING, Wavve, Coupang Play, Watcha, and AfreecaTV/SOOP.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["afreecatv.com", "coupangplay.com", "sooplive.co.kr", "tving.com", "watcha.com", "wavve.com"] },
+
+    // --- Finance, Crypto & Shopping ---
+    ListMeta { id: "crypto-exchanges", category: "finance-shopping", name: "Crypto Exchanges", description: "Geo-fenced cryptocurrency exchanges (Binance, Coinbase, Kraken, Bybit, OKX, Bitget).", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["binance.com", "bitget.com", "bybit.com", "coinbase.com", "crypto.com", "gate.io", "kraken.com", "kucoin.com", "okx.com"] },
+    ListMeta { id: "jp-shopping", category: "finance-shopping", name: "Japan Retail & Payments", description: "Rakuten, Mercari, Yahoo! Japan, PayPay, and Amazon.co.jp domains.", kind: "domain", default_policy: "PROXY", include: &[], builtin: &["amazon.co.jp", "mercari.com", "mercari.jp", "paypay.ne.jp", "rakuten.co.jp", "yahoo.co.jp", "yimg.jp"] },
 ];
 
 pub fn is_valid_slug(s: &str) -> bool {
@@ -376,7 +436,7 @@ pub fn find_meta(category: &str, id: &str) -> Option<&'static ListMeta> {
     LISTS.iter().find(|m| m.category == category && m.id == id)
 }
 
-fn find_meta_by_id(id: &str) -> Option<&'static ListMeta> {
+pub fn find_meta_by_id(id: &str) -> Option<&'static ListMeta> {
     LISTS.iter().find(|m| m.id == id)
 }
 
@@ -456,12 +516,110 @@ pub fn resolve_list_entries(
     Some((meta, set.into_iter().collect()))
 }
 
-fn is_cidr(entry: &str) -> bool {
-    entry.contains('/') || entry.contains(':')
+pub fn split_domain_entry(entry: &str) -> (&'static str, &str) {
+    if let Some(rest) = entry.strip_prefix("full:") {
+        ("full", rest.trim())
+    } else if let Some(rest) = entry.strip_prefix("keyword:") {
+        ("keyword", rest.trim())
+    } else if let Some(rest) = entry.strip_prefix("regexp:") {
+        ("regexp", rest.trim())
+    } else if let Some(rest) = entry.strip_prefix("domain:") {
+        ("domain", rest.trim())
+    } else {
+        ("domain", entry.trim())
+    }
 }
 
-fn is_ipv6_cidr(entry: &str) -> bool {
-    entry.contains(':')
+pub fn split_entries_by_type(entries: &[String]) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let mut v4 = Vec::new();
+    let mut v6 = Vec::new();
+    let mut domains = Vec::new();
+    for e in entries {
+        let t = e.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if t.starts_with("full:") || t.starts_with("keyword:") || t.starts_with("regexp:") || t.starts_with("domain:") {
+            domains.push(t.to_string());
+        } else if is_ipv6_cidr(t) {
+            v6.push(t.to_string());
+        } else if is_cidr(t) {
+            v4.push(t.to_string());
+        } else {
+            domains.push(t.to_string());
+        }
+    }
+    (v4, v6, domains)
+}
+
+pub fn parse_inline_entries(raw: &str) -> Vec<String> {
+    raw.split(['\n', '\r', ','])
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && !s.starts_with('#'))
+        .map(|s| s.to_string())
+        .collect()
+}
+
+pub fn resolve_list_entries_ext(
+    cfg: &crate::config::PluginConfig,
+    lists_dir: &str,
+    list_ref: &str,
+) -> Vec<String> {
+    let trimmed = list_ref.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    if let Some(tag) = trimmed.strip_prefix("custom/") {
+        if !is_valid_slug(tag) {
+            return Vec::new();
+        }
+        let mut set = BTreeSet::new();
+        if let Some(local) = read_local_canonical(lists_dir, "custom", tag) {
+            for e in local {
+                set.insert(e);
+            }
+        }
+        let mut excludes = BTreeSet::new();
+        if let Some(rl) = cfg.routing_lists.values().find(|l| l.tag == tag && l.enabled) {
+            for e in parse_inline_entries(&rl.inline_entries) {
+                set.insert(e);
+            }
+            for ex in parse_inline_entries(&rl.exclude_entries) {
+                excludes.insert(ex.to_ascii_lowercase());
+            }
+        }
+        if !excludes.is_empty() {
+            set.retain(|e| !excludes.contains(&e.to_ascii_lowercase()));
+        }
+        return set.into_iter().collect();
+    }
+    if let Some((cat, id)) = trimmed.split_once('/') {
+        return resolve_list_entries(lists_dir, cat, id)
+            .map(|(_, e)| e)
+            .unwrap_or_default();
+    }
+    if let Some(meta) = find_meta_by_id(trimmed) {
+        return resolve_list_entries(lists_dir, meta.category, meta.id)
+            .map(|(_, e)| e)
+            .unwrap_or_default();
+    }
+    Vec::new()
+}
+
+pub fn is_cidr(entry: &str) -> bool {
+    !entry.starts_with("full:")
+        && !entry.starts_with("keyword:")
+        && !entry.starts_with("regexp:")
+        && !entry.starts_with("domain:")
+        && (entry.contains('/') || entry.contains(':') || entry.parse::<std::net::IpAddr>().is_ok())
+}
+
+pub fn is_ipv6_cidr(entry: &str) -> bool {
+    !entry.starts_with("full:")
+        && !entry.starts_with("keyword:")
+        && !entry.starts_with("regexp:")
+        && !entry.starts_with("domain:")
+        && (entry.contains(':') || matches!(entry.parse::<std::net::IpAddr>(), Ok(std::net::IpAddr::V6(_))))
 }
 
 fn sanitize_policy(raw: &str, fallback: &str) -> String {
@@ -532,14 +690,41 @@ pub fn format_entries(
                 out.push_str(&format!("  - 'IP-CIDR6,{},no-resolve'\n", c));
             }
             for d in &domains {
-                out.push_str(&format!("  - 'DOMAIN-SUFFIX,{}'\n", d));
+                let (kind, val) = split_domain_entry(d);
+                let prefix = match kind {
+                    "full" => "DOMAIN",
+                    "keyword" => "DOMAIN-KEYWORD",
+                    _ => "DOMAIN-SUFFIX",
+                };
+                out.push_str(&format!("  - '{},{}'\n", prefix, val));
             }
             ("text/yaml; charset=utf-8", out)
         }
         "singbox" => {
             let mut rule = serde_json::Map::new();
-            if !domains.is_empty() {
-                rule.insert("domain_suffix".into(), json!(domains));
+            let mut d_suffix = Vec::new();
+            let mut d_full = Vec::new();
+            let mut d_kw = Vec::new();
+            let mut d_rx = Vec::new();
+            for d in &domains {
+                match split_domain_entry(d) {
+                    ("full", v) => d_full.push(v),
+                    ("keyword", v) => d_kw.push(v),
+                    ("regexp", v) => d_rx.push(v),
+                    (_, v) => d_suffix.push(v),
+                }
+            }
+            if !d_full.is_empty() {
+                rule.insert("domain".into(), json!(d_full));
+            }
+            if !d_suffix.is_empty() {
+                rule.insert("domain_suffix".into(), json!(d_suffix));
+            }
+            if !d_kw.is_empty() {
+                rule.insert("domain_keyword".into(), json!(d_kw));
+            }
+            if !d_rx.is_empty() {
+                rule.insert("domain_regex".into(), json!(d_rx));
             }
             let mut ips: Vec<&str> = Vec::with_capacity(v4.len() + v6.len());
             ips.extend_from_slice(&v4);
@@ -567,7 +752,13 @@ pub fn format_entries(
                 out.push_str(&format!("IP-CIDR6,{},no-resolve\n", c));
             }
             for d in &domains {
-                out.push_str(&format!("DOMAIN-SUFFIX,{}\n", d));
+                let (kind, val) = split_domain_entry(d);
+                let prefix = match kind {
+                    "full" => "DOMAIN",
+                    "keyword" => "DOMAIN-KEYWORD",
+                    _ => "DOMAIN-SUFFIX",
+                };
+                out.push_str(&format!("{},{}\n", prefix, val));
             }
             ("text/plain; charset=utf-8", out)
         }
@@ -580,7 +771,13 @@ pub fn format_entries(
                 out.push_str(&format!("IP6-CIDR,{},{}\n", c, policy));
             }
             for d in &domains {
-                out.push_str(&format!("HOST-SUFFIX,{},{}\n", d, policy));
+                let (kind, val) = split_domain_entry(d);
+                let prefix = match kind {
+                    "full" => "HOST",
+                    "keyword" => "HOST-KEYWORD",
+                    _ => "HOST-SUFFIX",
+                };
+                out.push_str(&format!("{},{},{}\n", prefix, val, policy));
             }
             ("text/plain; charset=utf-8", out)
         }
@@ -610,29 +807,44 @@ pub fn format_entries(
             ("text/plain; charset=utf-8", out)
         }
         "xray" => {
-            let outbound = match meta.default_policy {
+            let outbound = match policy.as_str() {
                 "DIRECT" => "direct",
                 "REJECT" => "block",
                 _ => "proxy",
             };
-            let mut rule = serde_json::Map::new();
-            rule.insert("type".into(), json!("field"));
-            if !domains.is_empty() {
-                let ds: Vec<String> = domains.iter().map(|d| format!("domain:{}", d)).collect();
-                rule.insert("domain".into(), json!(ds));
-            }
+            let ds: Vec<String> = domains
+                .iter()
+                .map(|d| {
+                    let (kind, val) = split_domain_entry(d);
+                    format!("{}:{}", kind, val)
+                })
+                .collect();
             let mut ips: Vec<&str> = Vec::with_capacity(v4.len() + v6.len());
             ips.extend_from_slice(&v4);
             ips.extend_from_slice(&v6);
-            if !ips.is_empty() {
-                rule.insert("ip".into(), json!(ips));
-            }
-            rule.insert("outboundTag".into(), json!(outbound));
+            // Xray evaluates domain+ip in a single rule as AND; emit an array of 2 rules for OR semantics.
+            let doc = if !ds.is_empty() && !ips.is_empty() {
+                json!([
+                    { "type": "field", "domain": ds, "outboundTag": outbound },
+                    { "type": "field", "ip": ips, "outboundTag": outbound }
+                ])
+            } else {
+                let mut rule = serde_json::Map::new();
+                rule.insert("type".into(), json!("field"));
+                if !ds.is_empty() {
+                    rule.insert("domain".into(), json!(ds));
+                }
+                if !ips.is_empty() {
+                    rule.insert("ip".into(), json!(ips));
+                }
+                rule.insert("outboundTag".into(), json!(outbound));
+                Value::Object(rule)
+            };
             (
                 "application/json; charset=utf-8",
                 format!(
                     "{}\n",
-                    serde_json::to_string_pretty(&Value::Object(rule)).unwrap_or_default()
+                    serde_json::to_string_pretty(&doc).unwrap_or_default()
                 ),
             )
         }
@@ -642,8 +854,17 @@ pub fn format_entries(
     Ok((ctype.to_string(), filename, body))
 }
 
+#[allow(dead_code)]
 pub fn catalog_json(lists_dir: &str) -> Value {
-    let cats: Vec<Value> = CATEGORIES
+    catalog_json_with_custom(lists_dir, &[])
+}
+
+pub fn catalog_json_with_custom(
+    lists_dir: &str,
+    custom_lists: &[crate::config::RoutingListConfig],
+) -> Value {
+    let sync_meta = crate::lists_sync::load_sync_meta(lists_dir);
+    let mut cats: Vec<Value> = CATEGORIES
         .iter()
         .map(|c| {
             json!({
@@ -653,6 +874,13 @@ pub fn catalog_json(lists_dir: &str) -> Value {
             })
         })
         .collect();
+    if !custom_lists.is_empty() {
+        cats.push(json!({
+            "id": "custom",
+            "name": "Custom & Subscribed Lists",
+            "description": "Admin-defined inline, URL subscription, and ASN prefix routing lists.",
+        }));
+    }
 
     let fmts: Vec<Value> = FORMATS
         .iter()
@@ -665,12 +893,15 @@ pub fn catalog_json(lists_dir: &str) -> Value {
         })
         .collect();
 
-    let items: Vec<Value> = LISTS
+    let mut items: Vec<Value> = LISTS
         .iter()
         .map(|m| {
+            let key = format!("{}/{}", m.category, m.id);
+            let local_file = read_local_canonical(lists_dir, m.category, m.id).is_some();
             let count = resolve_list_entries(lists_dir, m.category, m.id)
                 .map(|(_, e)| e.len())
                 .unwrap_or(0);
+            let meta_entry = sync_meta.get(&key);
             json!({
                 "id": m.id,
                 "category": m.category,
@@ -679,10 +910,38 @@ pub fn catalog_json(lists_dir: &str) -> Value {
                 "kind": m.kind,
                 "default_policy": m.default_policy,
                 "local_available": count > 0,
+                "cached_locally": local_file,
                 "entry_count": count,
+                "last_sync_ts": meta_entry.map(|e| e.last_sync_ts).unwrap_or(0),
+                "last_error": meta_entry.map(|e| e.last_error.as_str()).unwrap_or(""),
             })
         })
         .collect();
+
+    for cl in custom_lists {
+        if !cl.enabled || cl.tag.is_empty() {
+            continue;
+        }
+        let key = format!("custom/{}", cl.tag);
+        let local_entries = read_local_canonical(lists_dir, "custom", &cl.tag).unwrap_or_default();
+        let inline_cnt = parse_inline_entries(&cl.inline_entries).len();
+        let count = if local_entries.is_empty() { inline_cnt } else { local_entries.len() };
+        let meta_entry = sync_meta.get(&key);
+        items.push(json!({
+            "id": cl.tag,
+            "category": "custom",
+            "name": cl.name,
+            "description": format!("{} ({})", cl.source_type, cl.source_url),
+            "kind": "mixed",
+            "default_policy": "PROXY",
+            "local_available": count > 0,
+            "cached_locally": !local_entries.is_empty(),
+            "entry_count": count,
+            "last_sync_ts": meta_entry.map(|e| e.last_sync_ts).unwrap_or(0),
+            "last_error": meta_entry.map(|e| e.last_error.as_str()).unwrap_or(""),
+            "custom": true,
+        }));
+    }
 
     json!({
         "github_raw_base": GITHUB_LISTS_RAW_BASE,
@@ -739,10 +998,16 @@ mod tests {
 
         let (_, _, xr) = format_entries(meta, &entries, "xray", None).unwrap();
         let xv: Value = serde_json::from_str(&xr).unwrap();
-        assert_eq!(xv["type"], "field");
-        assert_eq!(xv["outboundTag"], "proxy");
-        assert!(xv["domain"].is_array());
-        assert!(xv["ip"].is_array());
+        // Mixed list (telegram has both domains and IPs) emits 2 separate Xray rules for OR semantics
+        assert!(xv.is_array(), "mixed list must emit array of rules, got: {}", xr);
+        let arr = xv.as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[0]["type"], "field");
+        assert_eq!(arr[0]["outboundTag"], "proxy");
+        assert!(arr[0]["domain"].is_array() && arr[0].get("ip").is_none());
+        assert_eq!(arr[1]["type"], "field");
+        assert_eq!(arr[1]["outboundTag"], "proxy");
+        assert!(arr[1]["ip"].is_array() && arr[1].get("domain").is_none());
     }
 
     #[test]

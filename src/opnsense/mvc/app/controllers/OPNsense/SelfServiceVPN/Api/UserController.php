@@ -100,7 +100,7 @@ class UserController extends ApiMutableModelControllerBase
             return ['status' => 'error', 'message' => 'Invalid user UUID'];
         }
         $backend = new Backend();
-        $raw = trim((string)$backend->configdRun('selfservicevpn sendinvite ' . escapeshellarg($uuid)));
+        $raw = trim((string)$backend->configdpRun('selfservicevpn sendinvite', [$uuid]));
         $dec = $raw !== '' ? json_decode($raw, true) : null;
         if (is_array($dec) && isset($dec['status'])) {
             return [
@@ -188,6 +188,9 @@ class UserController extends ApiMutableModelControllerBase
 
     public function delAction($uuid)
     {
+        if (!$this->request->isPost()) {
+            return ['result' => 'failed'];
+        }
         $cascade = ($this->request->getQuery('cascade') === '1' || $this->request->getPost('cascade') === '1');
         $clientModel = new \OPNsense\SelfServiceVPN\Client();
         $toDelete = [];

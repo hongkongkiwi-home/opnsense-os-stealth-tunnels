@@ -1,0 +1,65 @@
+<model>
+    <mount>//OPNsense/SelfServiceVPN/routinglists</mount>
+    <version>1.0.0</version>
+    <description>Custom and subscribed routing lists (inline, URL feeds, ASN prefixes)</description>
+    <items>
+        <lists>
+            <list type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="TextField">
+                    <Required>Y</Required>
+                    <ValidationMessage>List name is required.</ValidationMessage>
+                </name>
+                <tag type="TextField">
+                    <Required>Y</Required>
+                    <mask>/^[a-z0-9][a-z0-9-]{0,47}$/</mask>
+                    <ValidationMessage>Tag must be a lowercase alphanumeric slug with hyphens (max 48 chars).</ValidationMessage>
+                </tag>
+                <source_type type="OptionField">
+                    <Default>inline</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <inline>Inline Entries</inline>
+                        <url>URL Subscription</url>
+                        <asn>ASN Prefix Lookup</asn>
+                    </OptionValues>
+                </source_type>
+                <source_url type="TextField">
+                    <Required>N</Required>
+                </source_url>
+                <format_parser type="OptionField">
+                    <Default>auto</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <auto>Auto-Detect</auto>
+                        <plain>Plain CIDR / Domain (.txt)</plain>
+                        <clash>Clash / Mihomo Rule-Provider (.yaml)</clash>
+                        <singbox>sing-box Rule-Set JSON (v1/v2)</singbox>
+                        <v2ray>v2fly domain-list-community</v2ray>
+                        <surge_qx>Surge / Quantumult X / Loon (.list)</surge_qx>
+                        <adblock_hosts>AdGuard / HaGeZi / OISD / Hosts / dnsmasq</adblock_hosts>
+                        <ip_json>Provider IP JSON (AWS / OpenAI / Google / RIPE)</ip_json>
+                    </OptionValues>
+                </format_parser>
+                <refresh_interval_hours type="IntegerField">
+                    <Default>24</Default>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>720</MaximumValue>
+                    <ValidationMessage>Refresh interval must be between 0 (manual) and 720 hours.</ValidationMessage>
+                </refresh_interval_hours>
+                <inline_entries type="TextField">
+                    <Required>N</Required>
+                </inline_entries>
+                <exclude_entries type="TextField">
+                    <Required>N</Required>
+                </exclude_entries>
+                <notes type="TextField">
+                    <Required>N</Required>
+                </notes>
+            </list>
+        </lists>
+    </items>
+</model>

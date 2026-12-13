@@ -36,6 +36,12 @@
         <type>checkbox</type>
     </field>
     <field>
+        <id>client.enable_adblock</id>
+        <label>VPN Ad-Blocking</label>
+        <type>checkbox</type>
+        <help>Route DNS (AmneziaWG/WireGuard) through the router ad-blocker and apply adblock rules to subscriptions/VLESS when router ad-blocking is active.</help>
+    </field>
+    <field>
         <type>header</type>
         <label>Upstream Exit Node Routing (Optional)</label>
     </field>
@@ -75,6 +81,23 @@
         <label>Specific Backup Servers (empty = user's allowed backups)</label>
         <type>select_multiple</type>
         <advanced>true</advanced>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Split-Tunnel Routing Policy</label>
+    </field>
+    <field>
+        <id>client.routing_profile</id>
+        <label>Routing Profile</label>
+        <type>dropdown</type>
+        <help>Apply a reusable server-side split-tunnel policy (e.g. AI -> US Exit, JP -> Japan Exit, Ads -> Block).</help>
+    </field>
+    <field>
+        <id>client.custom_routes_json</id>
+        <label>Per-Client Custom Rules (JSON override)</label>
+        <type>textbox</type>
+        <advanced>true</advanced>
+        <help>Optional JSON array of device-specific rules evaluated before the Routing Profile.</help>
     </field>
     <field>
         <type>header</type>

@@ -163,6 +163,36 @@ class ServiceController extends ApiMutableServiceControllerBase
     /**
      * Export a JSON snapshot of the SelfServiceVPN plugin configuration.
      */
+    private static function flattenNodeValues($data)
+    {
+        if (!is_array($data)) {
+            return $data;
+        }
+        // Detect OPNsense OptionField / ModelRelationField option map:
+        // [key => ['value' => ..., 'selected' => 0|1], ...]
+        $isOptionMap = !empty($data);
+        foreach ($data as $entry) {
+            if (!is_array($entry) || !array_key_exists('selected', $entry) || !array_key_exists('value', $entry)) {
+                $isOptionMap = false;
+                break;
+            }
+        }
+        if ($isOptionMap) {
+            $selected = [];
+            foreach ($data as $k => $entry) {
+                if (!empty($entry['selected'])) {
+                    $selected[] = (string)$k;
+                }
+            }
+            return implode(',', $selected);
+        }
+        $out = [];
+        foreach ($data as $k => $v) {
+            $out[$k] = self::flattenNodeValues($v);
+        }
+        return $out;
+    }
+
     public function exportConfigAction()
     {
         $models = [
@@ -180,7 +210,7 @@ class ServiceController extends ApiMutableServiceControllerBase
             'data' => [],
         ];
         foreach ($models as $key => $m) {
-            $snapshot['data'][$key] = $m->getNodes();
+            $snapshot['data'][$key] = self::flattenNodeValues($m->getNodes());
         }
         return ['status' => 'ok', 'snapshot' => $snapshot];
     }
@@ -213,6 +243,8 @@ class ServiceController extends ApiMutableServiceControllerBase
             'exit_nodes' => [\OPNsense\SelfServiceVPN\ExitNode::class, 'exitnodes.exitnode'],
             'backup_servers' => [\OPNsense\SelfServiceVPN\BackupServer::class, 'backupservers.backupserver'],
             'mesh_peers' => [\OPNsense\SelfServiceVPN\MeshPeer::class, 'meshpeers.peer'],
+            'routing_lists' => [\OPNsense\SelfServiceVPN\RoutingList::class, 'lists.list'],
+            'routing_profiles' => [\OPNsense\SelfServiceVPN\RoutingProfile::class, 'profiles.profile'],
             'users' => [\OPNsense\SelfServiceVPN\User::class, 'users.user'],
             'clients' => [\OPNsense\SelfServiceVPN\Client::class, 'clients.client'],
         ];
@@ -221,17 +253,21 @@ class ServiceController extends ApiMutableServiceControllerBase
         $allValidations = [];
         $importedCounts = [];
 
+        $config = \OPNsense\Core\Config::getInstance();
         foreach ($modelMap as $key => [$cls, $itemsPath]) {
             if (!isset($decoded['data'][$key]) || !is_array($decoded['data'][$key])) {
                 continue;
             }
             $model = new $cls();
-            $model->setNodes($decoded['data'][$key]);
+            $model->setNodes(self::flattenNodeValues($decoded['data'][$key]));
             $valMessages = $model->performValidation();
             if (count($valMessages) > 0) {
                 foreach ($valMessages as $msg) {
                     $allValidations[$key . '.' . $msg->getField()] = $msg->getMessage();
                 }
+            } else {
+                // Serialize in dependency order so downstream ModelRelationField checks see imported targets.
+                $model->serializeToConfig();
             }
             $toSave[$key] = $model;
             if ($itemsPath === null) {
@@ -250,6 +286,7 @@ class ServiceController extends ApiMutableServiceControllerBase
             return ['status' => 'error', 'message' => 'Snapshot contained no recognized model data'];
         }
         if (!empty($allValidations)) {
+            $config->forceReload();
             return [
                 'status' => 'error',
                 'result' => 'failed',
@@ -258,10 +295,7 @@ class ServiceController extends ApiMutableServiceControllerBase
             ];
         }
 
-        foreach ($toSave as $model) {
-            $model->serializeToConfig();
-        }
-        \OPNsense\Core\Config::getInstance()->save();
+        $config->save();
         return [
             'status' => 'ok',
             'result' => 'saved',
@@ -285,6 +319,28 @@ class ServiceController extends ApiMutableServiceControllerBase
             return $decoded;
         }
         return ['status' => 'error', 'message' => $raw !== '' ? $raw : 'Failed to send test notification'];
+    }
+
+    /**
+     * Trigger immediate sync of custom & active preset lists (or a single list ref).
+     */
+    public function syncListsAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'error', 'message' => 'POST required'];
+        }
+        $backend = new Backend();
+        $listRef = trim((string)$this->request->getPost('list_ref', ''));
+        if ($listRef !== '' && preg_match('/^[a-z0-9-]+\/[a-z0-9-]+$/', $listRef)) {
+            $raw = trim((string)$backend->configdpRun('selfservicevpn synclist', [$listRef]));
+        } else {
+            $raw = trim((string)$backend->configdRun('selfservicevpn synclists'));
+        }
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        return ['status' => 'error', 'message' => $raw !== '' ? $raw : 'List sync failed'];
     }
 
     /**

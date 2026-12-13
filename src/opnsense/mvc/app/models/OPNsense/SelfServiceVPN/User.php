@@ -8,12 +8,17 @@ class User extends BaseModel
 {
     public function getUserByUsername($username)
     {
+        $needle = trim((string)$username);
+        if ($needle === '') {
+            return null;
+        }
         foreach ($this->users->user->iterateItems() as $uuid => $node) {
+            $opnUser = trim((string)$node->opnsense_user);
             $email = trim((string)$node->email);
             if (
-                strcasecmp((string)$node->username, (string)$username) === 0 ||
-                strcasecmp((string)$node->opnsense_user, (string)$username) === 0 ||
-                ($email !== '' && strcasecmp($email, (string)$username) === 0)
+                strcasecmp((string)$node->username, $needle) === 0 ||
+                ($opnUser !== '' && strcasecmp($opnUser, $needle) === 0) ||
+                ($email !== '' && strcasecmp($email, $needle) === 0)
             ) {
                 return ['uuid' => $uuid, 'node' => $node];
             }

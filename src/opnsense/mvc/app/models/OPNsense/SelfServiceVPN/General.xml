@@ -196,6 +196,31 @@
             <Default></Default>
             <Required>N</Required>
         </sub_preset_lists>
+        <lists_auto_sync_enabled type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </lists_auto_sync_enabled>
+        <portal_allow_routing_profile_pick type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </portal_allow_routing_profile_pick>
+        <adblock_mode type="OptionField">
+            <Default>auto</Default>
+            <Required>Y</Required>
+            <OptionValues>
+                <auto>Auto-Detect (AdGuard Home / Unbound DNSBL)</auto>
+                <enabled>Always Enabled</enabled>
+                <disabled>Disabled</disabled>
+            </OptionValues>
+        </adblock_mode>
+        <adblock_dns_server type="TextField">
+            <Default></Default>
+            <Required>N</Required>
+        </adblock_dns_server>
+        <adblock_default_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>N</Required>
+        </adblock_default_enabled>
         <awg_dns type="TextField">
             <Default>1.1.1.1, 8.8.8.8</Default>
             <Required>N</Required>

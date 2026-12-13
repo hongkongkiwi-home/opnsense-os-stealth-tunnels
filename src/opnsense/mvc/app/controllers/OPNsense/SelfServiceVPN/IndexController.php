@@ -29,6 +29,8 @@ class IndexController extends BaseIndexController
         $this->view->formDialogExitNode = $this->getForm('dialogExitNode');
         $this->view->formDialogMeshPeer = $this->getForm('dialogMeshPeer');
         $this->view->formDialogBackupServer = $this->getForm('dialogBackupServer');
+        $this->view->formDialogRoutingList = $this->getForm('dialogRoutingList');
+        $this->view->formDialogRoutingProfile = $this->getForm('dialogRoutingProfile');
         $this->view->pick('OPNsense/SelfServiceVPN/index');
     }
 

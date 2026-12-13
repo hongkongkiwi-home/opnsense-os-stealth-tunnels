@@ -254,23 +254,19 @@ fn load_invites(path: &str) -> Vec<MeshInviteRecord> {
         .collect()
 }
 
+fn invites_lock() -> &'static Mutex<()> {
+    use std::sync::OnceLock;
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
 fn save_invites(path: &str, invites: &[MeshInviteRecord]) -> Result<(), String> {
-    let p = Path::new(path);
-    if let Some(parent) = p.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let tmp = format!("{}.tmp.{}", path, std::process::id());
     let data = serde_json::to_string_pretty(invites).map_err(|e| e.to_string())?;
-    fs::write(&tmp, data).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
-    }
-    fs::rename(&tmp, path).map_err(|e| e.to_string())
+    crate::write_atomic(path, &data, 0o600)
 }
 
 fn consume_invite(path: &str, code: &str) -> bool {
+    let _guard = invites_lock().lock().unwrap_or_else(|e| e.into_inner());
     let mut invites = load_invites(path);
     let now = now_epoch();
     let mut found = false;
@@ -286,6 +282,54 @@ fn consume_invite(path: &str, code: &str) -> bool {
         let _ = save_invites(path, &invites);
     }
     found
+}
+
+fn is_disallowed_mesh_host(host: &str) -> bool {
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']');
+    if h.is_empty()
+        || h.chars().any(|c| c.is_ascii_control() || c.is_whitespace())
+        || h.eq_ignore_ascii_case("localhost")
+        || h.to_ascii_lowercase().ends_with(".localhost")
+    {
+        return true;
+    }
+    if let Ok(ip) = h.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                v4.is_loopback() || v4.is_link_local() || v4.is_unspecified()
+            }
+            std::net::IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || (v6.segments()[0] & 0xffc0) == 0xfe80
+            }
+        };
+    }
+    false
+}
+
+fn validate_mesh_url(url: &str) -> Result<(), String> {
+    let u = url.trim();
+    if u.is_empty() {
+        return Ok(());
+    }
+    if u.chars().any(|c| c.is_ascii_control() || c.is_whitespace()) {
+        return Err("mesh URL contains invalid characters".into());
+    }
+    let rest = u
+        .strip_prefix("https://")
+        .or_else(|| u.strip_prefix("http://"))
+        .ok_or_else(|| "mesh URL must start with http:// or https://".to_string())?;
+    let host_port = rest.split('/').next().unwrap_or("");
+    let host = if let Some(h) = host_port.strip_prefix('[') {
+        h.split(']').next().unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    if is_disallowed_mesh_host(host) {
+        return Err(format!("mesh URL host '{}' is not allowed", host));
+    }
+    Ok(())
 }
 
 pub fn encode_invite_token(payload: &MeshInvitePayload) -> Result<String, String> {
@@ -560,7 +604,7 @@ fn handle_mesh_conn(
             }
         }
     }
-    let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
+    let body = req.split_once("\r\n\r\n").map(|(_, b)| b).unwrap_or("");
     let cfg = load_from_opnsense_xml(config_xml).unwrap_or_default();
     if !cfg.general.mesh_enabled {
         return send_json(
@@ -593,6 +637,13 @@ fn handle_mesh_conn(
             .unwrap_or("")
             .trim();
 
+        if let Err(e) = validate_mesh_url(peer_api_url) {
+            return send_json(
+                &mut stream,
+                "400 Bad Request",
+                &json!({"status": "error", "message": e}),
+            );
+        }
         if code.is_empty() || !consume_invite(DEFAULT_INVITES_FILE, code) {
             limiter.record_fail(&client_ip);
             audit_log(&format!("mesh pair invalid invite ip={}", client_ip));
@@ -664,6 +715,55 @@ fn handle_mesh_conn(
                 "max_bandwidth_mbps": cfg.general.mesh_max_bandwidth_mbps
             }),
         );
+    }
+
+    // Allow remote provider router to revoke our outbound mesh exit_node on POST /api/mesh/revoke
+    if method == "POST" && path == "/api/mesh/revoke" && find_peer_by_id(&cfg, &hdr_peer_id).is_none() {
+        if let Some((exit_uuid, exit_node)) = cfg.exit_nodes.iter().find(|(_, n)| {
+            n.provider_type == "mesh_peer"
+                && !n.mesh_peer_id.is_empty()
+                && !n.mesh_api_secret.is_empty()
+                && constant_time_eq(n.mesh_peer_id.as_bytes(), hdr_peer_id.as_bytes())
+        }) {
+            let ts: u64 = hdr_ts.parse().unwrap_or(0);
+            if let Err(e) = verify_mesh_signature(
+                &exit_node.mesh_api_secret,
+                method,
+                path,
+                ts,
+                body.as_bytes(),
+                &hdr_sig,
+                now_epoch(),
+            ) {
+                audit_log(&format!(
+                    "mesh exit revoke auth failed peer_id={} ip={} err={}",
+                    hdr_peer_id, client_ip, e
+                ));
+                return send_json(
+                    &mut stream,
+                    "401 Unauthorized",
+                    &json!({"status": "error", "message": e}),
+                );
+            }
+            let upd = json!({ "uuid": exit_uuid, "enabled": "0" });
+            if let Err(e) = call_mesh_manage("update_exit_node", &upd) {
+                return send_json(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &json!({"status": "error", "message": e}),
+                );
+            }
+            let _ = crate::reconfigure_now(config_xml, health_file, usage_file);
+            audit_log(&format!(
+                "mesh exit node disabled by remote peer_id={} uuid={} ip={}",
+                hdr_peer_id, exit_uuid, client_ip
+            ));
+            return send_json(
+                &mut stream,
+                "200 OK",
+                &json!({"status": "ok", "revoked_exit_uuid": exit_uuid}),
+            );
+        }
     }
 
     // Signed endpoints require valid X-Mesh-Peer-Id + X-Mesh-Timestamp + X-Mesh-Signature
@@ -791,10 +891,25 @@ fn mesh_http_request(
     body: Option<&str>,
     timeout_secs: u64,
 ) -> Result<(u16, String), String> {
+    validate_mesh_url(full_url)?;
     if let Some(rest) = full_url.strip_prefix("http://") {
-        let (host_port, path) = match rest.find('/') {
+        let (host_port_raw, path) = match rest.find('/') {
             Some(idx) => (&rest[..idx], &rest[idx..]),
             None => (rest, "/"),
+        };
+        if path.contains('\r') || path.contains('\n') || host_port_raw.contains('\r') || host_port_raw.contains('\n') {
+            return Err("CRLF not allowed in mesh URL".into());
+        }
+        let host_port = if host_port_raw.starts_with('[') {
+            if host_port_raw.contains("]:") {
+                host_port_raw.to_string()
+            } else {
+                format!("{}:80", host_port_raw)
+            }
+        } else if host_port_raw.contains(':') {
+            host_port_raw.to_string()
+        } else {
+            format!("{}:80", host_port_raw)
         };
         let mut addrs = host_port
             .to_socket_addrs()
@@ -811,9 +926,12 @@ fn mesh_http_request(
         let payload = body.unwrap_or("");
         let mut req = format!(
             "{} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
-            method, path, host_port
+            method, path, host_port_raw
         );
         for (k, v) in headers {
+            if k.contains('\r') || k.contains('\n') || v.contains('\r') || v.contains('\n') {
+                return Err("CRLF not allowed in mesh headers".into());
+            }
             req.push_str(&format!("{}: {}\r\n", k, v));
         }
         if !payload.is_empty() || method == "POST" {
@@ -827,16 +945,24 @@ fn mesh_http_request(
             .write_all(req.as_bytes())
             .map_err(|e| format!("HTTP write failed: {}", e))?;
         let mut resp = Vec::new();
-        let _ = stream.read_to_end(&mut resp);
+        let _ = stream.take(1_048_576).read_to_end(&mut resp);
         let raw = String::from_utf8_lossy(&resp).to_string();
         let (hdr_part, body_part) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
+        let is_chunked = hdr_part
+            .lines()
+            .any(|l| l.to_ascii_lowercase().starts_with("transfer-encoding:") && l.to_ascii_lowercase().contains("chunked"));
+        let decoded_body = if is_chunked {
+            crate::usage::decode_chunked_body_bytes(body_part.as_bytes())
+        } else {
+            body_part.to_string()
+        };
         let code = hdr_part
             .lines()
             .next()
             .and_then(|l| l.split_whitespace().nth(1))
             .and_then(|s| s.parse::<u16>().ok())
             .unwrap_or(0);
-        return Ok((code, body_part.to_string()));
+        return Ok((code, decoded_body));
     }
 
     if full_url.starts_with("https://") {
@@ -852,12 +978,17 @@ fn mesh_http_request(
             "\n%{http_code}",
         ]);
         for (k, v) in headers {
+            if k.contains('\r') || k.contains('\n') || v.contains('\r') || v.contains('\n') {
+                return Err("CRLF not allowed in mesh headers".into());
+            }
             cmd.args(["-H", &format!("{}: {}", k, v)]);
         }
         if body.is_some() {
             cmd.args(["-H", "Content-Type: application/json", "--data-binary", "@-"]);
             cmd.stdin(std::process::Stdio::piped());
         }
+        cmd.stdout(std::process::Stdio::piped());
+        cmd.stderr(std::process::Stdio::piped());
         cmd.arg(full_url);
 
         if let Ok(mut child) = cmd.spawn() {
@@ -961,6 +1092,7 @@ pub fn cmd_mesh_pair(
         return Err("Invite token has expired".into());
     }
     let base_url = invite.url.trim_end_matches('/');
+    validate_mesh_url(base_url)?;
     let pair_url = format!("{}/api/mesh/pair", base_url);
 
     let req_body = serde_json::to_string(&json!({
@@ -1060,13 +1192,39 @@ pub fn cmd_mesh_sync(
             Ok((200, body_text)) => {
                 let latency_ms = start.elapsed().as_millis() as u64;
                 if let Ok(v) = serde_json::from_str::<Value>(&body_text) {
-                    let remote_host = v.get("public_host").and_then(|x| x.as_str()).unwrap_or(&node.host);
-                    let remote_port = v.get("xray_port").and_then(|x| x.as_u64()).unwrap_or(node.port as u64) as u16;
-                    let remote_fb = v.get("xray_fallback_port").and_then(|x| x.as_u64()).unwrap_or(node.vless_fallback_port as u64) as u16;
+                    let remote_host_raw = v.get("public_host").and_then(|x| x.as_str()).unwrap_or(&node.host);
+                    let remote_host = if !remote_host_raw.trim().is_empty() && !is_disallowed_mesh_host(remote_host_raw) {
+                        remote_host_raw.trim()
+                    } else {
+                        node.host.as_str()
+                    };
+                    let remote_port = v
+                        .get("xray_port")
+                        .and_then(|x| x.as_u64())
+                        .and_then(|p| u16::try_from(p).ok())
+                        .filter(|&p| p > 0)
+                        .unwrap_or(node.port);
+                    let remote_fb = v
+                        .get("xray_fallback_port")
+                        .and_then(|x| x.as_u64())
+                        .and_then(|p| u16::try_from(p).ok())
+                        .unwrap_or(node.vless_fallback_port);
                     let remote_fam = v.get("ip_family").and_then(|x| x.as_str()).unwrap_or(&node.ip_family);
-                    let remote_max_c = v.get("max_connections").and_then(|x| x.as_u64()).unwrap_or(node.max_connections as u64) as u32;
-                    let remote_max_bw = v.get("max_bandwidth_mbps").and_then(|x| x.as_u64()).unwrap_or(node.max_bandwidth_mbps as u64) as u32;
-                    let active_conns = v.get("active_connections").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
+                    let remote_max_c = v
+                        .get("max_connections")
+                        .and_then(|x| x.as_u64())
+                        .and_then(|n| u32::try_from(n).ok())
+                        .unwrap_or(node.max_connections);
+                    let remote_max_bw = v
+                        .get("max_bandwidth_mbps")
+                        .and_then(|x| x.as_u64())
+                        .and_then(|n| u32::try_from(n).ok())
+                        .unwrap_or(node.max_bandwidth_mbps);
+                    let active_conns = v
+                        .get("active_connections")
+                        .and_then(|x| x.as_u64())
+                        .and_then(|n| u32::try_from(n).ok())
+                        .unwrap_or(0);
 
                     if remote_host != node.host
                         || remote_port != node.port
@@ -1114,6 +1272,20 @@ pub fn cmd_mesh_sync(
                     }
                     health.insert(uuid.clone(), h);
                     synced.push(json!({"uuid": uuid, "name": node.name, "ok": true, "latency_ms": latency_ms}));
+                } else {
+                    let raw_probe = ExitNodeHealth {
+                        healthy: false,
+                        checked_at: now_epoch(),
+                        error: "Invalid JSON in heartbeat response".into(),
+                        consecutive_fails: 1,
+                        ..Default::default()
+                    };
+                    let h = apply_hysteresis(prev_h.as_ref(), raw_probe, 2, 2);
+                    if prev_h.as_ref().map(|p| p.healthy) != Some(h.healthy) {
+                        need_reconfigure = true;
+                    }
+                    health.insert(uuid.clone(), h);
+                    synced.push(json!({"uuid": uuid, "name": node.name, "ok": false, "error": "invalid_json"}));
                 }
             }
             Ok((code, err_body)) => {

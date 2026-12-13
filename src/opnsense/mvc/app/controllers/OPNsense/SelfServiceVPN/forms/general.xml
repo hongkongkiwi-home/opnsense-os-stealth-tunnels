@@ -230,6 +230,29 @@
         <advanced>true</advanced>
     </field>
     <field>
+        <type>header</type>
+        <label>VPN Ad-Blocking (Optional)</label>
+    </field>
+    <field>
+        <id>general.adblock_mode</id>
+        <label>Ad-Blocking Availability</label>
+        <type>dropdown</type>
+        <help>Auto-detects an active router ad-blocker (AdGuard Home or Unbound DNSBL) before exposing the per-device Ad-Blocking toggle in the self-service portal.</help>
+    </field>
+    <field>
+        <id>general.adblock_dns_server</id>
+        <label>Ad-Blocking DNS Server IP (Optional)</label>
+        <type>text</type>
+        <help>Leave blank to use the AmneziaWG gateway IP (e.g. 10.66.66.1) for ad-blocking peers.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.adblock_default_enabled</id>
+        <label>Enable Ad-Blocking for New Devices by Default</label>
+        <type>checkbox</type>
+        <help>When router ad-blocking is available, newly created self-service devices opt in automatically.</help>
+    </field>
+    <field>
         <id>general.awg_mtu</id>
         <label>Client MTU</label>
         <type>text</type>
@@ -379,6 +402,20 @@
         <label>Attached Preset Rule Lists (CSV)</label>
         <type>text</type>
         <help>Comma-separated catalog list IDs to inject into Clash (rule-providers) and Sing-Box (route.rule_set), e.g. openai,netflix,adblock.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.lists_auto_sync_enabled</id>
+        <label>Auto-Sync Subscribed &amp; Active Lists</label>
+        <type>checkbox</type>
+        <help>Automatically refresh subscribed custom lists and preset lists used by Routing Profiles every 15 minutes (when due).</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>general.portal_allow_routing_profile_pick</id>
+        <label>Allow Portal Routing Profile Picker</label>
+        <type>checkbox</type>
+        <help>Let end-users choose from admin-approved Routing Profiles on their devices in the Self-Service Portal.</help>
         <advanced>true</advanced>
     </field>
 

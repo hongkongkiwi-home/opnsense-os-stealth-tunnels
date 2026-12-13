@@ -52,6 +52,15 @@ if ($action === 'add_peer') {
     $node->max_connections = (string)max(0, (int)($data['max_connections'] ?? 0));
     $node->max_bandwidth_mbps = (string)max(0, (int)($data['max_bandwidth_mbps'] ?? 0));
     $node->notes = trim((string)($data['notes'] ?? 'Paired via Mesh API'));
+    $valMsgs = $model->performValidation();
+    if (count($valMsgs) > 0) {
+        $errs = [];
+        foreach ($valMsgs as $m) {
+            $errs[] = $m->getField() . ': ' . $m->getMessage();
+        }
+        echo json_encode(['status' => 'error', 'message' => implode('; ', $errs)]);
+        exit(1);
+    }
     $model->serializeToConfig();
     Config::getInstance()->save();
     echo json_encode(['status' => 'ok', 'uuid' => $uuid, 'peer_id' => $peerId]);
@@ -125,6 +134,15 @@ if ($action === 'add_exit_node') {
     $node->vless_fingerprint = trim((string)($data['vless_fingerprint'] ?? 'chrome'));
     $node->vless_fallback_port = (string)max(0, (int)($data['vless_fallback_port'] ?? 0));
     $node->notes = trim((string)($data['notes'] ?? 'Paired OPNsense Mesh Router'));
+    $valMsgs = $model->performValidation();
+    if (count($valMsgs) > 0) {
+        $errs = [];
+        foreach ($valMsgs as $m) {
+            $errs[] = $m->getField() . ': ' . $m->getMessage();
+        }
+        echo json_encode(['status' => 'error', 'message' => implode('; ', $errs)]);
+        exit(1);
+    }
     $model->serializeToConfig();
     Config::getInstance()->save();
     echo json_encode(['status' => 'ok', 'uuid' => $uuid, 'tag' => $tag, 'name' => $name]);
@@ -141,12 +159,42 @@ if ($action === 'update_exit_node') {
     }
     $changed = false;
     foreach (['host', 'port', 'vless_fallback_port', 'ip_family', 'max_connections', 'max_bandwidth_mbps', 'vless_reality_public_key', 'vless_reality_sni', 'vless_reality_short_id'] as $f) {
-        if (isset($data[$f]) && (string)$data[$f] !== '' && (string)$node->$f !== (string)$data[$f]) {
-            $node->$f = (string)$data[$f];
+        if (!isset($data[$f]) || (string)$data[$f] === '') {
+            continue;
+        }
+        $val = trim((string)$data[$f]);
+        if ($f === 'port' || $f === 'vless_fallback_port') {
+            $iv = (int)$val;
+            $min = $f === 'port' ? 1 : 0;
+            if (!ctype_digit($val) || $iv < $min || $iv > 65535) {
+                continue;
+            }
+            $val = (string)$iv;
+        } elseif ($f === 'max_connections' || $f === 'max_bandwidth_mbps') {
+            if (!ctype_digit($val)) {
+                continue;
+            }
+            $val = (string)max(0, (int)$val);
+        } elseif ($f === 'ip_family' && !in_array($val, ['ipv4_only', 'ipv6_only', 'dual_stack'], true)) {
+            continue;
+        } elseif ($f === 'host' && (preg_match('/[\s\x00-\x1f]/', $val) || strcasecmp($val, 'localhost') === 0)) {
+            continue;
+        }
+        if ((string)$node->$f !== $val) {
+            $node->$f = $val;
             $changed = true;
         }
     }
     if ($changed) {
+        $valMsgs = $model->performValidation();
+        if (count($valMsgs) > 0) {
+            $errs = [];
+            foreach ($valMsgs as $m) {
+                $errs[] = $m->getField() . ': ' . $m->getMessage();
+            }
+            echo json_encode(['status' => 'error', 'message' => implode('; ', $errs)]);
+            exit(1);
+        }
         $model->serializeToConfig();
         Config::getInstance()->save();
     }

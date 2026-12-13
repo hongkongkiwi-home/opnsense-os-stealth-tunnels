@@ -38,6 +38,10 @@
                     <Default>1</Default>
                     <Required>Y</Required>
                 </enable_awg>
+                <enable_adblock type="BooleanField">
+                    <Default>0</Default>
+                    <Required>Y</Required>
+                </enable_adblock>
 
                 <!-- Per-Protocol Credentials (auto-generated when blank) -->
                 <vless_uuid type="TextField">
@@ -165,6 +169,21 @@
                     <Default></Default>
                     <Required>N</Required>
                 </subscription_token>
+                <routing_profile type="ModelRelationField">
+                    <Model>
+                        <routingprofiles>
+                            <source>OPNsense.SelfServiceVPN.RoutingProfile</source>
+                            <items>profiles.profile</items>
+                            <display>name</display>
+                        </routingprofiles>
+                    </Model>
+                    <Multiple>N</Multiple>
+                    <Required>N</Required>
+                </routing_profile>
+                <custom_routes_json type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </custom_routes_json>
                 <notes type="TextField">
                     <Default></Default>
                     <Required>N</Required>

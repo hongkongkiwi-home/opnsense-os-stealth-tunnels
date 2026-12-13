@@ -73,21 +73,34 @@ pub fn count_active_connections(node: &ExitNodeConfig) -> u32 {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
         _ => return 0,
     };
-    let mut needles = vec![
-        format!("{}:{}", node.host, node.port),
-        format!("[{}]:{}", node.host, node.port),
-        format!("{}[{}]", node.host, node.port),
-    ];
-    if let Ok(addrs) = (node.host.as_str(), node.port).to_socket_addrs() {
-        for addr in addrs {
-            let ip = addr.ip().to_string();
-            needles.push(format!("{}:{}", ip, node.port));
-            needles.push(format!("[{}]:{}", ip, node.port));
-            needles.push(format!("{}[{}]", ip, node.port));
+    let mut ports = vec![node.port];
+    if node.vless_fallback_port > 0 && node.vless_fallback_port != node.port {
+        ports.push(node.vless_fallback_port);
+    }
+    let mut hosts = vec![node.host.clone()];
+    for &p in &ports {
+        if let Ok(addrs) = (node.host.as_str(), p).to_socket_addrs() {
+            for addr in addrs {
+                let ip = addr.ip().to_string();
+                if !hosts.contains(&ip) {
+                    hosts.push(ip);
+                }
+            }
+        }
+    }
+    let mut needles = Vec::new();
+    for h in &hosts {
+        for &p in &ports {
+            needles.push(format!("{}:{}", h, p));
+            needles.push(format!("[{}]:{}", h, p));
+            needles.push(format!("{}[{}]", h, p));
         }
     }
     out.lines()
-        .filter(|line| needles.iter().any(|n| line.contains(n)))
+        .filter(|line| {
+            let active = line.contains("ESTABLISHED") || line.contains("SINGLE:MULTIPLE") || line.contains("MULTIPLE:SINGLE");
+            active && line.split_whitespace().any(|tok| needles.iter().any(|n| tok == n))
+        })
         .count() as u32
 }
 
@@ -123,6 +136,21 @@ pub fn apply_hysteresis(
         probe.consecutive_passes = 0;
         if p.healthy && probe.consecutive_fails < fail_th {
             probe.healthy = true;
+            if probe.latency_ms.is_none() {
+                probe.latency_ms = p.latency_ms;
+            }
+            if probe.exit_ip.is_empty() {
+                probe.exit_ip = p.exit_ip.clone();
+            }
+            if probe.exit_ip_v4.is_empty() {
+                probe.exit_ip_v4 = p.exit_ip_v4.clone();
+            }
+            if probe.exit_ip_v6.is_empty() {
+                probe.exit_ip_v6 = p.exit_ip_v6.clone();
+            }
+            if !probe.using_fallback_port && p.using_fallback_port {
+                probe.using_fallback_port = true;
+            }
         }
     }
     probe
@@ -199,76 +227,102 @@ pub fn load_health_state<P: AsRef<Path>>(path: P) -> BTreeMap<String, ExitNodeHe
         .unwrap_or_default()
 }
 
+pub fn health_file_lock() -> &'static std::sync::Mutex<()> {
+    use std::sync::{Mutex, OnceLock};
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
 pub fn save_health_state<P: AsRef<Path>>(
     path: P,
     state: &BTreeMap<String, ExitNodeHealth>,
 ) -> Result<(), String> {
-    let p = path.as_ref();
-    if let Some(parent) = p.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let tmp = format!("{}.tmp.{}", p.display(), std::process::id());
+    let _guard = health_file_lock().lock().unwrap_or_else(|e| e.into_inner());
     let json = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-    fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
-    }
-    fs::rename(&tmp, p).map_err(|e| e.to_string())?;
-    Ok(())
+    crate::write_atomic(&path.as_ref().to_string_lossy(), &json, 0o600)
 }
 
-/// Build cycle-safe ordered failover chain of exit node UUIDs for a client.
-pub fn build_chain(
-    client: &ClientConfig,
+/// Build cycle-safe ordered failover chain of exit node UUIDs starting from primary/fallback UUIDs.
+pub fn build_chain_from(
+    primary_uuid: &str,
+    fallback_uuid: &str,
     exit_nodes: &BTreeMap<String, ExitNodeConfig>,
 ) -> Vec<String> {
     let mut chain = Vec::new();
     let mut visited = HashSet::new();
 
-    if !client.exit_node.is_empty() && exit_nodes.contains_key(&client.exit_node) {
-        visited.insert(client.exit_node.clone());
-        chain.push(client.exit_node.clone());
+    if !primary_uuid.is_empty() && exit_nodes.contains_key(primary_uuid) {
+        visited.insert(primary_uuid.to_string());
+        chain.push(primary_uuid.to_string());
     }
-    if !client.fallback_exit_node.is_empty()
-        && exit_nodes.contains_key(&client.fallback_exit_node)
-        && visited.insert(client.fallback_exit_node.clone())
+    if !fallback_uuid.is_empty()
+        && exit_nodes.contains_key(fallback_uuid)
+        && visited.insert(fallback_uuid.to_string())
     {
-        chain.push(client.fallback_exit_node.clone());
+        chain.push(fallback_uuid.to_string());
     }
 
-    let mut cursor = client.exit_node.clone();
+    // Walk primary's fallback chain without stopping just because a node matched `fallback_uuid`.
+    let mut cursor_visited = HashSet::new();
+    let mut cursor = primary_uuid.to_string();
+    if !cursor.is_empty() {
+        cursor_visited.insert(cursor.clone());
+    }
     for _ in 0..8 {
         let next = match exit_nodes.get(&cursor) {
             Some(n) if !n.fallback_exit_node.is_empty() => n.fallback_exit_node.clone(),
             _ => break,
         };
-        if !exit_nodes.contains_key(&next) || !visited.insert(next.clone()) {
+        if !exit_nodes.contains_key(&next) || !cursor_visited.insert(next.clone()) {
             break;
         }
-        chain.push(next.clone());
+        if visited.insert(next.clone()) {
+            chain.push(next.clone());
+        }
         cursor = next;
+    }
+
+    // Also walk client's fallback_exit_node chain if it has downstream fallbacks.
+    if !fallback_uuid.is_empty() && exit_nodes.contains_key(fallback_uuid) {
+        let mut fb_visited = HashSet::new();
+        let mut fb_cursor = fallback_uuid.to_string();
+        fb_visited.insert(fb_cursor.clone());
+        for _ in 0..8 {
+            let next = match exit_nodes.get(&fb_cursor) {
+                Some(n) if !n.fallback_exit_node.is_empty() => n.fallback_exit_node.clone(),
+                _ => break,
+            };
+            if !exit_nodes.contains_key(&next) || !fb_visited.insert(next.clone()) {
+                break;
+            }
+            if visited.insert(next.clone()) {
+                chain.push(next.clone());
+            }
+            fb_cursor = next;
+        }
     }
 
     chain
 }
 
-pub fn resolve_for_client(
+/// Build cycle-safe ordered failover chain of exit node UUIDs for a client.
+#[allow(dead_code)]
+pub fn build_chain(
     client: &ClientConfig,
     exit_nodes: &BTreeMap<String, ExitNodeConfig>,
-    health: &BTreeMap<String, ExitNodeHealth>,
-    global_policy: &str,
-) -> ResolvedRoute {
-    let policy = if client.exit_failover_override.is_empty()
-        || client.exit_failover_override == "inherit"
-    {
-        global_policy.to_string()
-    } else {
-        client.exit_failover_override.clone()
-    };
+) -> Vec<String> {
+    build_chain_from(&client.exit_node, &client.fallback_exit_node, exit_nodes)
+}
 
-    if client.exit_node.is_empty() {
+pub fn resolve_exit_target(
+    primary_uuid: &str,
+    fallback_uuid: &str,
+    policy_raw: &str,
+    exit_nodes: &BTreeMap<String, ExitNodeConfig>,
+    health: &BTreeMap<String, ExitNodeHealth>,
+) -> ResolvedRoute {
+    let policy = policy_raw.to_string();
+    if primary_uuid.is_empty() {
         return ResolvedRoute {
             mode: "direct".into(),
             outbound_tag: "direct".into(),
@@ -279,7 +333,7 @@ pub fn resolve_for_client(
         };
     }
 
-    let mut chain = build_chain(client, exit_nodes);
+    let mut chain = build_chain_from(primary_uuid, fallback_uuid, exit_nodes);
     if policy == "direct_only" && chain.len() > 1 {
         chain.truncate(1);
     }
@@ -287,7 +341,7 @@ pub fn resolve_for_client(
     let mut congested_fallback: Option<(usize, String, String)> = None;
     for (idx, uuid) in chain.iter().enumerate() {
         if let Some(node) = exit_nodes.get(uuid) {
-            if !node.enabled {
+            if !node.enabled || node.host.trim().is_empty() {
                 continue;
             }
             let h = health.get(uuid);
@@ -356,6 +410,28 @@ pub fn resolve_for_client(
     }
 }
 
+pub fn resolve_for_client(
+    client: &ClientConfig,
+    exit_nodes: &BTreeMap<String, ExitNodeConfig>,
+    health: &BTreeMap<String, ExitNodeHealth>,
+    global_policy: &str,
+) -> ResolvedRoute {
+    let policy = if client.exit_failover_override.is_empty()
+        || client.exit_failover_override == "inherit"
+    {
+        global_policy
+    } else {
+        client.exit_failover_override.as_str()
+    };
+    resolve_exit_target(
+        &client.exit_node,
+        &client.fallback_exit_node,
+        policy,
+        exit_nodes,
+        health,
+    )
+}
+
 fn now_epoch() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -398,9 +474,8 @@ pub fn probe_exit_node(node: &ExitNodeConfig, timeout: Duration) -> ExitNodeHeal
                 ..Default::default()
             };
         }
-        let target = format!("{}:{}", node.host.trim(), node.port);
         use std::net::{ToSocketAddrs, UdpSocket};
-        return match target.to_socket_addrs().ok().and_then(|mut it| it.next()) {
+        return match (node.host.trim(), node.port).to_socket_addrs().ok().and_then(|mut it| it.next()) {
             Some(addr) => {
                 let bind = if addr.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
                 match UdpSocket::bind(bind).and_then(|s| s.connect(addr)) {
@@ -431,7 +506,7 @@ pub fn probe_exit_node(node: &ExitNodeConfig, timeout: Duration) -> ExitNodeHeal
             None => ExitNodeHealth {
                 healthy: false,
                 checked_at,
-                error: format!("WARP endpoint DNS resolution failed: {}", target),
+                error: format!("WARP endpoint DNS resolution failed: {}:{}", node.host.trim(), node.port),
                 consecutive_fails: 1,
                 ..Default::default()
             },
@@ -622,12 +697,15 @@ fn connect_with_timeout(host: &str, port: u16, timeout: Duration) -> Result<TcpS
 
 fn parse_http_probe_url(raw: &str) -> Option<(String, u16, String)> {
     let url = raw.trim();
+    if url.contains('\r') || url.contains('\n') {
+        return None;
+    }
     let rest = url.strip_prefix("http://")?;
     let (host_port, path) = match rest.find('/') {
         Some(idx) => (&rest[..idx], rest[idx..].to_string()),
         None => (rest, "/".to_string()),
     };
-    if host_port.is_empty() {
+    if host_port.is_empty() || path.contains('\r') || path.contains('\n') {
         return None;
     }
     let (host, port) = if let Some(after) = host_port.strip_prefix('[') {
@@ -788,15 +866,10 @@ fn fetch_trace_ip(s: &mut TcpStream, target_host: &str, target_path: &str) -> Re
 
 fn read_trace_response(s: &mut TcpStream) -> Result<String, String> {
     let mut buf = Vec::new();
-    let _ = s.read_to_end(&mut buf);
+    let _ = s.take(65_536).read_to_end(&mut buf);
     let body = String::from_utf8_lossy(&buf);
     if !body.starts_with("HTTP/1.") {
         return Err("non-HTTP response from probe".into());
-    }
-    for line in body.lines() {
-        if let Some(ip) = line.strip_prefix("ip=") {
-            return Ok(ip.trim().to_string());
-        }
     }
     let status_line = body.lines().next().unwrap_or("");
     let code = status_line
@@ -804,9 +877,65 @@ fn read_trace_response(s: &mut TcpStream) -> Result<String, String> {
         .nth(1)
         .and_then(|s| s.parse::<u16>().ok())
         .unwrap_or(0);
-    if (200..400).contains(&code) {
-        Ok(String::new())
-    } else {
-        Err(format!("probe returned HTTP {}", code))
+    if !(200..400).contains(&code) {
+        return Err(format!("probe returned HTTP {}", code));
+    }
+    for line in body.lines() {
+        if let Some(ip) = line.strip_prefix("ip=") {
+            return Ok(ip.trim().to_string());
+        }
+    }
+    Ok(String::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_chain_overlapping_fallback_and_hysteresis_metadata() {
+        let mut nodes = BTreeMap::new();
+        let a = ExitNodeConfig {
+            uuid: "a".into(),
+            enabled: true,
+            host: "1.1.1.1".into(),
+            fallback_exit_node: "b".into(),
+            ..Default::default()
+        };
+        let b = ExitNodeConfig {
+            uuid: "b".into(),
+            enabled: true,
+            host: "2.2.2.2".into(),
+            fallback_exit_node: "c".into(),
+            ..Default::default()
+        };
+        let c = ExitNodeConfig {
+            uuid: "c".into(),
+            enabled: true,
+            host: "3.3.3.3".into(),
+            ..Default::default()
+        };
+        nodes.insert("a".into(), a);
+        nodes.insert("b".into(), b);
+        nodes.insert("c".into(), c);
+        assert_eq!(build_chain_from("a", "b", &nodes), vec!["a", "b", "c"]);
+
+        let prev = ExitNodeHealth {
+            healthy: true,
+            latency_ms: Some(42),
+            exit_ip: "1.2.3.4".into(),
+            using_fallback_port: true,
+            ..Default::default()
+        };
+        let fail = ExitNodeHealth {
+            healthy: false,
+            error: "timeout".into(),
+            ..Default::default()
+        };
+        let kept = apply_hysteresis(Some(&prev), fail, 2, 2);
+        assert!(kept.healthy);
+        assert_eq!(kept.latency_ms, Some(42));
+        assert_eq!(kept.exit_ip, "1.2.3.4");
+        assert!(kept.using_fallback_port);
     }
 }

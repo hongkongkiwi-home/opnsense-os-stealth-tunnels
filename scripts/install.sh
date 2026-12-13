@@ -6,8 +6,7 @@ set -eu
 
 REPO="${SSVPN_REPO:-hongkongkiwi/opnsense-os-selfservice-vpn}"
 BRANCH="${SSVPN_BRANCH:-main}"
-WORKDIR="/tmp/ssvpn_install_$$"
-mkdir -p "$WORKDIR"
+WORKDIR="$(mktemp -d /tmp/ssvpn_install.XXXXXX)"
 trap 'rm -rf "$WORKDIR"' EXIT
 
 echo "==> Downloading OPNsense Self-Service VPN ($REPO@$BRANCH)..."

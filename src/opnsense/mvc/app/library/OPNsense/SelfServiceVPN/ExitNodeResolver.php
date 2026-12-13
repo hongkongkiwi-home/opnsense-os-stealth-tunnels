@@ -83,17 +83,37 @@ class ExitNodeResolver
             $append($clientFallback);
         }
 
-        // Walk node-level fallback chain (cycle-protected)
+        // Walk node-level fallback chain from primary (cycle-protected via separate cursor set
+        // so overlapping with clientFallback does not truncate downstream node fallbacks).
+        $cursorVisited = [$primary => true];
         $cursor = $primary;
         $hops = 0;
         while ($cursor !== '' && isset($exitNodes[$cursor]) && $hops < 8) {
             $next = trim((string)($exitNodes[$cursor]['fallback_exit_node'] ?? ''));
-            if ($next === '' || isset($visited[$next])) {
+            if ($next === '' || !isset($exitNodes[$next]) || isset($cursorVisited[$next])) {
                 break;
             }
+            $cursorVisited[$next] = true;
             $append($next);
             $cursor = $next;
             $hops++;
+        }
+
+        // Also walk clientFallback's own fallback chain if present.
+        if ($clientFallback !== '' && isset($exitNodes[$clientFallback])) {
+            $fbVisited = [$clientFallback => true];
+            $fbCursor = $clientFallback;
+            $fbHops = 0;
+            while ($fbCursor !== '' && isset($exitNodes[$fbCursor]) && $fbHops < 8) {
+                $next = trim((string)($exitNodes[$fbCursor]['fallback_exit_node'] ?? ''));
+                if ($next === '' || !isset($exitNodes[$next]) || isset($fbVisited[$next])) {
+                    break;
+                }
+                $fbVisited[$next] = true;
+                $append($next);
+                $fbCursor = $next;
+                $fbHops++;
+            }
         }
 
         return $chain;
@@ -268,6 +288,59 @@ class ExitNodeResolver
         }
         $allowedList = array_filter(array_map('trim', explode(',', $allowedRaw)));
         return in_array($exitNodeUuid, $allowedList, true);
+    }
+
+    /**
+     * Resolve a single exit target UUID (used for per-rule routing targets and client defaults).
+     */
+    public static function resolveForExitTarget(
+        string $primaryUuid,
+        string $fallbackUuid,
+        array $exitNodes,
+        array $healthState,
+        string $policy = 'fallback_then_direct'
+    ): array {
+        return self::resolveForClient(
+            [
+                'exit_node' => $primaryUuid,
+                'fallback_exit_node' => $fallbackUuid,
+                'exit_failover_override' => $policy,
+            ],
+            $exitNodes,
+            $healthState,
+            $policy
+        );
+    }
+
+    /**
+     * Check whether a given user is permitted to use a specific RoutingProfile UUID.
+     *
+     * @param array<string, mixed> $user
+     * @param string $profileUuid
+     * @param array<string, array<string, mixed>> $profiles
+     * @return bool
+     */
+    public static function userCanUseRoutingProfile(array $user, string $profileUuid, array $profiles): bool
+    {
+        if ($profileUuid === '') {
+            return true; // Clearing routing profile is always allowed
+        }
+        if ((string)($user['allow_routing_profiles'] ?? '1') !== '1') {
+            return false;
+        }
+        if (!isset($profiles[$profileUuid])) {
+            return false;
+        }
+        $p = $profiles[$profileUuid];
+        if ((string)($p['enabled'] ?? '0') !== '1' || (string)($p['allow_self_service'] ?? '0') !== '1') {
+            return false;
+        }
+        $allowedRaw = trim((string)($user['allowed_routing_profiles'] ?? ''));
+        if ($allowedRaw === '') {
+            return true;
+        }
+        $allowedList = array_filter(array_map('trim', explode(',', $allowedRaw)));
+        return in_array($profileUuid, $allowedList, true);
     }
 
     /**

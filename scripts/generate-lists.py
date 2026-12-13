@@ -165,6 +165,24 @@ def normalize_entries(
     return v4_collapsed, v6_collapsed, sorted_domains
 
 
+def parse_ip_json(body: str) -> List[str]:
+    out: List[str] = []
+    try:
+        doc = json.loads(body)
+    except json.JSONDecodeError:
+        return out
+    prefixes = doc.get("prefixes", []) if isinstance(doc, dict) else []
+    if isinstance(prefixes, list):
+        for item in prefixes:
+            if not isinstance(item, dict):
+                continue
+            for key in ("ipv4Prefix", "ipv6Prefix", "ip_prefix", "ipv6_prefix", "cidr"):
+                val = item.get(key)
+                if isinstance(val, str) and val.strip():
+                    out.append(val.strip().lower())
+    return out
+
+
 def fetch_sources(sources: List[Dict[str, str]]) -> Tuple[List[str], int]:
     entries: List[str] = []
     ok_count = 0
@@ -173,10 +191,13 @@ def fetch_sources(sources: List[Dict[str, str]]) -> Tuple[List[str], int]:
         parser = src.get("parser", "plain")
         try:
             body = fetch_url(url)
-            for line in body.splitlines():
-                val = parse_line(line, parser)
-                if val:
-                    entries.append(val)
+            if parser == "ip_json":
+                entries.extend(parse_ip_json(body))
+            else:
+                for line in body.splitlines():
+                    val = parse_line(line, parser)
+                    if val:
+                        entries.append(val)
             ok_count += 1
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             print(f"  WARN: fetch failed {url}: {exc}", file=sys.stderr)
@@ -264,10 +285,25 @@ def render_wireguard(meta: Dict, v4: List[str], v6: List[str], domains: List[str
 def render_xray(meta: Dict, v4: List[str], v6: List[str], domains: List[str], updated: str) -> str:
     policy = meta.get("default_policy", "PROXY").upper()
     outbound = "direct" if policy == "DIRECT" else "block" if policy == "REJECT" else "proxy"
+    ips = v4 + v6
+    if domains and ips:
+        # Xray evaluates domain+ip inside one rule as AND; emit separate rules for OR semantics.
+        rules = [
+            {
+                "type": "field",
+                "domain": [f"domain:{d}" for d in domains],
+                "outboundTag": outbound,
+            },
+            {
+                "type": "field",
+                "ip": ips,
+                "outboundTag": outbound,
+            },
+        ]
+        return json.dumps(rules, indent=2) + "\n"
     rule: Dict[str, object] = {"type": "field"}
     if domains:
         rule["domain"] = [f"domain:{d}" for d in domains]
-    ips = v4 + v6
     if ips:
         rule["ip"] = ips
     rule["outboundTag"] = outbound
@@ -337,17 +373,57 @@ def build_readme(catalog: Dict, items_manifest: List[Dict], updated: str) -> str
     return "\n".join(lines)
 
 
+def validate_catalog(catalog: Dict) -> int:
+    errors: List[str] = []
+    cat_ids = {c["id"] for c in catalog.get("categories", []) if isinstance(c, dict) and c.get("id")}
+    lists = catalog.get("lists", [])
+    seen_ids: Set[str] = set()
+    by_id: Dict[str, Dict] = {}
+    for meta in lists:
+        lid = meta.get("id", "")
+        cat = meta.get("category", "")
+        if not lid or not re.match(r"^[a-z0-9-]+$", lid):
+            errors.append(f"Invalid list id: {lid!r}")
+        if lid in seen_ids:
+            errors.append(f"Duplicate list id: {lid}")
+        seen_ids.add(lid)
+        by_id[lid] = meta
+        if cat not in cat_ids:
+            errors.append(f"Unknown category {cat!r} on list {lid}")
+        kind = meta.get("kind", "mixed")
+        if kind not in ("cidr", "domain", "mixed"):
+            errors.append(f"Invalid kind {kind!r} on list {lid}")
+        for entry in meta.get("builtin", []):
+            if classify_and_validate(entry) is None:
+                errors.append(f"Invalid builtin entry {entry!r} in {cat}/{lid}")
+    for lid, meta in by_id.items():
+        for inc in meta.get("include", []):
+            if inc not in by_id:
+                errors.append(f"List {lid} includes unknown id {inc!r}")
+    if errors:
+        for e in errors:
+            print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    print(f"Catalog OK: {len(cat_ids)} categories, {len(lists)} lists validated.")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate multi-format preset VPN lists.")
     parser.add_argument("--catalog", default="lists/catalog.json", help="Path to catalog.json")
-    parser.add_argument("--out", required=True, help="Output directory")
+    parser.add_argument("--out", default="", help="Output directory")
     parser.add_argument("--offline", action="store_true", help="Skip HTTP fetches; use built-in entries only")
     parser.add_argument("--only", default="", help="Comma-separated list IDs to generate")
+    parser.add_argument("--validate-only", action="store_true", help="Validate catalog schema and builtin entries offline")
     args = parser.parse_args()
 
     catalog_path = Path(args.catalog)
-    out_dir = Path(args.out)
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    if args.validate_only:
+        return validate_catalog(catalog)
+    if not args.out:
+        parser.error("--out is required unless --validate-only is set")
+    out_dir = Path(args.out)
     updated = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     only_ids: Set[str] = {s.strip() for s in args.only.split(",") if s.strip()}

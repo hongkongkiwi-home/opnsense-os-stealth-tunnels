@@ -249,7 +249,23 @@ assertTrue(str_contains($xhttpUri, 'type=xhttp') && str_contains($xhttpUri, 'pat
 $clashPreset = ConfigExporter::buildClashSubscription($genExt, [['client' => $c, 'exit_node' => null]]);
 assertTrue(str_contains($clashPreset, 'rule-providers:') && str_contains($clashPreset, 'RULE-SET,openai,SelfService-VPN') && str_contains($clashPreset, 'RULE-SET,adblock,REJECT'), 'clash attaches preset rule lists');
 $sbPreset = ConfigExporter::buildSingboxSubscription($genExt, [['client' => $c, 'exit_node' => null]]);
-assertTrue(str_contains($sbPreset, 'openai.srs') && str_contains($sbPreset, 'adblock.srs'), 'sing-box attaches preset rule sets');
+assertTrue(str_contains($sbPreset, 'openai.json') && str_contains($sbPreset, 'adblock.json'), 'sing-box attaches preset rule sets');
+
+$exitMapTest = [
+    'en-jp' => ['enabled' => '1', 'tag' => 'jp', 'fallback_exit_node' => ''],
+    'en-us' => ['enabled' => '1', 'tag' => 'us', 'fallback_exit_node' => ''],
+];
+$targetRoute = ExitNodeResolver::resolveForExitTarget('en-jp', 'en-us', $exitMapTest, ['en-jp' => ['healthy' => false], 'en-us' => ['healthy' => true]], 'fallback_then_direct');
+assertTrue($targetRoute['mode'] === 'exit_node' && $targetRoute['active_exit_uuid'] === 'en-us' && $targetRoute['failed_over'] === true, 'resolveForExitTarget fails over to fallback exit');
+
+$profilesTest = [
+    'rp-1' => ['enabled' => '1', 'allow_self_service' => '1'],
+    'rp-2' => ['enabled' => '1', 'allow_self_service' => '0'],
+];
+assertTrue(ExitNodeResolver::userCanUseRoutingProfile(['allow_routing_profiles' => '1', 'allowed_routing_profiles' => ''], 'rp-1', $profilesTest) === true, 'user can use public routing profile');
+assertTrue(ExitNodeResolver::userCanUseRoutingProfile(['allow_routing_profiles' => '1', 'allowed_routing_profiles' => ''], 'rp-2', $profilesTest) === false, 'user blocked from admin-only routing profile');
+assertTrue(ExitNodeResolver::userCanUseRoutingProfile(['allow_routing_profiles' => '1', 'allowed_routing_profiles' => 'rp-9'], 'rp-1', $profilesTest) === false, 'user blocked by allowlist');
+assertTrue(ExitNodeResolver::userCanUseRoutingProfile(['allow_routing_profiles' => '0', 'allowed_routing_profiles' => ''], 'rp-1', $profilesTest) === false, 'user blocked when allow_routing_profiles=0');
 
 // 8. Validate User & Client XML schema additions for Users -> Devices & Unattached Devices
 $userXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/models/OPNsense/SelfServiceVPN/User.xml');
@@ -271,5 +287,38 @@ assertTrue(in_array('user.expiry_date', $dialogUserIds, true), 'dialogUser.xml e
 assertTrue(in_array('user.default_exit_node', $dialogUserIds, true), 'dialogUser.xml exposes user.default_exit_node');
 $dialogClientXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/SelfServiceVPN/forms/dialogClient.xml');
 assertTrue($dialogClientXml !== false, 'dialogClient.xml is well-formed XML');
+
+// Regression: overlapping client fallback must not truncate downstream node fallbacks
+$chainOverlap = ExitNodeResolver::buildChain(
+    ['exit_node' => 'a', 'fallback_exit_node' => 'b'],
+    [
+        'a' => ['uuid' => 'a', 'fallback_exit_node' => 'b'],
+        'b' => ['uuid' => 'b', 'fallback_exit_node' => 'c'],
+        'c' => ['uuid' => 'c', 'fallback_exit_node' => ''],
+    ]
+);
+assertTrue($chainOverlap === ['a', 'b', 'c'], 'overlapping fallback preserves downstream chain');
+
+// Regression: Clash YAML quotes IPv6 server and handles omitted exit_node key
+$clashV6 = ConfigExporter::buildClashSubscription(
+    ['public_host' => '2001:db8::1', 'xray_enabled' => '1', 'xray_port' => '443'],
+    [['client' => ['name' => 'alice', 'enable_vless' => '1', 'vless_uuid' => '11111111-1111-1111-1111-111111111111']]],
+    []
+);
+assertTrue(strpos($clashV6, 'server: "2001:db8::1"') !== false, 'Clash quotes IPv6 server scalar');
+
+// Regression: Sing-Box Auto-Failover includes Emergency Backup servers
+$sbFailover = json_decode(ConfigExporter::buildSingboxSubscription(
+    ['public_host' => 'vpn.example.com', 'xray_enabled' => '1', 'xray_port' => '443'],
+    [['client' => ['name' => 'alice', 'enable_vless' => '1', 'vless_uuid' => '11111111-1111-1111-1111-111111111111']]],
+    [['enabled' => '1', 'name' => 'CF', 'provider_type' => 'cloudflare_ws', 'address' => 'cf.example.com', 'uuid' => '22222222-2222-2222-2222-222222222222']]
+), true);
+$failoverOb = null;
+foreach ($sbFailover['outbounds'] ?? [] as $ob) {
+    if (($ob['tag'] ?? '') === 'Auto-Failover') {
+        $failoverOb = $ob;
+    }
+}
+assertTrue($failoverOb !== null && count($failoverOb['outbounds']) >= 2, 'Sing-Box Auto-Failover includes backup server');
 
 echo "ALL PHP UNIT TESTS PASSED\n";

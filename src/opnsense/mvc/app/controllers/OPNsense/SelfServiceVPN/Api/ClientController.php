@@ -112,6 +112,37 @@ class ClientController extends ApiMutableModelControllerBase
         } else {
             $row['owner_user_label'] = '';
         }
+        $rpUuid = trim((string)($clientArr['routing_profile'] ?? ''));
+        $row['routing_profile_uuid'] = $rpUuid;
+        $row['routing_profile_name'] = '';
+        $splitCount = 0;
+        if ($rpUuid !== '') {
+            static $rpCache = null;
+            if ($rpCache === null) {
+                $rpCache = [];
+                try {
+                    $rpModel = new \OPNsense\SelfServiceVPN\RoutingProfile();
+                    foreach ($rpModel->profiles->profile->iterateItems() as $pu => $pn) {
+                        $rArr = json_decode((string)$pn->rules_json, true);
+                        $rpCache[$pu] = [
+                            'name' => (string)$pn->name,
+                            'enabled' => (string)$pn->enabled === '1',
+                            'count' => is_array($rArr) ? count($rArr) : 0,
+                        ];
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+            if (isset($rpCache[$rpUuid]) && $rpCache[$rpUuid]['enabled']) {
+                $row['routing_profile_name'] = $rpCache[$rpUuid]['name'];
+                $splitCount += $rpCache[$rpUuid]['count'];
+            }
+        }
+        $customArr = json_decode((string)($clientArr['custom_routes_json'] ?? ''), true);
+        if (is_array($customArr)) {
+            $splitCount += count($customArr);
+        }
+        $row['split_rule_count'] = $splitCount;
         return $row;
     }
 
@@ -454,8 +485,10 @@ class ClientController extends ApiMutableModelControllerBase
                 'policy' => $route['policy'],
             ],
             'vless_uri' => $bundle['vless_uri'],
+            'vless_xhttp_uri' => $bundle['vless_xhttp_uri'] ?? '',
             'hysteria2_uri' => $bundle['hysteria2_uri'],
             'awg_conf' => $bundle['awg_conf'],
+            'wg_plain_conf' => $bundle['wg_plain_conf'] ?? '',
             'amnezia_vpn_uri' => $bundle['amnezia_vpn_uri'],
             'backup_uris' => $bundle['backup_uris'],
             'subscription_base64' => $bundle['subscription_base64'],

@@ -99,6 +99,25 @@
         <help>Pre-selected when creating a new device for this user (can still be overridden per device).</help>
     </field>
     <field>
+        <id>user.allow_routing_profiles</id>
+        <label>Allow Routing Profiles</label>
+        <type>checkbox</type>
+        <help>Allow this user to assign split-tunnel Routing Profiles in the Self-Service Portal.</help>
+    </field>
+    <field>
+        <id>user.allowed_routing_profiles</id>
+        <label>Allowed Routing Profiles (empty = all public)</label>
+        <type>select_multiple</type>
+        <help>Restrict this user to specific Routing Profiles, or leave blank to allow all self-service-enabled profiles.</help>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>user.default_routing_profile</id>
+        <label>Default Routing Profile for New Devices</label>
+        <type>dropdown</type>
+        <help>Pre-selected Routing Profile when creating a new device for this user.</help>
+    </field>
+    <field>
         <id>user.subscription_token</id>
         <label>Subscription Token</label>
         <type>text</type>

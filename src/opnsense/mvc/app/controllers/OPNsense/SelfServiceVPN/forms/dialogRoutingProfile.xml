@@ -1,0 +1,44 @@
+<form>
+    <field>
+        <id>routingprofile.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>routingprofile.name</id>
+        <label>Profile Name</label>
+        <type>text</type>
+        <help>Example: Japan + US AI Split.</help>
+    </field>
+    <field>
+        <id>routingprofile.description</id>
+        <label>Description</label>
+        <type>text</type>
+        <help>Shown to users in the Self-Service Portal profile picker.</help>
+    </field>
+    <field>
+        <id>routingprofile.default_action</id>
+        <label>Catch-All Action</label>
+        <type>dropdown</type>
+        <help>Where unmatched traffic goes after checking all ordered split rules.</help>
+    </field>
+    <field>
+        <id>routingprofile.default_exit_node</id>
+        <label>Catch-All Exit Node</label>
+        <type>dropdown</type>
+        <help>Used only when Catch-All Action is set to Specific Exit Node.</help>
+    </field>
+    <field>
+        <id>routingprofile.allow_self_service</id>
+        <label>Allow Self-Service Selection</label>
+        <type>checkbox</type>
+        <help>Allow permitted portal users to pick this profile for their devices.</help>
+    </field>
+    <field>
+        <id>routingprofile.rules_json</id>
+        <label>Ordered Rules (JSON)</label>
+        <type>textbox</type>
+        <advanced>true</advanced>
+        <help>Managed by the visual Rule Builder below. Evaluates top to bottom.</help>
+    </field>
+</form>

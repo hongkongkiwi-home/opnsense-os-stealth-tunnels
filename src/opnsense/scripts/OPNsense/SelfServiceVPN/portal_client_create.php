@@ -13,12 +13,14 @@ use OPNsense\SelfServiceVPN\ConfigExporter;
 use OPNsense\SelfServiceVPN\ExitNode;
 use OPNsense\SelfServiceVPN\ExitNodeResolver;
 use OPNsense\SelfServiceVPN\General;
+use OPNsense\SelfServiceVPN\RoutingProfile;
 use OPNsense\SelfServiceVPN\User;
 
 $username = trim((string)($argv[1] ?? ''));
 $clientName = trim((string)($argv[2] ?? ''));
 $exitNodeUuid = trim((string)($argv[3] ?? ''));
 $protocolsCsv = strtolower(trim((string)($argv[4] ?? '')));
+$routingProfileUuid = trim((string)($argv[5] ?? ''));
 
 if ($username === '' || $clientName === '' || !preg_match('/^[a-zA-Z0-9._-]{1,64}$/', $clientName)) {
     echo json_encode(['status' => 'error', 'message' => 'Invalid client name (use 1-64 letters, numbers, ., _, -)']);
@@ -61,20 +63,32 @@ if ($userEntry !== null) {
 $rawDefaultMax = trim((string)$general->portal_default_max_clients);
 $defaultMaxClients = ($rawDefaultMax !== '' && is_numeric($rawDefaultMax)) ? max(0, (int)$rawDefaultMax) : 5;
 if ($userEntry === null) {
+    $safeUsername = substr(preg_replace('/[^a-zA-Z0-9._\-]/', '_', $username), 0, 64);
+    if ($safeUsername === '') {
+        echo json_encode(['status' => 'error', 'message' => 'Invalid username']);
+        exit(0);
+    }
     $newUser = $userModel->users->user->Add();
     $newUser->enabled = '1';
-    $newUser->username = $username;
+    $newUser->username = $safeUsername;
     $newUser->opnsense_user = $username;
     $newUser->max_clients = (string)$defaultMaxClients;
     $newUser->allow_exit_nodes = (string)$general->portal_allow_exit_node_pick === '1' ? '1' : '0';
     $newUser->allow_backup_servers = '0';
     $newUser->subscription_token = ConfigExporter::generateToken(24);
+    $uVal = $userModel->performValidation();
+    if (count($uVal) > 0) {
+        echo json_encode(['status' => 'error', 'message' => 'Failed to validate auto-created user profile']);
+        exit(0);
+    }
     $userModel->serializeToConfig();
     Config::getInstance()->save();
     $userEntry = $userModel->getUserByUsername($username);
 }
 $userUuid = $userEntry['uuid'] ?? '';
 $maxClients = $defaultMaxClients;
+$exitFromDefault = false;
+$allowExitPick = (string)$general->portal_allow_exit_node_pick === '1';
 if ($userEntry !== null) {
     $rawUserMax = trim((string)$userEntry['node']->max_clients);
     if ($rawUserMax !== '' && is_numeric($rawUserMax)) {
@@ -85,13 +99,18 @@ if ($userEntry !== null) {
     foreach ($exitModel->exitnodes->exitnode->iterateItems() as $eUuid => $en) {
         $exitMap[$eUuid] = $en->getNodes();
     }
+    if ($exitNodeUuid !== '' && !$allowExitPick) {
+        echo json_encode(['status' => 'error', 'message' => 'Exit node selection is disabled by admin']);
+        exit(0);
+    }
     if ($exitNodeUuid === '') {
         $defaultExit = trim((string)$userEntry['node']->default_exit_node);
         if ($defaultExit !== '' && ExitNodeResolver::userCanUseExitNode($userEntry['node']->getNodes(), $defaultExit, $exitMap)) {
             $exitNodeUuid = $defaultExit;
+            $exitFromDefault = true;
         }
     }
-    if (!ExitNodeResolver::userCanUseExitNode($userEntry['node']->getNodes(), $exitNodeUuid, $exitMap)) {
+    if ($exitNodeUuid !== '' && !ExitNodeResolver::userCanUseExitNode($userEntry['node']->getNodes(), $exitNodeUuid, $exitMap)) {
         echo json_encode(['status' => 'error', 'message' => 'Selected exit node is not permitted for your account']);
         exit(0);
     }
@@ -118,12 +137,36 @@ if ($userUuid !== '') {
 $node->enable_vless = $enableVless;
 $node->enable_hysteria = $enableHy2;
 $node->enable_awg = $enableAwg;
+$abStatus = ConfigExporter::detectRouterAdblock($general->getNodes());
+if ($abStatus['available'] && (string)$general->adblock_default_enabled === '1') {
+    $node->enable_adblock = '1';
+}
 $node->vless_uuid = ConfigExporter::generateUuidV4();
 $node->hysteria_username = strtolower(preg_replace('/[^a-zA-Z0-9_-]/', '', $clientName)) . '-' . substr(ConfigExporter::generateToken(4), 0, 6);
 $node->hysteria_password = ConfigExporter::generatePassword(24);
 $node->subscription_token = ConfigExporter::generateToken(24);
-if ($exitNodeUuid !== '' && (string)$general->portal_allow_exit_node_pick === '1') {
+if ($exitNodeUuid !== '' && ($exitFromDefault || $allowExitPick)) {
     $node->exit_node = $exitNodeUuid;
+}
+if ((string)$general->portal_allow_routing_profile_pick === '1' && $userEntry !== null) {
+    $rpModel = new RoutingProfile();
+    $rpMap = [];
+    foreach ($rpModel->profiles->profile->iterateItems() as $pu => $pn) {
+        $rpMap[$pu] = $pn->getNodes();
+    }
+    if ($routingProfileUuid === '') {
+        $defaultRp = trim((string)$userEntry['node']->default_routing_profile);
+        if ($defaultRp !== '' && ExitNodeResolver::userCanUseRoutingProfile($userEntry['node']->getNodes(), $defaultRp, $rpMap)) {
+            $routingProfileUuid = $defaultRp;
+        }
+    }
+    if ($routingProfileUuid !== '') {
+        if (!ExitNodeResolver::userCanUseRoutingProfile($userEntry['node']->getNodes(), $routingProfileUuid, $rpMap)) {
+            echo json_encode(['status' => 'error', 'message' => 'Selected routing profile is not permitted for your account']);
+            exit(0);
+        }
+        $node->routing_profile = $routingProfileUuid;
+    }
 }
 try {
     $kp = ConfigExporter::generateWireGuardKeypair();

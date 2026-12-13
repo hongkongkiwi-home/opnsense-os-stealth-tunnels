@@ -148,7 +148,7 @@ if [ "$OK" -eq 1 ]; then
     printf '{"status":"ok","core":"%s","action":"%s"}\n' "$CORE" "$ACTION"
 else
     REC=$(recommend_for_err "$CORE" "$ERR")
-    ESC=$(printf '%s' "$ERR" | tr '\r\n"\\' '    ' | cut -c1-300)
-    REC_ESC=$(printf '%s' "$REC" | tr '\r\n"\\' '    ' | cut -c1-300)
+    ESC=$(printf '%s' "$ERR" | tr '\000-\037"\\' ' ' | cut -c1-300)
+    REC_ESC=$(printf '%s' "$REC" | tr '\000-\037"\\' ' ' | cut -c1-300)
     printf '{"status":"error","core":"%s","action":"%s","message":"%s","recommendation":"%s"}\n' "$CORE" "$ACTION" "$ESC" "$REC_ESC"
 fi

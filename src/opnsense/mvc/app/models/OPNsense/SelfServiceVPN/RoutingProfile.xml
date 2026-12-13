@@ -1,0 +1,50 @@
+<model>
+    <mount>//OPNsense/SelfServiceVPN/routingprofiles</mount>
+    <version>1.0.0</version>
+    <description>Reusable per-client policy routing profiles</description>
+    <items>
+        <profiles>
+            <profile type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="TextField">
+                    <Required>Y</Required>
+                    <ValidationMessage>Profile name is required.</ValidationMessage>
+                </name>
+                <description type="TextField">
+                    <Required>N</Required>
+                </description>
+                <rules_json type="TextField">
+                    <Required>N</Required>
+                </rules_json>
+                <default_action type="OptionField">
+                    <Default>client_default</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <client_default>Use Client Default Exit / WAN</client_default>
+                        <direct>Direct via Router WAN</direct>
+                        <exit_node>Specific Exit Node</exit_node>
+                        <block>Block Unmatched Traffic</block>
+                    </OptionValues>
+                </default_action>
+                <default_exit_node type="ModelRelationField">
+                    <Model>
+                        <exitnodes>
+                            <source>OPNsense.SelfServiceVPN.ExitNode</source>
+                            <items>exitnodes.exitnode</items>
+                            <display>name</display>
+                        </exitnodes>
+                    </Model>
+                    <Multiple>N</Multiple>
+                    <Required>N</Required>
+                </default_exit_node>
+                <allow_self_service type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </allow_self_service>
+            </profile>
+        </profiles>
+    </items>
+</model>

@@ -13,6 +13,10 @@ pub struct PluginConfig {
     pub clients: BTreeMap<String, ClientConfig>,
     pub mesh_peers: BTreeMap<String, MeshPeerConfig>,
     pub backup_servers: BTreeMap<String, BackupServerConfig>,
+    #[serde(default)]
+    pub routing_lists: BTreeMap<String, RoutingListConfig>,
+    #[serde(default)]
+    pub routing_profiles: BTreeMap<String, RoutingProfileConfig>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,6 +65,16 @@ pub struct GeneralConfig {
     pub sub_routing_profile: String,
     pub sub_block_quic: bool,
     pub sub_preset_lists: String,
+    #[serde(default)]
+    pub lists_auto_sync_enabled: bool,
+    #[serde(default)]
+    pub portal_allow_routing_profile_pick: bool,
+    #[serde(default = "default_adblock_mode")]
+    pub adblock_mode: String,
+    #[serde(default)]
+    pub adblock_dns_server: String,
+    #[serde(default)]
+    pub adblock_default_enabled: bool,
     pub awg_dns: String,
     pub awg_mtu: u16,
     pub awg_private_key: String,
@@ -170,6 +184,11 @@ impl Default for GeneralConfig {
             sub_routing_profile: "cn_whitelist".into(),
             sub_block_quic: true,
             sub_preset_lists: String::new(),
+            lists_auto_sync_enabled: true,
+            portal_allow_routing_profile_pick: true,
+            adblock_mode: default_adblock_mode(),
+            adblock_dns_server: String::new(),
+            adblock_default_enabled: false,
             awg_dns: "1.1.1.1, 8.8.8.8".into(),
             awg_mtu: 1280,
             awg_private_key: String::new(),
@@ -328,6 +347,79 @@ pub struct UserConfig {
     pub expiry_date: String,
     pub default_exit_node: String,
     pub subscription_token: String,
+    #[serde(default)]
+    pub allow_routing_profiles: bool,
+    #[serde(default)]
+    pub allowed_routing_profiles: Vec<String>,
+    #[serde(default)]
+    pub default_routing_profile: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RoutingListConfig {
+    pub uuid: String,
+    pub enabled: bool,
+    pub name: String,
+    pub tag: String,
+    pub source_type: String,
+    pub source_url: String,
+    pub format_parser: String,
+    pub refresh_interval_hours: u32,
+    pub inline_entries: String,
+    pub exclude_entries: String,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RoutingRuleSpec {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub list: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub entries: Vec<String>,
+    #[serde(default)]
+    pub action: String,
+    #[serde(default)]
+    pub exit_node: String,
+    #[serde(default)]
+    pub failover_policy: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RoutingProfileConfig {
+    pub uuid: String,
+    pub enabled: bool,
+    pub name: String,
+    pub description: String,
+    pub rules_json: String,
+    pub default_action: String,
+    pub default_exit_node: String,
+    pub allow_self_service: bool,
+}
+
+impl RoutingProfileConfig {
+    pub fn parsed_rules(&self) -> Vec<RoutingRuleSpec> {
+        parse_routing_rules(&self.rules_json)
+    }
+}
+
+pub fn parse_routing_rules(raw: &str) -> Vec<RoutingRuleSpec> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    serde_json::from_str::<Vec<RoutingRuleSpec>>(trimmed)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.enabled && !r.list.trim().is_empty())
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -339,6 +431,8 @@ pub struct ClientConfig {
     pub enable_vless: bool,
     pub enable_hysteria: bool,
     pub enable_awg: bool,
+    #[serde(default)]
+    pub enable_adblock: bool,
     pub vless_uuid: String,
     pub hysteria_username: String,
     pub hysteria_password: String,
@@ -358,6 +452,16 @@ pub struct ClientConfig {
     pub max_sub_devices: u32,
     pub expiry_date: String,
     pub subscription_token: String,
+    #[serde(default)]
+    pub routing_profile: String,
+    #[serde(default)]
+    pub custom_routes_json: String,
+}
+
+impl ClientConfig {
+    pub fn parsed_custom_routes(&self) -> Vec<RoutingRuleSpec> {
+        parse_routing_rules(&self.custom_routes_json)
+    }
 }
 
 fn as_bool(val: Option<&String>, default: bool) -> bool {
@@ -421,6 +525,8 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                     || path.ends_with("OPNsense/SelfServiceVPN/clients/clients/client")
                     || path.ends_with("OPNsense/SelfServiceVPN/meshpeers/meshpeers/peer")
                     || path.ends_with("OPNsense/SelfServiceVPN/backupservers/backupservers/backupserver")
+                    || path.ends_with("OPNsense/SelfServiceVPN/routinglists/lists/list")
+                    || path.ends_with("OPNsense/SelfServiceVPN/routingprofiles/profiles/profile")
                 {
                     cur_uuid = uuid_attr;
                     cur_map.clear();
@@ -431,9 +537,20 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                 let path = stack.join("/");
                 if let Some(leaf) = stack.last() {
                     if path.contains("OPNsense/SelfServiceVPN/general/") && stack.len() >= 4 {
-                        general_map.insert(leaf.clone(), text);
+                        general_map.entry(leaf.clone()).or_default().push_str(&text);
                     } else if cur_uuid.is_some() {
-                        cur_map.insert(leaf.clone(), text);
+                        cur_map.entry(leaf.clone()).or_default().push_str(&text);
+                    }
+                }
+            }
+            Ok(Event::CData(e)) => {
+                let text = String::from_utf8_lossy(e.as_ref()).to_string();
+                let path = stack.join("/");
+                if let Some(leaf) = stack.last() {
+                    if path.contains("OPNsense/SelfServiceVPN/general/") && stack.len() >= 4 {
+                        general_map.entry(leaf.clone()).or_default().push_str(&text);
+                    } else if cur_uuid.is_some() {
+                        cur_map.entry(leaf.clone()).or_default().push_str(&text);
                     }
                 }
             }
@@ -497,6 +614,11 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             .map(|s| s.trim().to_string())
                             .filter(|s| !s.is_empty())
                             .collect();
+                        let allowed_profiles = as_str(cur_map.get("allowed_routing_profiles"), "")
+                            .split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect();
                         let user = UserConfig {
                             uuid: uuid.clone(),
                             enabled: as_bool(cur_map.get("enabled"), true),
@@ -516,6 +638,9 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             expiry_date: as_str(cur_map.get("expiry_date"), ""),
                             default_exit_node: as_str(cur_map.get("default_exit_node"), ""),
                             subscription_token: as_str(cur_map.get("subscription_token"), ""),
+                            allow_routing_profiles: as_bool(cur_map.get("allow_routing_profiles"), true),
+                            allowed_routing_profiles: allowed_profiles,
+                            default_routing_profile: as_str(cur_map.get("default_routing_profile"), ""),
                         };
                         cfg.users.insert(uuid, user);
                     }
@@ -535,6 +660,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             enable_vless: as_bool(cur_map.get("enable_vless"), true),
                             enable_hysteria: as_bool(cur_map.get("enable_hysteria"), true),
                             enable_awg: as_bool(cur_map.get("enable_awg"), true),
+                            enable_adblock: as_bool(cur_map.get("enable_adblock"), false),
                             vless_uuid: as_str(cur_map.get("vless_uuid"), ""),
                             hysteria_username: as_str(cur_map.get("hysteria_username"), ""),
                             hysteria_password: as_str(cur_map.get("hysteria_password"), ""),
@@ -557,6 +683,8 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             max_sub_devices: as_u32(cur_map.get("max_sub_devices"), 0),
                             expiry_date: as_str(cur_map.get("expiry_date"), ""),
                             subscription_token: as_str(cur_map.get("subscription_token"), ""),
+                            routing_profile: as_str(cur_map.get("routing_profile"), ""),
+                            custom_routes_json: as_str(cur_map.get("custom_routes_json"), ""),
                         };
                         cfg.clients.insert(uuid, client);
                     }
@@ -599,6 +727,39 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             notes: as_str(cur_map.get("notes"), ""),
                         };
                         cfg.backup_servers.insert(uuid, bs);
+                    }
+                    cur_map.clear();
+                } else if path.ends_with("OPNsense/SelfServiceVPN/routinglists/lists/list") {
+                    if let Some(uuid) = cur_uuid.take() {
+                        let rl = RoutingListConfig {
+                            uuid: uuid.clone(),
+                            enabled: as_bool(cur_map.get("enabled"), true),
+                            name: as_str(cur_map.get("name"), &uuid),
+                            tag: as_str(cur_map.get("tag"), "").to_ascii_lowercase(),
+                            source_type: as_str(cur_map.get("source_type"), "inline").to_lowercase(),
+                            source_url: as_str(cur_map.get("source_url"), ""),
+                            format_parser: as_str(cur_map.get("format_parser"), "auto").to_lowercase(),
+                            refresh_interval_hours: as_u32(cur_map.get("refresh_interval_hours"), 24),
+                            inline_entries: as_str(cur_map.get("inline_entries"), ""),
+                            exclude_entries: as_str(cur_map.get("exclude_entries"), ""),
+                            notes: as_str(cur_map.get("notes"), ""),
+                        };
+                        cfg.routing_lists.insert(uuid, rl);
+                    }
+                    cur_map.clear();
+                } else if path.ends_with("OPNsense/SelfServiceVPN/routingprofiles/profiles/profile") {
+                    if let Some(uuid) = cur_uuid.take() {
+                        let rp = RoutingProfileConfig {
+                            uuid: uuid.clone(),
+                            enabled: as_bool(cur_map.get("enabled"), true),
+                            name: as_str(cur_map.get("name"), &uuid),
+                            description: as_str(cur_map.get("description"), ""),
+                            rules_json: as_str(cur_map.get("rules_json"), ""),
+                            default_action: as_str(cur_map.get("default_action"), "client_default").to_lowercase(),
+                            default_exit_node: as_str(cur_map.get("default_exit_node"), ""),
+                            allow_self_service: as_bool(cur_map.get("allow_self_service"), true),
+                        };
+                        cfg.routing_profiles.insert(uuid, rp);
                     }
                     cur_map.clear();
                 }
@@ -672,6 +833,20 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
         ),
         sub_block_quic: as_bool(general_map.get("sub_block_quic"), d.sub_block_quic),
         sub_preset_lists: as_str(general_map.get("sub_preset_lists"), ""),
+        lists_auto_sync_enabled: as_bool(
+            general_map.get("lists_auto_sync_enabled"),
+            d.lists_auto_sync_enabled,
+        ),
+        portal_allow_routing_profile_pick: as_bool(
+            general_map.get("portal_allow_routing_profile_pick"),
+            d.portal_allow_routing_profile_pick,
+        ),
+        adblock_mode: as_str(general_map.get("adblock_mode"), &d.adblock_mode).to_lowercase(),
+        adblock_dns_server: as_str(general_map.get("adblock_dns_server"), ""),
+        adblock_default_enabled: as_bool(
+            general_map.get("adblock_default_enabled"),
+            d.adblock_default_enabled,
+        ),
         awg_dns: as_str(general_map.get("awg_dns"), &d.awg_dns),
         awg_mtu: as_u16(general_map.get("awg_mtu"), d.awg_mtu),
         awg_private_key: as_str(general_map.get("awg_private_key"), ""),
@@ -766,4 +941,106 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
     };
 
     Ok(cfg)
+}
+
+fn default_adblock_mode() -> String {
+    "auto".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AdblockStatus {
+    pub available: bool,
+    pub provider: String,
+    pub dns_ip: String,
+}
+
+fn process_running(name: &str, pid_file: &str) -> bool {
+    if let Ok(pid_str) = std::fs::read_to_string(pid_file) {
+        let pid = pid_str.trim();
+        if !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()) {
+            if std::path::Path::new(&format!("/proc/{}", pid)).exists() {
+                return true;
+            }
+            if let Ok(status) = std::process::Command::new("kill")
+                .args(["-0", pid])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+            {
+                if status.success() {
+                    return true;
+                }
+            }
+        }
+    }
+    std::process::Command::new("pgrep")
+        .args(["-x", name])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+pub fn probe_router_adblock_provider() -> Option<String> {
+    if let Ok(yaml) = std::fs::read_to_string("/usr/local/AdGuardHome/AdGuardHome.yaml") {
+        let filtering_on = yaml.lines().any(|l| l.trim() == "filtering_enabled: true");
+        let protection_on = yaml.lines().any(|l| l.trim() == "protection_enabled: true");
+        if filtering_on && protection_on && process_running("AdGuardHome", "/var/run/adguardhome.pid") {
+            return Some("AdGuard Home".to_string());
+        }
+    }
+    if let Ok(xml) = std::fs::read_to_string("/conf/config.xml") {
+        let has_unbound_dnsbl = xml
+            .find("<dnsbl>")
+            .and_then(|start| xml[start..].find("</dnsbl>").map(|end| &xml[start..start + end]))
+            .map(|seg| seg.contains("<enabled>1</enabled>"))
+            .unwrap_or(false);
+        if has_unbound_dnsbl && process_running("unbound", "/var/unbound/unbound.pid") {
+            return Some("Unbound DNSBL".to_string());
+        }
+    }
+    None
+}
+
+pub fn detect_router_adblock(g: &GeneralConfig) -> AdblockStatus {
+    let custom_dns = g.adblock_dns_server.trim();
+    let dns_ip = if !custom_dns.is_empty() {
+        custom_dns.to_string()
+    } else {
+        g.awg_subnet
+            .split('/')
+            .next()
+            .unwrap_or("10.66.66.1")
+            .trim()
+            .to_string()
+    };
+    match g.adblock_mode.trim().to_ascii_lowercase().as_str() {
+        "disabled" => AdblockStatus {
+            available: false,
+            provider: String::new(),
+            dns_ip,
+        },
+        "enabled" => AdblockStatus {
+            available: true,
+            provider: probe_router_adblock_provider().unwrap_or_else(|| "Custom DNS".to_string()),
+            dns_ip,
+        },
+        _ => {
+            let provider = probe_router_adblock_provider();
+            AdblockStatus {
+                available: provider.is_some(),
+                provider: provider.unwrap_or_default(),
+                dns_ip,
+            }
+        }
+    }
+}
+
+pub fn adblock_active_for_client(
+    _g: &GeneralConfig,
+    c: &ClientConfig,
+    status: &AdblockStatus,
+) -> bool {
+    status.available && c.enable_adblock
 }

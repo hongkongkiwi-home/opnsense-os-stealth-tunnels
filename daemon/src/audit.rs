@@ -231,20 +231,36 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
                 format!("Checked '{}' and '{}'.", hy_cert_path, hy_key_path),
             );
         } else {
-            let expired = Command::new("openssl")
-                .args(["x509", "-in", hy_cert_path, "-noout", "-checkend", "0"])
-                .output()
-                .ok()
-                .and_then(|o| o.status.code())
-                == Some(1);
-            let expiring_soon = !expired
-                && Command::new("openssl")
-                    .args(["x509", "-in", hy_cert_path, "-noout", "-checkend", "1209600"])
+            let check_expiry = |secs: &str| -> Option<bool> {
+                let out = Command::new("openssl")
+                    .args(["x509", "-in", hy_cert_path, "-noout", "-checkend", secs])
                     .output()
-                    .ok()
-                    .and_then(|o| o.status.code())
-                    == Some(1);
-            if expired {
+                    .ok()?;
+                match out.status.code() {
+                    Some(0) => Some(false),
+                    Some(1) => {
+                        let stdout = String::from_utf8_lossy(&out.stdout);
+                        let stderr = String::from_utf8_lossy(&out.stderr);
+                        if stdout.contains("Certificate will expire") && stderr.trim().is_empty() {
+                            Some(true)
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                }
+            };
+            let expired_state = check_expiry("0");
+            let expired = expired_state == Some(true);
+            let expiring_soon = expired_state == Some(false) && check_expiry("1209600") == Some(true);
+            if expired_state.is_none() {
+                add(
+                    "hy2_tls_files",
+                    "fail",
+                    "Hysteria2 TLS certificate is invalid or unreadable",
+                    format!("Could not parse X.509 certificate at '{}'.", hy_cert_path),
+                );
+            } else if expired {
                 add(
                     "hy2_tls_files",
                     "fail",
@@ -335,11 +351,17 @@ fn parse_reality_dest(dest: &str) -> Result<(String, u16), String> {
         };
         (h.to_string(), p)
     } else if let Some((h, ps)) = trimmed.rsplit_once(':') {
+        if h.contains(':') {
+            return Err("Unbracketed IPv6 Reality destination; use [addr]:port".into());
+        }
         let p = ps.parse::<u16>().map_err(|_| "Invalid port".to_string())?;
         (h.to_string(), p)
     } else {
         (trimmed.to_string(), 443)
     };
+    if port == 0 {
+        return Err("Reality destination port must be 1..=65535".into());
+    }
     if host.is_empty()
         || !host
             .bytes()

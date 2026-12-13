@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Write};
-use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::mesh::{constant_time_eq, sha256};
@@ -43,6 +42,12 @@ pub struct TotpRecord {
     pub last_used_step: u64,
 }
 
+pub fn auth_store_lock() -> &'static std::sync::Mutex<()> {
+    use std::sync::{Mutex, OnceLock};
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
 pub fn load_auth_store(path: &str) -> AuthStore {
     fs::read_to_string(path)
         .ok()
@@ -51,19 +56,8 @@ pub fn load_auth_store(path: &str) -> AuthStore {
 }
 
 pub fn save_auth_store(path: &str, store: &AuthStore) -> Result<(), String> {
-    let p = Path::new(path);
-    if let Some(parent) = p.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let tmp = format!("{}.tmp.{}", path, std::process::id());
     let data = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
-    fs::write(&tmp, data).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
-    }
-    fs::rename(&tmp, path).map_err(|e| e.to_string())
+    crate::write_atomic(path, &data, 0o600)
 }
 
 // ---------------------------------------------------------------------------
@@ -162,7 +156,7 @@ fn hmac_sha1(key: &[u8], msg: &[u8]) -> [u8; 20] {
 const B32_ALPHA: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 pub fn base32_encode(data: &[u8]) -> String {
-    let mut out = String::with_capacity((data.len() * 8 + 4) / 5);
+    let mut out = String::with_capacity((data.len() * 8).div_ceil(5));
     let mut buf: u32 = 0;
     let mut bits: u32 = 0;
     for &b in data {
@@ -208,13 +202,22 @@ pub fn base32_decode(s: &str) -> Option<Vec<u8>> {
 // TOTP (RFC 6238 / RFC 4226)
 // ---------------------------------------------------------------------------
 
-fn rand_bytes<const N: usize>() -> [u8; N] {
+fn rand_bytes_res<const N: usize>() -> Result<[u8; N], String> {
     let mut b = [0u8; N];
-    let mut f = fs::File::open("/dev/urandom").expect("failed to open /dev/urandom");
-    f.read_exact(&mut b).expect("failed to read /dev/urandom");
-    b
+    let mut f = fs::File::open("/dev/urandom").map_err(|e| format!("open /dev/urandom: {}", e))?;
+    f.read_exact(&mut b).map_err(|e| format!("read /dev/urandom: {}", e))?;
+    Ok(b)
 }
 
+fn rand_bytes<const N: usize>() -> [u8; N] {
+    rand_bytes_res::<N>().unwrap_or_else(|e| panic!("{}", e))
+}
+
+pub fn try_generate_totp_secret() -> Result<String, String> {
+    Ok(base32_encode(&rand_bytes_res::<20>()?))
+}
+
+#[allow(dead_code)]
 pub fn generate_totp_secret() -> String {
     base32_encode(&rand_bytes::<20>())
 }
@@ -300,9 +303,9 @@ pub fn spki_der_to_pem(der: &[u8]) -> String {
 
 pub fn validate_spki_pem(pem: &str) -> Result<(), String> {
     let res = Command::new("openssl")
-        .args(["pkey", "-pubin", "-inform", "PEM", "-noout"])
+        .args(["pkey", "-pubin", "-inform", "PEM", "-text", "-noout"])
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .and_then(|mut child| {
@@ -312,7 +315,26 @@ pub fn validate_spki_pem(pem: &str) -> Result<(), String> {
             child.wait_with_output()
         });
     match res {
-        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let is_p256 = text.contains("prime256v1") || text.contains("secp256r1") || text.contains("NIST CURVE: P-256");
+            let is_rsa_ok = if text.contains("RSA Public-Key:") || text.contains("Public-Key:") && text.contains("RSA") {
+                text.lines()
+                    .find(|l| l.contains("Public-Key:"))
+                    .and_then(|l| l.split('(').nth(1))
+                    .and_then(|s| s.split_whitespace().next())
+                    .and_then(|n| n.parse::<u32>().ok())
+                    .map(|bits| bits >= 2048)
+                    .unwrap_or(false)
+            } else {
+                false
+            };
+            if is_p256 || is_rsa_ok {
+                Ok(())
+            } else {
+                Err("Unsupported WebAuthn key algorithm or key size (only P-256 or RSA >= 2048 allowed)".into())
+            }
+        }
         Ok(out) => Err(format!(
             "Invalid public key: {}",
             String::from_utf8_lossy(&out.stderr).trim()
@@ -327,17 +349,28 @@ pub fn derive_rp_and_origin(
     is_https: bool,
 ) -> (String, String) {
     let pub_url = portal_public_url.trim().trim_end_matches('/');
-    let origin = if !pub_url.is_empty() {
+    let raw_origin = if !pub_url.is_empty() {
         pub_url.to_string()
     } else {
         let scheme = if is_https { "https" } else { "http" };
         format!("{}://{}", scheme, host_header.trim())
     };
-    let without_scheme = origin
-        .strip_prefix("https://")
-        .or_else(|| origin.strip_prefix("http://"))
-        .unwrap_or(&origin);
-    let host_port = without_scheme.split('/').next().unwrap_or("");
+    let (scheme, without_scheme) = if let Some(rest) = raw_origin.strip_prefix("https://") {
+        ("https", rest)
+    } else if let Some(rest) = raw_origin.strip_prefix("http://") {
+        ("http", rest)
+    } else {
+        ("", raw_origin.as_str())
+    };
+    let host_port = without_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    let origin = if !scheme.is_empty() {
+        format!("{}://{}", scheme, host_port)
+    } else {
+        host_port.to_string()
+    };
     let rp_id = if host_port.starts_with('[') {
         host_port
             .split(']')
@@ -366,6 +399,9 @@ pub fn parse_client_data(
     if typ != expected_type {
         return Err(format!("Unexpected WebAuthn type: {}", typ));
     }
+    if val.get("crossOrigin").and_then(|x| x.as_bool()) == Some(true) {
+        return Err("Cross-origin WebAuthn ceremonies are not allowed".into());
+    }
     let ch = val.get("challenge").and_then(|x| x.as_str()).unwrap_or("");
     if !constant_time_eq(ch.as_bytes(), expected_challenge.as_bytes()) {
         return Err("WebAuthn challenge mismatch".into());
@@ -380,6 +416,292 @@ pub fn parse_client_data(
         return Err(format!("WebAuthn origin mismatch: {}", orig));
     }
     Ok(raw)
+}
+
+fn cbor_read_uint(data: &[u8], pos: &mut usize, addl: u8) -> Result<u64, String> {
+    match addl {
+        0..=23 => Ok(addl as u64),
+        24 => {
+            if *pos >= data.len() { return Err("CBOR EOF".into()); }
+            let v = data[*pos] as u64;
+            *pos += 1;
+            Ok(v)
+        }
+        25 => {
+            if *pos + 2 > data.len() { return Err("CBOR EOF".into()); }
+            let v = u16::from_be_bytes([data[*pos], data[*pos + 1]]) as u64;
+            *pos += 2;
+            Ok(v)
+        }
+        26 => {
+            if *pos + 4 > data.len() { return Err("CBOR EOF".into()); }
+            let v = u32::from_be_bytes([data[*pos], data[*pos + 1], data[*pos + 2], data[*pos + 3]]) as u64;
+            *pos += 4;
+            Ok(v)
+        }
+        27 => {
+            if *pos + 8 > data.len() { return Err("CBOR EOF".into()); }
+            let v = u64::from_be_bytes([
+                data[*pos], data[*pos + 1], data[*pos + 2], data[*pos + 3],
+                data[*pos + 4], data[*pos + 5], data[*pos + 6], data[*pos + 7],
+            ]);
+            *pos += 8;
+            Ok(v)
+        }
+        _ => Err("Unsupported CBOR integer encoding".into()),
+    }
+}
+
+fn cbor_skip(data: &[u8], pos: &mut usize) -> Result<(), String> {
+    if *pos >= data.len() { return Err("CBOR EOF".into()); }
+    let initial = data[*pos];
+    *pos += 1;
+    let major = initial >> 5;
+    let addl = initial & 0x1f;
+    match major {
+        0 | 1 | 7 => {
+            if major != 7 || addl >= 24 {
+                let _ = cbor_read_uint(data, pos, addl)?;
+            }
+            Ok(())
+        }
+        2 | 3 => {
+            let n = cbor_read_uint(data, pos, addl)? as usize;
+            if *pos + n > data.len() { return Err("CBOR EOF".into()); }
+            *pos += n;
+            Ok(())
+        }
+        4 => {
+            let n = cbor_read_uint(data, pos, addl)? as usize;
+            for _ in 0..n { cbor_skip(data, pos)?; }
+            Ok(())
+        }
+        5 => {
+            let n = cbor_read_uint(data, pos, addl)? as usize;
+            for _ in 0..n {
+                cbor_skip(data, pos)?;
+                cbor_skip(data, pos)?;
+            }
+            Ok(())
+        }
+        6 => {
+            let _ = cbor_read_uint(data, pos, addl)?;
+            cbor_skip(data, pos)
+        }
+        _ => Err("Unsupported CBOR major type".into()),
+    }
+}
+
+fn der_len(len: usize) -> Vec<u8> {
+    if len < 0x80 {
+        vec![len as u8]
+    } else if len <= 0xff {
+        vec![0x81, len as u8]
+    } else {
+        vec![0x82, (len >> 8) as u8, (len & 0xff) as u8]
+    }
+}
+
+fn der_wrap(tag: u8, content: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + content.len());
+    out.push(tag);
+    out.extend_from_slice(&der_len(content.len()));
+    out.extend_from_slice(content);
+    out
+}
+
+fn der_int_unsigned(bytes: &[u8]) -> Vec<u8> {
+    let mut s = bytes;
+    while s.len() > 1 && s[0] == 0 {
+        s = &s[1..];
+    }
+    if s.is_empty() {
+        return der_wrap(0x02, &[0]);
+    }
+    if s[0] & 0x80 != 0 {
+        let mut v = Vec::with_capacity(1 + s.len());
+        v.push(0);
+        v.extend_from_slice(s);
+        der_wrap(0x02, &v)
+    } else {
+        der_wrap(0x02, s)
+    }
+}
+
+fn cose_to_spki_der(cose: &[u8]) -> Result<Vec<u8>, String> {
+    let mut pos = 0usize;
+    if pos >= cose.len() {
+        return Err("Empty COSE key".into());
+    }
+    let initial = cose[pos];
+    pos += 1;
+    if (initial >> 5) != 5 {
+        return Err("COSE key must be a CBOR map".into());
+    }
+    let count = cbor_read_uint(cose, &mut pos, initial & 0x1f)? as usize;
+    let mut kty: Option<i64> = None;
+    let mut alg: Option<i64> = None;
+    let mut crv: Option<i64> = None;
+    let mut x: Option<Vec<u8>> = None;
+    let mut y: Option<Vec<u8>> = None;
+    let mut n: Option<Vec<u8>> = None;
+    let mut e: Option<Vec<u8>> = None;
+
+    for _ in 0..count {
+        if pos >= cose.len() {
+            return Err("Truncated COSE map".into());
+        }
+        let ki = cose[pos];
+        pos += 1;
+        let km = ki >> 5;
+        let ka = ki & 0x1f;
+        let key: i64 = match km {
+            0 => cbor_read_uint(cose, &mut pos, ka)? as i64,
+            1 => -1 - (cbor_read_uint(cose, &mut pos, ka)? as i64),
+            _ => {
+                cbor_skip(cose, &mut pos)?;
+                continue;
+            }
+        };
+        if pos >= cose.len() {
+            return Err("Truncated COSE map value".into());
+        }
+        match key {
+            1 | 3 | -1 if (cose[pos] >> 5) == 0 || (cose[pos] >> 5) == 1 => {
+                let vi = cose[pos];
+                pos += 1;
+                let val = if (vi >> 5) == 0 {
+                    cbor_read_uint(cose, &mut pos, vi & 0x1f)? as i64
+                } else {
+                    -1 - (cbor_read_uint(cose, &mut pos, vi & 0x1f)? as i64)
+                };
+                match key {
+                    1 => kty = Some(val),
+                    3 => alg = Some(val),
+                    -1 => crv = Some(val),
+                    _ => {}
+                }
+            }
+            -2 | -3 if (cose[pos] >> 5) == 2 => {
+                let vi = cose[pos];
+                pos += 1;
+                let len = cbor_read_uint(cose, &mut pos, vi & 0x1f)? as usize;
+                if pos + len > cose.len() {
+                    return Err("Truncated COSE byte string".into());
+                }
+                let bs = cose[pos..pos + len].to_vec();
+                pos += len;
+                if key == -2 {
+                    if kty == Some(3) {
+                        e = Some(bs);
+                    } else {
+                        x = Some(bs);
+                    }
+                } else {
+                    y = Some(bs);
+                }
+            }
+            -1 if (cose[pos] >> 5) == 2 => {
+                let vi = cose[pos];
+                pos += 1;
+                let len = cbor_read_uint(cose, &mut pos, vi & 0x1f)? as usize;
+                if pos + len > cose.len() {
+                    return Err("Truncated COSE RSA modulus".into());
+                }
+                n = Some(cose[pos..pos + len].to_vec());
+                pos += len;
+            }
+            _ => cbor_skip(cose, &mut pos)?,
+        }
+    }
+
+    match (kty, alg) {
+        (Some(2), Some(-7)) if crv == Some(1) => {
+            let (Some(xb), Some(yb)) = (x, y) else {
+                return Err("COSE EC2 key missing x/y".into());
+            };
+            if xb.len() != 32 || yb.len() != 32 {
+                return Err("COSE P-256 coordinates must be 32 bytes".into());
+            }
+            let mut alg_id = Vec::new();
+            alg_id.extend_from_slice(&[0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01]); // id-ecPublicKey
+            alg_id.extend_from_slice(&[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]); // prime256v1
+            let alg_seq = der_wrap(0x30, &alg_id);
+            let mut pt = Vec::with_capacity(66);
+            pt.push(0x00); // unused bits
+            pt.push(0x04); // uncompressed point
+            pt.extend_from_slice(&xb);
+            pt.extend_from_slice(&yb);
+            let bit_str = der_wrap(0x03, &pt);
+            let mut body = alg_seq;
+            body.extend_from_slice(&bit_str);
+            Ok(der_wrap(0x30, &body))
+        }
+        (Some(3), Some(-257)) => {
+            let (Some(nb), Some(eb)) = (n, e) else {
+                return Err("COSE RSA key missing n/e".into());
+            };
+            let n_trimmed = nb.iter().skip_while(|&&b| b == 0).count();
+            if n_trimmed < 256 {
+                return Err("COSE RSA key must be >= 2048 bits".into());
+            }
+            let mut rsa_seq_body = der_int_unsigned(&nb);
+            rsa_seq_body.extend_from_slice(&der_int_unsigned(&eb));
+            let rsa_seq = der_wrap(0x30, &rsa_seq_body);
+            let mut bit_body = Vec::with_capacity(1 + rsa_seq.len());
+            bit_body.push(0x00);
+            bit_body.extend_from_slice(&rsa_seq);
+            let bit_str = der_wrap(0x03, &bit_body);
+            // rsaEncryption OID + NULL
+            let alg_seq = der_wrap(
+                0x30,
+                &[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00],
+            );
+            let mut body = alg_seq;
+            body.extend_from_slice(&bit_str);
+            Ok(der_wrap(0x30, &body))
+        }
+        _ => Err("Unsupported COSE public key type/algorithm".into()),
+    }
+}
+
+/// Verify registration `authenticatorData`, ensuring `AT` flag is set and both `credential_id`
+/// and the COSE public key inside `authenticatorData` match the submitted values.
+pub fn parse_registration_auth_data(
+    b64url: &str,
+    rp_id: &str,
+    submitted_cred_id: &str,
+    submitted_spki_der: Option<&[u8]>,
+) -> Result<(Vec<u8>, u32, Vec<u8>), String> {
+    let (raw, sign_count) = parse_and_verify_auth_data(b64url, rp_id)?;
+    if (raw[32] & 0x40) == 0 {
+        return Err("WebAuthn attested credential data flag (AT) missing".into());
+    }
+    if raw.len() < 55 {
+        return Err("WebAuthn authenticatorData too short for attested credential".into());
+    }
+    let cred_len = u16::from_be_bytes([raw[53], raw[54]]) as usize;
+    let cred_end = 55usize
+        .checked_add(cred_len)
+        .ok_or_else(|| "Invalid credential ID length".to_string())?;
+    if raw.len() < cred_end {
+        return Err("WebAuthn authenticatorData truncated in credential ID".into());
+    }
+    let attested_cred_id = &raw[55..cred_end];
+    let encoded_cred_id = URL_SAFE_NO_PAD.encode(attested_cred_id);
+    if !constant_time_eq(
+        encoded_cred_id.as_bytes(),
+        submitted_cred_id.trim().trim_end_matches('=').as_bytes(),
+    ) {
+        return Err("WebAuthn credential_id does not match authenticatorData".into());
+    }
+    let derived_spki = cose_to_spki_der(&raw[cred_end..])?;
+    if let Some(sub) = submitted_spki_der {
+        if !constant_time_eq(sub, &derived_spki) {
+            return Err("WebAuthn public_key_spki does not match authenticatorData COSE key".into());
+        }
+    }
+    Ok((raw, sign_count, derived_spki))
 }
 
 pub fn parse_and_verify_auth_data(b64url: &str, rp_id: &str) -> Result<(Vec<u8>, u32), String> {
@@ -414,34 +736,25 @@ pub fn verify_webauthn_signature(
     signed.extend_from_slice(auth_data);
     signed.extend_from_slice(&client_hash);
 
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.subsec_nanos())
-        .unwrap_or(0);
-    let pid = std::process::id();
-    let pub_path = format!("/tmp/ssvpn-wa-{}-{}-pub.pem", pid, nanos);
-    let sig_path = format!("/tmp/ssvpn-wa-{}-{}-sig.der", pid, nanos);
-
-    fs::write(&pub_path, public_key_pem.as_bytes()).map_err(|e| e.to_string())?;
-    fs::write(&sig_path, &sig).map_err(|e| {
-        let _ = fs::remove_file(&pub_path);
-        e.to_string()
-    })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&pub_path, fs::Permissions::from_mode(0o600));
-        let _ = fs::set_permissions(&sig_path, fs::Permissions::from_mode(0o600));
-    }
+    let pub_path = crate::create_private_temp_file("wa-pub", ".pem", public_key_pem.as_bytes(), 0o600)?;
+    let sig_path = match crate::create_private_temp_file("wa-sig", ".der", &sig, 0o600) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = fs::remove_file(&pub_path);
+            return Err(e);
+        }
+    };
+    let pub_str = pub_path.to_string_lossy().to_string();
+    let sig_str = sig_path.to_string_lossy().to_string();
 
     let res = Command::new("openssl")
         .args([
             "dgst",
             "-sha256",
             "-verify",
-            &pub_path,
+            &pub_str,
             "-signature",
-            &sig_path,
+            &sig_str,
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -599,5 +912,55 @@ mod tests {
         assert_eq!(loaded.passkeys[0].name, "MacBook Touch ID");
         assert!(loaded.totp.get("u-1").unwrap().enabled);
         let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn derive_rp_strips_path_and_client_data_rejects_cross_origin() {
+        let (rp, orig) = derive_rp_and_origin("https://vpn.example.com/portal/", "ignored", true);
+        assert_eq!(rp, "vpn.example.com");
+        assert_eq!(orig, "https://vpn.example.com");
+
+        let cd = serde_json::json!({
+            "type": "webauthn.get",
+            "challenge": "abc",
+            "origin": "https://vpn.example.com",
+            "crossOrigin": true
+        })
+        .to_string();
+        let b64 = URL_SAFE_NO_PAD.encode(cd.as_bytes());
+        assert!(parse_client_data(&b64, "webauthn.get", "abc", "https://vpn.example.com").is_err());
+    }
+
+    #[test]
+    fn registration_auth_data_binds_cred_id_and_cose_p256() {
+        let rp_id = "vpn.example.com";
+        let mut ad = Vec::new();
+        ad.extend_from_slice(&sha256(rp_id.as_bytes()));
+        ad.push(0x41); // UP | AT
+        ad.extend_from_slice(&1u32.to_be_bytes()); // sign_count
+        ad.extend_from_slice(&[0u8; 16]); // aaguid
+        let cred_id = b"test-cred-id";
+        ad.extend_from_slice(&(cred_id.len() as u16).to_be_bytes());
+        ad.extend_from_slice(cred_id);
+        // Minimal COSE EC2 P-256 map: {1: 2, 3: -7, -1: 1, -2: h'01'*32, -3: h'02'*32}
+        ad.push(0xa5); // map(5)
+        ad.extend_from_slice(&[0x01, 0x02]); // kty: EC2
+        ad.extend_from_slice(&[0x03, 0x26]); // alg: -7 (ES256)
+        ad.extend_from_slice(&[0x20, 0x01]); // crv: P-256
+        ad.extend_from_slice(&[0x21, 0x58, 0x20]); // -2: bytes(32)
+        ad.extend_from_slice(&[0x01; 32]);
+        ad.extend_from_slice(&[0x22, 0x58, 0x20]); // -3: bytes(32)
+        ad.extend_from_slice(&[0x02; 32]);
+
+        let ad_b64 = URL_SAFE_NO_PAD.encode(&ad);
+        let cred_b64 = URL_SAFE_NO_PAD.encode(cred_id);
+        let (_raw, sc, spki) =
+            parse_registration_auth_data(&ad_b64, rp_id, &cred_b64, None).unwrap();
+        assert_eq!(sc, 1);
+        assert!(spki.len() > 64);
+
+        let wrong_cred = URL_SAFE_NO_PAD.encode(b"other-cred");
+        assert!(parse_registration_auth_data(&ad_b64, rp_id, &wrong_cred, None).is_err());
+        assert!(parse_registration_auth_data(&ad_b64, rp_id, &cred_b64, Some(b"wrong")).is_err());
     }
 }

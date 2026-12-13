@@ -512,6 +512,10 @@
             <label for="cExit">Preferred Exit Country</label>
             <select id="cExit"><option value="">Direct (Router WAN)</option></select>
           </div>
+          <div class="field hidden" id="cProfileField">
+            <label for="cProfile">Split-Tunnel Routing Profile</label>
+            <select id="cProfile"><option value="">None (Single Exit Only)</option></select>
+          </div>
           <div class="field">
             <label>Enabled Protocols</label>
             <div class="proto-group" id="cProtoGroup">
@@ -929,6 +933,7 @@
 
   // --- Helpers ---
   let EXIT_NODES = [];
+  let ROUTING_PROFILES = [];
   let POLICY = { allow_client_create: true, allow_exit_node_pick: true, allow_backup_servers: false, max_clients: 5, used_clients: 0 };
   let CURRENT_EXP_UUID = '';
   let PENDING_DEL_UUID = '';
@@ -1002,7 +1007,15 @@
     if (attrs) Object.entries(attrs).forEach(([k, v]) => {
       if (v !== undefined && v !== null) n.setAttribute(k, v);
     });
-    if (text !== undefined && text !== null) n.textContent = String(text);
+    if (Array.isArray(text)) {
+      text.forEach((ch) => {
+        if (ch !== undefined && ch !== null) {
+          n.appendChild(typeof ch === 'string' ? document.createTextNode(ch) : ch);
+        }
+      });
+    } else if (text !== undefined && text !== null) {
+      n.textContent = String(text);
+    }
     return n;
   }
 
@@ -1014,18 +1027,25 @@
     return cc + n.name + city + rtt + state;
   }
 
-  function closeModal(id) {
-    document.getElementById(id).classList.add('hidden');
+  function openModal(id) {
+    const node = document.getElementById(id);
+    if (node) node.classList.remove('hidden');
   }
 
+  function closeModal(id) {
+    const node = document.getElementById(id);
+    if (node) node.classList.add('hidden');
+  }
+
+  const MODAL_IDS = ['exportModal', 'listPreviewModal', 'confirmDeleteModal', 'simpleQrModal', 'editDeviceModal'];
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      ['exportModal', 'listPreviewModal', 'confirmDeleteModal', 'simpleQrModal'].forEach(closeModal);
+      MODAL_IDS.forEach(closeModal);
     }
   });
-  ['exportModal', 'listPreviewModal', 'confirmDeleteModal', 'simpleQrModal'].forEach((id) => {
+  MODAL_IDS.forEach((id) => {
     const node = document.getElementById(id);
-    node.addEventListener('click', (e) => { if (e.target === node) closeModal(id); });
+    if (node) node.addEventListener('click', (e) => { if (e.target === node) closeModal(id); });
   });
 
   // --- Auth & Boot ---
@@ -1320,6 +1340,7 @@
 
     POLICY = d.policy || POLICY;
     EXIT_NODES = d.exit_nodes || [];
+    ROUTING_PROFILES = d.routing_profiles || [];
 
     const maxClients = Number(POLICY.max_clients || 0);
     const usedClients = Number(POLICY.used_clients || 0);
@@ -1356,6 +1377,15 @@
 
     document.getElementById('cExitField').classList.toggle('hidden', !POLICY.allow_exit_node_pick || !EXIT_NODES.length);
     loadExitNodes(EXIT_NODES);
+    const cpField = document.getElementById('cProfileField');
+    const cpSel = document.getElementById('cProfile');
+    if (cpField && cpSel) {
+      cpField.classList.toggle('hidden', !POLICY.allow_routing_profile_pick || !ROUTING_PROFILES.length);
+      cpSel.innerHTML = '<option value="">None (Single Exit Only)</option>';
+      ROUTING_PROFILES.forEach((p) => {
+        cpSel.appendChild(el('option', { value: p.uuid }, p.name + (p.rule_count ? (' (' + p.rule_count + ' rules)') : '')));
+      });
+    }
 
     const sp = d.server_protocols || { vless: true, hysteria: true, awg: true };
     document.querySelectorAll('#cProtoGroup .proto-pill').forEach((pill) => {
@@ -1423,6 +1453,7 @@
       if (c.enable_vless) badges.appendChild(el('span', { class: 'badge info' }, 'VLESS'));
       if (c.enable_hysteria) badges.appendChild(el('span', { class: 'badge hy2' }, 'Hy2'));
       if (c.enable_awg) badges.appendChild(el('span', { class: 'badge ok' }, 'AWG'));
+      if (POLICY.adblock_available && c.enable_adblock) badges.appendChild(el('span', { class: 'badge ok', title: POLICY.adblock_provider || 'Router Ad-Blocker' }, 'AdBlock'));
       if (c.failed_over) badges.appendChild(el('span', { class: 'badge warn' }, 'Failover: ' + c.route_label));
       if (c.blocked_reason) badges.appendChild(el('span', { class: 'badge err' }, 'Blocked: ' + c.blocked_reason));
       left.appendChild(badges);
@@ -1459,7 +1490,7 @@
       }
 
       // Routing & Backup controls
-      if ((POLICY.allow_exit_node_pick && EXIT_NODES.length) || POLICY.allow_backup_servers) {
+      if ((POLICY.allow_exit_node_pick && EXIT_NODES.length) || (POLICY.allow_routing_profile_pick && ROUTING_PROFILES.length) || POLICY.allow_backup_servers) {
         const ctrlRow = el('div', { class: 'row between' });
         if (POLICY.allow_exit_node_pick && EXIT_NODES.length) {
           const sel = el('select', { 'aria-label': 'Exit node for ' + c.name, style: 'flex:1;min-width:160px' });
@@ -1490,6 +1521,33 @@
         } else {
           ctrlRow.appendChild(el('span', { class: 'badge ' + (c.route_label.includes('Direct') ? 'warn' : 'ok') }, c.route_label));
         }
+        if (POLICY.allow_routing_profile_pick && ROUTING_PROFILES.length) {
+          const pSel = el('select', { 'aria-label': 'Routing profile for ' + c.name, style: 'flex:1;min-width:160px' });
+          pSel.appendChild(el('option', { value: '' }, 'No Split Rules'));
+          ROUTING_PROFILES.forEach((p) => {
+            const opt = el('option', { value: p.uuid }, 'Split: ' + p.name);
+            if (p.uuid === c.routing_profile_uuid) opt.selected = true;
+            pSel.appendChild(opt);
+          });
+          let prevP = c.routing_profile_uuid || '';
+          pSel.onchange = async () => {
+            pSel.disabled = true;
+            const res = await api('/api/clients/' + encodeURIComponent(c.uuid) + '/routing-profile', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ routing_profile: pSel.value })
+            });
+            pSel.disabled = false;
+            if (res.ok && res.data.status === 'ok') {
+              toast('Updated routing profile for ' + c.name, 'ok');
+              boot();
+            } else {
+              pSel.value = prevP;
+              toast(res.data.message || 'Failed to update routing profile', 'err');
+            }
+          };
+          ctrlRow.appendChild(pSel);
+        }
         if (POLICY.allow_backup_servers) {
           const bLbl = el('label', { class: 'muted', style: 'display:inline-flex;align-items:center;gap:6px;cursor:pointer' });
           const bChk = el('input', { type: 'checkbox' });
@@ -1513,6 +1571,31 @@
           bLbl.appendChild(bChk);
           bLbl.appendChild(document.createTextNode('Emergency Backup'));
           ctrlRow.appendChild(bLbl);
+        }
+        if (POLICY.adblock_available) {
+          const abLbl = el('label', { class: 'muted', style: 'display:inline-flex;align-items:center;gap:6px;cursor:pointer', title: 'Powered by ' + (POLICY.adblock_provider || 'router ad-blocker') });
+          const abChk = el('input', { type: 'checkbox' });
+          abChk.checked = !!c.enable_adblock;
+          abChk.onchange = async () => {
+            const nextVal = abChk.checked;
+            abChk.disabled = true;
+            const res = await api('/api/clients/' + encodeURIComponent(c.uuid) + '/adblock', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ enabled: nextVal })
+            });
+            abChk.disabled = false;
+            if (res.ok && res.data.status === 'ok') {
+              toast((nextVal ? 'Enabled' : 'Disabled') + ' ad-blocking for ' + c.name, 'ok');
+              boot();
+            } else {
+              abChk.checked = !nextVal;
+              toast(res.data.message || 'Failed to update ad-blocking setting', 'err');
+            }
+          };
+          abLbl.appendChild(abChk);
+          abLbl.appendChild(document.createTextNode('Ad-Blocking'));
+          ctrlRow.appendChild(abLbl);
         }
         card.appendChild(ctrlRow);
       } else {
@@ -1580,6 +1663,7 @@
       body: JSON.stringify({
         name: document.getElementById('cName').value.trim(),
         exit_node: document.getElementById('cExit').value,
+        routing_profile: (document.getElementById('cProfile') && document.getElementById('cProfile').value) || '',
         protocols: protos
       })
     });
@@ -1895,6 +1979,13 @@
   }
   document.getElementById('editDevCloseTop').onclick = () => closeModal('editDeviceModal');
   document.getElementById('editDevCancelBtn').onclick = () => closeModal('editDeviceModal');
+  const editDevForm = document.getElementById('editDevForm');
+  if (editDevForm) {
+    editDevForm.onsubmit = (e) => {
+      e.preventDefault();
+      document.getElementById('editDevSaveBtn').click();
+    };
+  }
   document.getElementById('editDevSaveBtn').onclick = async () => {
     if (!editingUuid) return;
     const errEl = document.getElementById('editDevErr');

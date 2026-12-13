@@ -28,6 +28,60 @@ fn parse_preset_list_ids(raw: &str) -> Vec<String> {
         .collect()
 }
 
+fn client_needs_local_dns(g: &GeneralConfig, c: &ClientConfig) -> bool {
+    g.awg_exit_bridge_enabled
+        && (!c.exit_node.is_empty()
+            || !c.routing_profile.is_empty()
+            || !c.custom_routes_json.trim().is_empty())
+}
+
+fn effective_awg_dns<'a>(
+    g: &'a GeneralConfig,
+    c: &ClientConfig,
+    ab: &'a crate::config::AdblockStatus,
+) -> &'a str {
+    if client_needs_local_dns(g, c) {
+        g.awg_subnet.split('/').next().unwrap_or("10.66.66.1").trim()
+    } else if crate::config::adblock_active_for_client(g, c, ab) {
+        ab.dns_ip.as_str()
+    } else {
+        g.awg_dns.as_str()
+    }
+}
+
+fn is_adblock_list_id(id: &str) -> bool {
+    id.contains("adblock") || id == "ads" || id.starts_with("ads-") || id.contains("reject")
+}
+
+fn subscription_preset_ids(
+    g: &GeneralConfig,
+    items: &[(&ClientConfig, Option<&ExitNodeConfig>)],
+) -> Vec<String> {
+    let mut ids = parse_preset_list_ids(&g.sub_preset_lists);
+    let ab = crate::config::detect_router_adblock(g);
+    let any_adblock = items
+        .iter()
+        .any(|(c, _)| crate::config::adblock_active_for_client(g, c, &ab));
+    let has_adblock_list = ids.iter().any(|id| is_adblock_list_id(id));
+    if any_adblock && !has_adblock_list {
+        ids.push("ads-oisd-small".to_string());
+    }
+    ids
+}
+
+fn resolve_preset_list_url(g: &GeneralConfig, raw: &str, fmt: &str) -> String {
+    let t = raw.trim().to_ascii_lowercase();
+    let (cat, id) = if let Some((c, i)) = t.split_once('/') {
+        (c.to_string(), i.to_string())
+    } else if let Some(meta) = crate::lists::find_meta_by_id(&t) {
+        (meta.category.to_string(), meta.id.to_string())
+    } else {
+        ("custom".to_string(), t)
+    };
+    let base = preset_list_base_url(g);
+    format!("{}/{}/{}?format={}", base, cat, id, fmt)
+}
+
 fn preset_list_base_url(g: &GeneralConfig) -> String {
     let base = g.portal_public_url.trim().trim_end_matches('/');
     if !base.is_empty() {
@@ -44,8 +98,16 @@ pub fn build_vless_xhttp_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) 
         return None;
     }
     let mut xhttp_port = g.xray_port.saturating_add(1000);
-    if xhttp_port == g.xray_port || xhttp_port == g.xray_fallback_port || xhttp_port == g.xray_api_port {
-        xhttp_port = 8444;
+    let used = [
+        g.xray_port,
+        g.xray_fallback_port,
+        g.xray_api_port,
+        g.portal_listen_port,
+        g.mesh_listen_port,
+        g.awg_exit_tproxy_port,
+    ];
+    while used.contains(&xhttp_port) || xhttp_port == 0 {
+        xhttp_port = xhttp_port.saturating_add(1);
     }
     let path = if g.xray_xhttp_path.trim().is_empty() {
         "/xhttp"
@@ -162,11 +224,8 @@ pub fn build_awg_conf(g: &GeneralConfig, c: &ClientConfig) -> Option<String> {
     } else {
         c.awg_address.clone()
     };
-    let dns_val = if g.awg_exit_bridge_enabled && !c.exit_node.is_empty() {
-        g.awg_subnet.split('/').next().unwrap_or("10.66.66.1")
-    } else {
-        g.awg_dns.as_str()
-    };
+    let ab = crate::config::detect_router_adblock(g);
+    let dns_val = effective_awg_dns(g, c, &ab);
     let mut lines = vec![
         "[Interface]".to_string(),
         format!("PrivateKey = {}", c.awg_private_key),
@@ -228,11 +287,8 @@ pub fn build_wg_plain_conf(g: &GeneralConfig, c: &ClientConfig) -> Option<String
     } else {
         c.awg_address.clone()
     };
-    let dns_val = if g.awg_exit_bridge_enabled && !c.exit_node.is_empty() {
-        g.awg_subnet.split('/').next().unwrap_or("10.66.66.1")
-    } else {
-        g.awg_dns.as_str()
-    };
+    let ab = crate::config::detect_router_adblock(g);
+    let dns_val = effective_awg_dns(g, c, &ab);
     let mut lines = vec![
         "[Interface]".to_string(),
         format!("PrivateKey = {}", c.awg_private_key),
@@ -277,12 +333,20 @@ pub fn decode_amnezia_vpn_uri(uri: &str) -> Result<Value, String> {
     if qbuf.len() < 5 {
         return Err("payload too short".into());
     }
+    const MAX_DECOMPRESSED_BYTES: usize = 1_048_576;
     let expected_len = u32::from_be_bytes([qbuf[0], qbuf[1], qbuf[2], qbuf[3]]) as usize;
-    let mut decoder = ZlibDecoder::new(&qbuf[4..]);
+    if expected_len > MAX_DECOMPRESSED_BYTES {
+        return Err("payload exceeds maximum allowed size".into());
+    }
+    let decoder = ZlibDecoder::new(&qbuf[4..]);
     let mut raw = Vec::new();
     decoder
+        .take((MAX_DECOMPRESSED_BYTES + 1) as u64)
         .read_to_end(&mut raw)
         .map_err(|e| format!("zlib inflate: {}", e))?;
+    if raw.len() > MAX_DECOMPRESSED_BYTES {
+        return Err("decompressed payload exceeds maximum allowed size".into());
+    }
     if raw.len() != expected_len {
         return Err(format!("length mismatch: {} != {}", raw.len(), expected_len));
     }
@@ -291,9 +355,12 @@ pub fn decode_amnezia_vpn_uri(uri: &str) -> Result<Value, String> {
 
 pub fn build_amnezia_awg_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) -> Option<String> {
     let conf = build_awg_conf(g, c)?;
-    let (dns1, dns2) = if g.awg_exit_bridge_enabled && !c.exit_node.is_empty() {
+    let ab = crate::config::detect_router_adblock(g);
+    let (dns1, dns2) = if client_needs_local_dns(g, c) {
         let gw = g.awg_subnet.split('/').next().unwrap_or("10.66.66.1").trim();
         (gw, gw)
+    } else if crate::config::adblock_active_for_client(g, c, &ab) {
+        (ab.dns_ip.as_str(), ab.dns_ip.as_str())
     } else {
         let dns: Vec<&str> = g.awg_dns.split(',').map(|s| s.trim()).collect();
         (
@@ -301,14 +368,14 @@ pub fn build_amnezia_awg_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) 
             dns.get(1).copied().unwrap_or("8.8.8.8"),
         )
     };
-    let allowed_ips: Vec<&str> = if g.ipv6_enabled {
+    let allowed_ips: Vec<&str> = if g.ipv6_enabled && !c.awg_address_v6.trim().is_empty() {
         vec!["0.0.0.0/0", "::/0"]
     } else {
         vec!["0.0.0.0/0"]
     };
     let client_ip = c.awg_address.split('/').next().unwrap_or(&c.awg_address);
 
-    let last_config = json!({
+    let mut last_config = json!({
         "H1": g.awg_h1, "H2": g.awg_h2, "H3": g.awg_h3, "H4": g.awg_h4,
         "Jc": g.awg_jc.to_string(), "Jmax": g.awg_jmax.to_string(), "Jmin": g.awg_jmin.to_string(),
         "S1": g.awg_s1.to_string(), "S2": g.awg_s2.to_string(),
@@ -324,6 +391,17 @@ pub fn build_amnezia_awg_uri(g: &GeneralConfig, c: &ClientConfig, suffix: &str) 
         "psk_key": c.awg_preshared_key,
         "server_pub_key": g.awg_public_key
     });
+    for (k, v) in [
+        ("I1", g.awg_i1.trim()),
+        ("I2", g.awg_i2.trim()),
+        ("I3", g.awg_i3.trim()),
+        ("I4", g.awg_i4.trim()),
+        ("I5", g.awg_i5.trim()),
+    ] {
+        if !v.is_empty() {
+            last_config[k] = json!(v);
+        }
+    }
 
     let payload = json!({
         "containers": [{
@@ -458,7 +536,7 @@ pub fn build_backup_server_uri(bs: &BackupServerConfig) -> Option<String> {
     let security = if bs.tls { "tls" } else { "none" };
 
     if btype == "cloudflare_grpc" {
-        let svc = path.trim_start_matches('/');
+        let svc = bs.path.trim().trim_start_matches('/');
         let svc = if svc.is_empty() { "grpc" } else { svc };
         let mut q = format!(
             "encryption=none&security={}&type=grpc&serviceName={}&mode=gun",
@@ -597,6 +675,8 @@ pub fn build_clash_yaml(
         .unwrap_or("");
 
     let mport = g.hysteria_port_hopping.trim();
+    let q = |s: &str| serde_json::to_string(s).unwrap_or_else(|_| format!("\"{}\"", s));
+    let has_pub_host = !g.public_host.trim().is_empty();
     let mut proxies = Vec::new();
     let mut names = Vec::new();
 
@@ -607,37 +687,37 @@ pub fn build_clash_yaml(
             }
             _ => String::new(),
         };
-        if c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
+        if has_pub_host && c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
             let pname = format!("{}-VLESS{}", c.name, suffix);
             names.push(pname.clone());
             proxies.push(format!(
                 "  - name: {}\n    type: vless\n    server: {}\n    port: {}\n    uuid: {}\n    network: tcp\n    tls: true\n    udp: true\n    flow: xtls-rprx-vision\n    servername: {}\n    client-fingerprint: {}\n    reality-opts:\n      public-key: {}\n      short-id: {}",
-                serde_json::to_string(&pname).unwrap(),
-                g.public_host,
+                q(&pname),
+                q(&g.public_host),
                 g.xray_port,
-                c.vless_uuid,
-                g.xray_reality_sni,
-                g.xray_fingerprint,
-                g.xray_reality_public_key,
-                serde_json::to_string(sid).unwrap()
+                q(&c.vless_uuid),
+                q(&g.xray_reality_sni),
+                q(&g.xray_fingerprint),
+                q(&g.xray_reality_public_key),
+                q(sid)
             ));
             if g.xray_fallback_port > 0 && g.xray_fallback_port != g.xray_port {
                 let fb_name = format!("{}-VLESS-{}{}", c.name, g.xray_fallback_port, suffix);
                 names.push(fb_name.clone());
                 proxies.push(format!(
                     "  - name: {}\n    type: vless\n    server: {}\n    port: {}\n    uuid: {}\n    network: tcp\n    tls: true\n    udp: true\n    flow: xtls-rprx-vision\n    servername: {}\n    client-fingerprint: {}\n    reality-opts:\n      public-key: {}\n      short-id: {}",
-                    serde_json::to_string(&fb_name).unwrap(),
-                    g.public_host,
+                    q(&fb_name),
+                    q(&g.public_host),
                     g.xray_fallback_port,
-                    c.vless_uuid,
-                    g.xray_reality_sni,
-                    g.xray_fingerprint,
-                    g.xray_reality_public_key,
-                    serde_json::to_string(sid).unwrap()
+                    q(&c.vless_uuid),
+                    q(&g.xray_reality_sni),
+                    q(&g.xray_fingerprint),
+                    q(&g.xray_reality_public_key),
+                    q(sid)
                 ));
             }
         }
-        if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
+        if has_pub_host && c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
             let pname = format!("{}-Hysteria2{}", c.name, suffix);
             names.push(pname.clone());
             let auth = if !c.hysteria_username.is_empty() {
@@ -647,19 +727,19 @@ pub fn build_clash_yaml(
             };
             let mut block = format!(
                 "  - name: {}\n    type: hysteria2\n    server: {}\n    port: {}\n    password: {}\n    sni: {}",
-                serde_json::to_string(&pname).unwrap(),
-                g.public_host,
+                q(&pname),
+                q(&g.public_host),
                 g.hysteria_port,
-                serde_json::to_string(&auth).unwrap(),
-                g.public_host
+                q(&auth),
+                q(&g.public_host)
             );
             if !mport.is_empty() {
-                block.push_str(&format!("\n    ports: {}", serde_json::to_string(mport).unwrap()));
+                block.push_str(&format!("\n    ports: {}", q(mport)));
             }
             if !g.hysteria_obfs_password.is_empty() {
                 block.push_str(&format!(
                     "\n    obfs: salamander\n    obfs-password: {}",
-                    serde_json::to_string(&g.hysteria_obfs_password).unwrap()
+                    q(&g.hysteria_obfs_password)
                 ));
             }
             proxies.push(block);
@@ -701,78 +781,78 @@ pub fn build_clash_yaml(
         backup_names.push(bname.clone());
 
         if btype == "cloudflare_grpc" {
-            let svc = bpath.trim_start_matches('/');
+            let svc = bs.path.trim().trim_start_matches('/');
             let svc = if svc.is_empty() { "grpc" } else { svc };
             let mut block = format!(
                 "  - name: {}\n    type: vless\n    server: {}\n    port: {}\n    uuid: {}\n    network: grpc\n    tls: {}\n    udp: true\n    client-fingerprint: {}",
-                serde_json::to_string(&bname).unwrap(),
-                baddr,
+                q(&bname),
+                q(baddr),
                 bport,
-                buuid,
+                q(buuid),
                 if bs.tls { "true" } else { "false" },
-                bfp
+                q(bfp)
             );
             if !bhost.is_empty() {
-                block.push_str(&format!("\n    servername: {}", bhost));
+                block.push_str(&format!("\n    servername: {}", q(bhost)));
             }
             if bs.tls && !balpn.is_empty() {
                 block.push_str(&format!("\n    alpn: {}", serde_json::to_string(&balpn).unwrap()));
             }
             block.push_str(&format!(
                 "\n    grpc-opts:\n      grpc-service-name: {}",
-                serde_json::to_string(svc).unwrap()
+                q(svc)
             ));
             proxies.push(block);
         } else if btype == "trojan_ws" {
             let mut block = format!(
                 "  - name: {}\n    type: trojan\n    server: {}\n    port: {}\n    password: {}\n    network: ws\n    udp: true\n    client-fingerprint: {}",
-                serde_json::to_string(&bname).unwrap(),
-                baddr,
+                q(&bname),
+                q(baddr),
                 bport,
-                serde_json::to_string(buuid).unwrap(),
-                bfp
+                q(buuid),
+                q(bfp)
             );
             if !bhost.is_empty() {
-                block.push_str(&format!("\n    sni: {}", bhost));
+                block.push_str(&format!("\n    sni: {}", q(bhost)));
             }
             if bs.tls && !balpn.is_empty() {
                 block.push_str(&format!("\n    alpn: {}", serde_json::to_string(&balpn).unwrap()));
             }
             block.push_str(&format!(
                 "\n    ws-opts:\n      path: {}",
-                serde_json::to_string(bpath).unwrap()
+                q(bpath)
             ));
             if !bhost.is_empty() {
                 block.push_str(&format!(
                     "\n      headers:\n        Host: {}",
-                    serde_json::to_string(bhost).unwrap()
+                    q(bhost)
                 ));
             }
             proxies.push(block);
         } else {
             let mut block = format!(
                 "  - name: {}\n    type: vless\n    server: {}\n    port: {}\n    uuid: {}\n    network: ws\n    tls: {}\n    udp: true\n    client-fingerprint: {}",
-                serde_json::to_string(&bname).unwrap(),
-                baddr,
+                q(&bname),
+                q(baddr),
                 bport,
-                buuid,
+                q(buuid),
                 if bs.tls { "true" } else { "false" },
-                bfp
+                q(bfp)
             );
             if !bhost.is_empty() {
-                block.push_str(&format!("\n    servername: {}", bhost));
+                block.push_str(&format!("\n    servername: {}", q(bhost)));
             }
             if bs.tls && !balpn.is_empty() {
                 block.push_str(&format!("\n    alpn: {}", serde_json::to_string(&balpn).unwrap()));
             }
             block.push_str(&format!(
                 "\n    ws-opts:\n      path: {}",
-                serde_json::to_string(bpath).unwrap()
+                q(bpath)
             ));
             if !bhost.is_empty() {
                 block.push_str(&format!(
                     "\n      headers:\n        Host: {}",
-                    serde_json::to_string(bhost).unwrap()
+                    q(bhost)
                 ));
             }
             proxies.push(block);
@@ -826,14 +906,16 @@ pub fn build_clash_yaml(
             out.push_str(&format!("      - {}\n", serde_json::to_string(n).unwrap()));
         }
     }
-    let preset_ids = parse_preset_list_ids(&g.sub_preset_lists);
+    let preset_ids = subscription_preset_ids(g, items);
     if !preset_ids.is_empty() {
-        let base_url = preset_list_base_url(g);
         out.push_str("\nrule-providers:\n");
         for id in &preset_ids {
+            let url = resolve_preset_list_url(g, id, "clash");
             out.push_str(&format!(
-                "  {}:\n    type: http\n    behavior: domain\n    format: mrs\n    url: '{}/{}.mrs'\n    path: ./ruleset/{}.mrs\n    interval: 86400\n",
-                id, base_url, id, id
+                "  {}:\n    type: http\n    behavior: classical\n    format: yaml\n    url: {}\n    path: ./ruleset/{}.yaml\n    interval: 86400\n",
+                id,
+                serde_json::to_string(&url).unwrap(),
+                id
             ));
         }
     }
@@ -842,7 +924,7 @@ pub fn build_clash_yaml(
         out.push_str("  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT\n");
     }
     for id in &preset_ids {
-        let target = if id.contains("adblock") || id == "ads" || id.contains("reject") {
+        let target = if is_adblock_list_id(id) {
             "REJECT"
         } else {
             "SelfService-VPN"
@@ -872,6 +954,7 @@ pub fn build_singbox_subscription(
 
     let mut outbounds: Vec<Value> = Vec::new();
     let mut tags: Vec<String> = Vec::new();
+    let has_pub_host = !g.public_host.trim().is_empty();
 
     for (c, en) in items {
         let suffix = match en {
@@ -880,7 +963,7 @@ pub fn build_singbox_subscription(
             }
             _ => String::new(),
         };
-        if c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
+        if has_pub_host && c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
             let tag = format!("{}-VLESS{}", c.name, suffix);
             tags.push(tag.clone());
             outbounds.push(json!({
@@ -930,7 +1013,7 @@ pub fn build_singbox_subscription(
                 }));
             }
         }
-        if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
+        if has_pub_host && c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
             let tag = format!("{}-Hysteria2{}", c.name, suffix);
             tags.push(tag.clone());
             let password = if !c.hysteria_username.is_empty() {
@@ -942,7 +1025,6 @@ pub fn build_singbox_subscription(
                 "type": "hysteria2",
                 "tag": tag,
                 "server": g.public_host,
-                "server_port": g.hysteria_port,
                 "password": password,
                 "tls": {
                     "enabled": true,
@@ -950,8 +1032,19 @@ pub fn build_singbox_subscription(
                 }
             });
             if !mport.is_empty() {
-                ob["server_ports"] = json!([mport.replace('-', ":")]);
-                ob["hop_interval"] = json!("30s");
+                let ports: Vec<String> = mport
+                    .split(',')
+                    .map(|p| p.trim().replace('-', ":"))
+                    .filter(|p| !p.is_empty())
+                    .collect();
+                if !ports.is_empty() {
+                    ob["server_ports"] = json!(ports);
+                    ob["hop_interval"] = json!("30s");
+                } else {
+                    ob["server_port"] = json!(g.hysteria_port);
+                }
+            } else {
+                ob["server_port"] = json!(g.hysteria_port);
             }
             if !g.hysteria_obfs_password.is_empty() {
                 ob["obfs"] = json!({
@@ -1009,7 +1102,7 @@ pub fn build_singbox_subscription(
         }
 
         if btype == "cloudflare_grpc" {
-            let svc = bpath.trim_start_matches('/');
+            let svc = bs.path.trim().trim_start_matches('/');
             let svc = if svc.is_empty() { "grpc" } else { svc };
             outbounds.push(json!({
                 "type": "vless",
@@ -1055,8 +1148,10 @@ pub fn build_singbox_subscription(
     all_tags.extend(backup_tags.iter().cloned());
 
     let mut selector_outbounds: Vec<String> = Vec::new();
-    if !tags.is_empty() {
+    if !all_tags.is_empty() {
         selector_outbounds.push("Auto-Failover".into());
+    }
+    if !tags.is_empty() {
         selector_outbounds.push("Auto-Fastest".into());
     }
     if !backup_tags.is_empty() {
@@ -1070,11 +1165,11 @@ pub fn build_singbox_subscription(
         "tag": "SelfService-VPN",
         "outbounds": selector_outbounds
     })];
-    if !tags.is_empty() {
+    if !all_tags.is_empty() {
         all_outbounds.push(json!({
             "type": "urltest",
             "tag": "Auto-Failover",
-            "outbounds": tags,
+            "outbounds": all_tags,
             "url": "https://www.gstatic.com/generate_204",
             "interval": "2m",
             "tolerance": 50
@@ -1103,13 +1198,14 @@ pub fn build_singbox_subscription(
     all_outbounds.extend(outbounds);
     all_outbounds.push(json!({ "type": "direct", "tag": "direct" }));
 
-    let preset_ids = parse_preset_list_ids(&g.sub_preset_lists);
+    let preset_ids = subscription_preset_ids(g, items);
     let mut rules: Vec<Value> = Vec::new();
     if g.sub_block_quic {
+        rules.push(json!({ "action": "sniff" }));
         rules.push(json!({ "protocol": "quic", "action": "reject" }));
     }
     for id in &preset_ids {
-        if id.contains("adblock") || id == "ads" || id.contains("reject") {
+        if is_adblock_list_id(id) {
             rules.push(json!({ "rule_set": [id], "action": "reject" }));
         } else {
             rules.push(json!({ "rule_set": [id], "outbound": "SelfService-VPN" }));
@@ -1122,13 +1218,13 @@ pub fn build_singbox_subscription(
 
     let mut rule_sets: Vec<Value> = Vec::new();
     if !preset_ids.is_empty() {
-        let base_url = preset_list_base_url(g);
         for id in &preset_ids {
+            let url = resolve_preset_list_url(g, id, "singbox");
             rule_sets.push(json!({
                 "tag": id,
                 "type": "remote",
-                "format": "binary",
-                "url": format!("{}/{}.srs", base_url, id),
+                "format": "source",
+                "url": url,
                 "download_detour": "SelfService-VPN"
             }));
         }
@@ -1193,7 +1289,7 @@ pub fn build_surge_subscription(
             }
             _ => String::new(),
         };
-        if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
+        if !g.public_host.trim().is_empty() && c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
             let pname = format!("{}-Hysteria2{}", c.name, suffix);
             primary_names.push(pname.clone());
             let auth = if !c.hysteria_username.is_empty() {
@@ -1313,6 +1409,7 @@ pub fn build_qx_subscription(
         .find(|s| !s.is_empty())
         .unwrap_or("");
     let mut lines = Vec::new();
+    let has_pub_host = !g.public_host.trim().is_empty();
 
     for (c, en) in items {
         let suffix = match en {
@@ -1321,7 +1418,7 @@ pub fn build_qx_subscription(
             }
             _ => String::new(),
         };
-        if c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
+        if has_pub_host && c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
             let tag = format!("{}-VLESS{}", c.name, suffix);
             lines.push(format!(
                 "vless={}, method=none, password={}, obfs=over-tls, obfs-host={}, reality-base64-pubkey={}, reality-hex-shortid={}, vless-flow=xtls-rprx-vision, udp-relay=true, tag={}",
@@ -1335,7 +1432,7 @@ pub fn build_qx_subscription(
                 ));
             }
         }
-        if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
+        if has_pub_host && c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
             let tag = format!("{}-Hysteria2{}", c.name, suffix);
             let auth = if !c.hysteria_username.is_empty() {
                 format!("{}:{}", c.hysteria_username, c.hysteria_password)
@@ -1365,7 +1462,7 @@ pub fn build_qx_subscription(
         };
         let baddr = bs.address.trim();
         let buuid = bs.uuid_secret.trim();
-        if btype == "custom_uri" || baddr.is_empty() || buuid.is_empty() {
+        if btype == "custom_uri" || btype == "cloudflare_grpc" || baddr.is_empty() || buuid.is_empty() {
             continue;
         }
         let bport = if bs.port == 0 { 443 } else { bs.port };
@@ -1382,15 +1479,16 @@ pub fn build_qx_subscription(
         let btag = backup_server_label(bs);
         let bhost_port = format_host_port(baddr, bport);
         let obfs = if bs.tls { "wss" } else { "ws" };
+        let tls_verify = if bs.tls { ", tls-verification=true" } else { "" };
         if btype == "trojan_ws" {
             lines.push(format!(
-                "trojan={}, password={}, obfs={}, obfs-host={}, obfs-uri={}, tls-verification=true, udp-relay=true, tag={}",
-                bhost_port, buuid, obfs, bhost, bpath, btag
+                "trojan={}, password={}, obfs={}, obfs-host={}, obfs-uri={}{}, udp-relay=true, tag={}",
+                bhost_port, buuid, obfs, bhost, bpath, tls_verify, btag
             ));
         } else {
             lines.push(format!(
-                "vless={}, method=none, password={}, obfs={}, obfs-host={}, obfs-uri={}, tls-verification=true, udp-relay=true, tag={}",
-                bhost_port, buuid, obfs, bhost, bpath, btag
+                "vless={}, method=none, password={}, obfs={}, obfs-host={}, obfs-uri={}{}, udp-relay=true, tag={}",
+                bhost_port, buuid, obfs, bhost, bpath, tls_verify, btag
             ));
         }
     }
@@ -1416,6 +1514,7 @@ pub fn build_loon_subscription(
         .unwrap_or("");
     let mut lines = Vec::new();
 
+    let has_pub_host = !g.public_host.trim().is_empty();
     for (c, en) in items {
         let suffix = match en {
             Some(node) if !node.country_code.is_empty() => {
@@ -1423,7 +1522,7 @@ pub fn build_loon_subscription(
             }
             _ => String::new(),
         };
-        if c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
+        if has_pub_host && c.enable_vless && g.xray_enabled && !c.vless_uuid.is_empty() {
             let tag = format!("{}-VLESS{}", c.name, suffix);
             lines.push(format!(
                 "{} = VLESS, {}, {}, \"{}\", transport=tcp, over-tls=true, sni={}, public-key=\"{}\", short-id=\"{}\", flow=xtls-rprx-vision, udp=true",
@@ -1437,7 +1536,7 @@ pub fn build_loon_subscription(
                 ));
             }
         }
-        if c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
+        if has_pub_host && c.enable_hysteria && g.hysteria_enabled && !c.hysteria_password.is_empty() {
             let tag = format!("{}-Hysteria2{}", c.name, suffix);
             let auth = if !c.hysteria_username.is_empty() {
                 format!("{}:{}", c.hysteria_username, c.hysteria_password)
@@ -1506,5 +1605,49 @@ pub fn build_loon_subscription(
         String::new()
     } else {
         lines.join("\n") + "\n"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exporter_quotes_clash_ipv6_singbox_backups_and_grpc_default() {
+        let g = GeneralConfig {
+            public_host: "2001:db8::1".into(),
+            xray_enabled: true,
+            hysteria_enabled: true,
+            hysteria_port_hopping: "20000-20010,30000-30010".into(),
+            ..Default::default()
+        };
+        let c = ClientConfig {
+            name: "alice".into(),
+            enable_vless: true,
+            vless_uuid: "11111111-1111-1111-1111-111111111111".into(),
+            enable_hysteria: true,
+            hysteria_password: "pw".into(),
+            ..Default::default()
+        };
+        let bs = BackupServerConfig {
+            enabled: true,
+            name: "CF".into(),
+            provider_type: "cloudflare_grpc".into(),
+            address: "cf.example.com".into(),
+            uuid_secret: "22222222-2222-2222-2222-222222222222".into(),
+            ..Default::default()
+        };
+
+        let clash = build_clash_yaml(&g, &[(&c, None)], &[&bs]);
+        assert!(clash.contains("server: \"2001:db8::1\""));
+        assert!(clash.contains("grpc-service-name: \"grpc\""));
+
+        let sb = build_singbox_subscription(&g, &[(&c, None)], &[&bs]);
+        let obs = sb["outbounds"].as_array().unwrap();
+        let hy = obs.iter().find(|o| o["type"] == "hysteria2").unwrap();
+        assert!(hy.get("server_port").is_none());
+        assert_eq!(hy["server_ports"], json!(["20000:20010", "30000:30010"]));
+        let failover = obs.iter().find(|o| o["tag"] == "Auto-Failover").unwrap();
+        assert!(failover["outbounds"].to_string().contains("CF"));
     }
 }

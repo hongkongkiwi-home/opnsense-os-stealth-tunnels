@@ -77,7 +77,8 @@ pub fn parse_ymd(s: &str) -> Option<(i64, u32, u32)> {
     let y = parts[0].parse::<i64>().ok()?;
     let m = parts[1].parse::<u32>().ok()?;
     let d = parts[2].parse::<u32>().ok()?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+    let max_d = days_in_month(y, m);
+    if max_d == 0 || d < 1 || d > max_d {
         return None;
     }
     Some((y, m, d))
@@ -260,7 +261,12 @@ pub fn client_block_reason_for_cfg(
         return Some(reason);
     }
     if !client.owner_user.is_empty() {
-        if let Some(user) = cfg.users.get(&client.owner_user) {
+        let user_opt = cfg.users.get(&client.owner_user).or_else(|| {
+            cfg.users
+                .values()
+                .find(|u| u.username.eq_ignore_ascii_case(&client.owner_user))
+        });
+        if let Some(user) = user_opt {
             if !user.enabled {
                 return Some("user_disabled");
             }
@@ -272,7 +278,11 @@ pub fn client_block_reason_for_cfg(
                 let total_used: u64 = cfg
                     .clients
                     .values()
-                    .filter(|c| c.owner_user == user.uuid)
+                    .filter(|c| {
+                        c.owner_user == user.uuid
+                            || (!user.username.is_empty()
+                                && c.owner_user.eq_ignore_ascii_case(&user.username))
+                    })
                     .map(|c| usage.get(&c.uuid).map(|u| u.total_bytes()).unwrap_or(0))
                     .fold(0u64, |acc, v| acc.saturating_add(v));
                 if total_used >= limit {
@@ -295,20 +305,8 @@ pub fn save_usage<P: AsRef<Path>>(
     path: P,
     usage: &BTreeMap<String, ClientUsage>,
 ) -> Result<(), String> {
-    let p = path.as_ref();
-    if let Some(parent) = p.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let tmp = format!("{}.tmp.{}", p.display(), std::process::id());
     let json = serde_json::to_string_pretty(usage).map_err(|e| e.to_string())?;
-    fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
-    }
-    fs::rename(&tmp, p).map_err(|e| e.to_string())?;
-    Ok(())
+    crate::write_atomic(&path.as_ref().to_string_lossy(), &json, 0o600)
 }
 
 fn delta(cur: u64, prev: u64) -> u64 {
@@ -360,25 +358,32 @@ fn poll_xray_stats(xray_bin: &str, api_port: u16) -> BTreeMap<String, (u64, u64)
     out
 }
 
-/// Decode HTTP/1.1 `Transfer-Encoding: chunked` body (e.g., Go `net/http` responses from Hysteria2).
-pub fn decode_chunked_body(raw_body: &str) -> String {
-    let mut out = String::new();
+/// Decode HTTP/1.1 `Transfer-Encoding: chunked` body operating on raw bytes so chunk boundaries
+/// inside multi-byte UTF-8 sequences never panic.
+pub fn decode_chunked_body_bytes(raw_body: &[u8]) -> String {
+    let mut out = Vec::new();
     let mut rest = raw_body;
-    while let Some((size_line, after_size)) = rest.split_once("\r\n") {
-        let size_hex = size_line.split(';').next().unwrap_or("").trim();
+    while let Some(pos) = rest.windows(2).position(|w| w == b"\r\n") {
+        let size_line = &rest[..pos];
+        let after_size = &rest[pos + 2..];
+        let size_str = std::str::from_utf8(size_line).unwrap_or("");
+        let size_hex = size_str.split(';').next().unwrap_or("").trim();
         let Ok(len) = usize::from_str_radix(size_hex, 16) else {
             break;
         };
-        if len == 0 {
+        if len == 0 || after_size.len() < len {
             break;
         }
-        if after_size.len() < len {
-            break;
-        }
-        out.push_str(&after_size[..len]);
-        rest = after_size[len..].strip_prefix("\r\n").unwrap_or(&after_size[len..]);
+        out.extend_from_slice(&after_size[..len]);
+        let rem = &after_size[len..];
+        rest = rem.strip_prefix(b"\r\n").unwrap_or(rem);
     }
-    out
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Decode HTTP/1.1 `Transfer-Encoding: chunked` body (e.g., Go `net/http` responses from Hysteria2).
+pub fn decode_chunked_body(raw_body: &str) -> String {
+    decode_chunked_body_bytes(raw_body.as_bytes())
 }
 
 /// Poll Hysteria2 HTTP traffic stats (`GET /traffic`).
@@ -556,6 +561,28 @@ pub fn poll_and_update_usage(
         BTreeMap::new()
     };
 
+    let user_over_quota = |cfg: &PluginConfig, usage: &BTreeMap<String, ClientUsage>, user: &crate::config::UserConfig| -> bool {
+        if user.quota_gb == 0 {
+            return false;
+        }
+        let limit = user.quota_gb.saturating_mul(BYTES_PER_GB);
+        let total = cfg
+            .clients
+            .values()
+            .filter(|c| {
+                c.owner_user == user.uuid
+                    || (!user.username.is_empty() && c.owner_user.eq_ignore_ascii_case(&user.username))
+            })
+            .map(|c| usage.get(&c.uuid).map(|u| u.total_bytes()).unwrap_or(0))
+            .fold(0u64, |acc, v| acc.saturating_add(v));
+        total >= limit
+    };
+    let users_was_over: BTreeMap<String, bool> = cfg
+        .users
+        .iter()
+        .map(|(uid, u)| (uid.clone(), user_over_quota(cfg, usage, u)))
+        .collect();
+
     let mut newly_over_quota = false;
 
     for (uuid, client) in &cfg.clients {
@@ -563,9 +590,10 @@ pub fn poll_and_update_usage(
         let u = usage.entry(uuid.clone()).or_default();
         let mut active = false;
 
-        // Xray email format matches render.rs: "client:<name>"
-        let xray_email = format!("client:{}", client.name);
-        if let Some(&(tx, rx)) = xray_map.get(&xray_email) {
+        // Xray email format matches render.rs (`xray_client_email`), falling back to legacy `client:<name>`
+        let xray_email = crate::render::xray_client_email(client);
+        let legacy_email = format!("client:{}", client.name);
+        if let Some(&(tx, rx)) = xray_map.get(&xray_email).or_else(|| xray_map.get(&legacy_email)) {
             let dtx = delta(tx, u.last_xray_tx);
             let drx = delta(rx, u.last_xray_rx);
             if dtx > 0 || drx > 0 {
@@ -617,6 +645,12 @@ pub fn poll_and_update_usage(
         u.online = active || (u.last_seen > 0 && now.saturating_sub(u.last_seen) <= 180);
 
         if !was_over && is_client_over_quota(client, usage) {
+            newly_over_quota = true;
+        }
+    }
+
+    for (uid, user) in &cfg.users {
+        if !users_was_over.get(uid).copied().unwrap_or(false) && user_over_quota(cfg, usage, user) {
             newly_over_quota = true;
         }
     }
@@ -830,5 +864,15 @@ errno=0
             m.get("pa5Wpe7sn03JbtCzS+2RCytAIzEXy8WyNZGnAhMbqhw="),
             Some(&(4096, 8192, 1700000123))
         );
+    }
+
+    #[test]
+    fn decode_chunked_body_bytes_handles_split_utf8_and_parse_ymd_validates_month_days() {
+        // "é" is [0xC3, 0xA9] split across two HTTP chunks.
+        let raw = b"1\r\n\xc3\r\n1\r\n\xa9\r\n0\r\n\r\n";
+        assert_eq!(decode_chunked_body_bytes(raw), "é");
+        assert!(parse_ymd("2026-02-31").is_none());
+        assert!(parse_ymd("2024-02-29").is_some());
+        assert!(parse_ymd("2026-02-29").is_none());
     }
 }

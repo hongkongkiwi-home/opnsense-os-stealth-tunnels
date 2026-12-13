@@ -112,6 +112,32 @@
                     <Multiple>N</Multiple>
                     <Required>N</Required>
                 </default_exit_node>
+                <allow_routing_profiles type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </allow_routing_profiles>
+                <allowed_routing_profiles type="ModelRelationField">
+                    <Model>
+                        <routingprofiles>
+                            <source>OPNsense.SelfServiceVPN.RoutingProfile</source>
+                            <items>profiles.profile</items>
+                            <display>name</display>
+                        </routingprofiles>
+                    </Model>
+                    <Multiple>Y</Multiple>
+                    <Required>N</Required>
+                </allowed_routing_profiles>
+                <default_routing_profile type="ModelRelationField">
+                    <Model>
+                        <routingprofiles>
+                            <source>OPNsense.SelfServiceVPN.RoutingProfile</source>
+                            <items>profiles.profile</items>
+                            <display>name</display>
+                        </routingprofiles>
+                    </Model>
+                    <Multiple>N</Multiple>
+                    <Required>N</Required>
+                </default_routing_profile>
                 <notes type="TextField">
                     <Default></Default>
                     <Required>N</Required>

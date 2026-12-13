@@ -132,7 +132,7 @@ foreach ($data['xray']['clients'] ?? [] as $xc) {
     if (strpos($rawName, 'client:') === 0) {
         $rawName = substr($rawName, 7);
     }
-    $name = preg_replace('/[^a-zA-Z0-9._-]/', '-', $rawName !== '' ? $rawName : ('xray-' . substr($id, 0, 8)));
+    $name = substr(preg_replace('/[^a-zA-Z0-9._-]/', '-', $rawName !== '' ? $rawName : ('xray-' . substr($id, 0, 8))), 0, 64);
     $node = $clientModel->clients->client->Add();
     $node->enabled = '1';
     $node->name = $name;
@@ -151,7 +151,7 @@ foreach ($data['hysteria']['users'] ?? [] as $hu) {
     if ($uname === '' || $upass === '' || isset($existingHyUsers[$uname])) {
         continue;
     }
-    $name = preg_replace('/[^a-zA-Z0-9._-]/', '-', 'hy2-' . $uname);
+    $name = substr(preg_replace('/[^a-zA-Z0-9._-]/', '-', 'hy2-' . $uname), 0, 64);
     $node = $clientModel->clients->client->Add();
     $node->enabled = '1';
     $node->name = $name;
@@ -195,6 +195,19 @@ foreach ($data['awg']['peers'] ?? [] as $idx => $ap) {
     $imported['clients_added']++;
 }
 
+$gVal = $general->performValidation();
+$cVal = $clientModel->performValidation();
+if (count($gVal) > 0 || count($cVal) > 0) {
+    $errs = [];
+    foreach ($gVal as $m) {
+        $errs[] = 'general.' . $m->getField() . ': ' . $m->getMessage();
+    }
+    foreach ($cVal as $m) {
+        $errs[] = 'client.' . $m->getField() . ': ' . $m->getMessage();
+    }
+    echo json_encode(['status' => 'error', 'message' => implode('; ', $errs)]);
+    exit(1);
+}
 $clientModel->serializeToConfig();
 Config::getInstance()->save();
 

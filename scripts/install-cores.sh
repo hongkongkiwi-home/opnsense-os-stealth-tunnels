@@ -22,8 +22,8 @@ HYSTERIA_BIN="${HYSTERIA_BIN:-/usr/local/bin/hysteria}"
 AWG_GO_BIN="${AWG_GO_BIN:-/usr/local/bin/amneziawg-go}"
 AWG_BIN="${AWG_BIN:-/usr/local/bin/awg}"
 XRAY_DAT_DIR="/usr/local/share/xray"
-TMPDIR="/tmp/ssvpn_bootstrap_$$"
-mkdir -p "$TMPDIR" /usr/local/bin /usr/local/etc/xray /usr/local/etc/hysteria /usr/local/etc/amnezia "$XRAY_DAT_DIR"
+TMPDIR="$(mktemp -d /tmp/ssvpn_bootstrap.XXXXXX)"
+mkdir -p /usr/local/bin /usr/local/etc/xray /usr/local/etc/hysteria /usr/local/etc/amnezia "$XRAY_DAT_DIR"
 trap 'rm -rf "$TMPDIR"' EXIT
 
 log() {

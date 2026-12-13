@@ -124,7 +124,7 @@ class ConfigExporter
             return '';
         }
         if ($xrayBin !== '' && is_executable($xrayBin)) {
-            $out = (string)@shell_exec(escapeshellcmd($xrayBin) . ' x25519 -i ' . escapeshellarg($privB64Url) . ' 2>/dev/null');
+            $out = (string)@shell_exec(escapeshellarg($xrayBin) . ' x25519 -i ' . escapeshellarg($privB64Url) . ' 2>/dev/null');
             if (preg_match('/(?:Password(?:\s*\(PublicKey\))?|Public\s*key):\s*([A-Za-z0-9_\-]+)/i', $out, $m)) {
                 return trim($m[1]);
             }
@@ -494,6 +494,67 @@ class ConfigExporter
      * @param array<string, mixed> $client
      * @return string
      */
+    public static function detectRouterAdblock(array $general): array
+    {
+        $mode = strtolower(trim((string)($general['adblock_mode'] ?? 'auto')));
+        $customDns = trim((string)($general['adblock_dns_server'] ?? ''));
+        $gwIp = trim(explode('/', trim((string)($general['awg_subnet'] ?? '10.66.66.1/24')))[0]) ?: '10.66.66.1';
+        $dnsIp = $customDns !== '' ? $customDns : $gwIp;
+
+        if ($mode === 'disabled') {
+            return ['available' => false, 'provider' => '', 'dns_ip' => $dnsIp];
+        }
+
+        $provider = self::probeRouterAdblockProvider();
+        if ($mode === 'enabled') {
+            return ['available' => true, 'provider' => $provider ?: 'Custom DNS', 'dns_ip' => $dnsIp];
+        }
+        return ['available' => $provider !== '', 'provider' => $provider, 'dns_ip' => $dnsIp];
+    }
+
+    private static function probeRouterAdblockProvider(): string
+    {
+        $aghYaml = '/usr/local/AdGuardHome/AdGuardHome.yaml';
+        if (is_readable($aghYaml)) {
+            $raw = @file_get_contents($aghYaml);
+            if (is_string($raw)
+                && preg_match('/^\s*filtering_enabled:\s*true\b/m', $raw)
+                && preg_match('/^\s*protection_enabled:\s*true\b/m', $raw)
+                && self::processRunning('AdGuardHome', '/var/run/adguardhome.pid')) {
+                return 'AdGuard Home';
+            }
+        }
+        $cfgXml = '/conf/config.xml';
+        if (is_readable($cfgXml)) {
+            $raw = @file_get_contents($cfgXml);
+            if (is_string($raw)
+                && preg_match('/<dnsbl>.*?<enabled>1<\/enabled>.*?<\/dnsbl>/s', $raw)
+                && self::processRunning('unbound', '/var/unbound/unbound.pid')) {
+                return 'Unbound DNSBL';
+            }
+        }
+        return '';
+    }
+
+    private static function processRunning(string $name, string $pidFile): bool
+    {
+        if (is_readable($pidFile)) {
+            $pid = trim((string)@file_get_contents($pidFile));
+            if ($pid !== '' && ctype_digit($pid)) {
+                if (file_exists("/proc/{$pid}")) {
+                    return true;
+                }
+                if (function_exists('posix_kill') && @posix_kill((int)$pid, 0)) {
+                    return true;
+                }
+            }
+        }
+        $out = [];
+        $rc = 1;
+        @exec('pgrep -x ' . escapeshellarg($name) . ' >/dev/null 2>&1', $out, $rc);
+        return $rc === 0;
+    }
+
     public static function buildAmneziaWgConf(array $general, array $client): string
     {
         $priv = trim((string)($client['awg_private_key'] ?? ''));
@@ -519,12 +580,19 @@ class ConfigExporter
         $dns = trim((string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8'));
         // Exit-node AWG DNS fix: when peer routes through an Exit Node with the UDP leak guard active,
         // point DNS to the OPNsense AWG gateway IP so local DNS queries are not dropped by the UDP leak guard.
-        $hasExitNode = trim((string)($client['exit_node'] ?? '')) !== '';
+        $hasExitNode = trim((string)($client['exit_node'] ?? '')) !== ''
+            || trim((string)($client['routing_profile'] ?? '')) !== ''
+            || trim((string)($client['custom_routes_json'] ?? '')) !== '';
         $exitBridge = ((string)($general['awg_exit_bridge_enabled'] ?? '1')) === '1';
         if ($hasExitNode && $exitBridge) {
             $gwIp = explode('/', trim((string)($general['awg_subnet'] ?? '10.66.66.1/24')))[0];
             if ($gwIp !== '') {
                 $dns = $gwIp;
+            }
+        } elseif (((string)($client['enable_adblock'] ?? '0')) === '1') {
+            $ab = self::detectRouterAdblock($general);
+            if ($ab['available'] && $ab['dns_ip'] !== '') {
+                $dns = $ab['dns_ip'];
             }
         }
         if ($dns !== '') {
@@ -591,12 +659,19 @@ class ConfigExporter
             'Address = ' . $fullAddr,
         ];
         $dns = trim((string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8'));
-        $hasExitNode = trim((string)($client['exit_node'] ?? '')) !== '';
+        $hasExitNode = trim((string)($client['exit_node'] ?? '')) !== ''
+            || trim((string)($client['routing_profile'] ?? '')) !== ''
+            || trim((string)($client['custom_routes_json'] ?? '')) !== '';
         $exitBridge = ((string)($general['awg_exit_bridge_enabled'] ?? '1')) === '1';
         if ($hasExitNode && $exitBridge) {
             $gwIp = explode('/', trim((string)($general['awg_subnet'] ?? '10.66.66.1/24')))[0];
             if ($gwIp !== '') {
                 $dns = $gwIp;
+            }
+        } elseif (((string)($client['enable_adblock'] ?? '0')) === '1') {
+            $ab = self::detectRouterAdblock($general);
+            if ($ab['available'] && $ab['dns_ip'] !== '') {
+                $dns = $ab['dns_ip'];
             }
         }
         if ($dns !== '') {
@@ -685,16 +760,24 @@ class ConfigExporter
             return '';
         }
 
-        if (($general['awg_exit_bridge_enabled'] ?? '0') === '1' && trim((string)($client['exit_node'] ?? '')) !== '') {
+        if (($general['awg_exit_bridge_enabled'] ?? '1') === '1' && (
+            trim((string)($client['exit_node'] ?? '')) !== ''
+            || trim((string)($client['routing_profile'] ?? '')) !== ''
+            || trim((string)($client['custom_routes_json'] ?? '')) !== ''
+        )) {
             $gw = trim(explode('/', trim((string)($general['awg_subnet'] ?? '10.66.66.1/24')))[0]) ?: '10.66.66.1';
             $dns1 = $gw;
             $dns2 = $gw;
+        } elseif (((string)($client['enable_adblock'] ?? '0')) === '1' && ($ab = self::detectRouterAdblock($general))['available'] && $ab['dns_ip'] !== '') {
+            $dns1 = $ab['dns_ip'];
+            $dns2 = $ab['dns_ip'];
         } else {
             $dnsList = array_values(array_filter(array_map('trim', explode(',', (string)($general['awg_dns'] ?? '1.1.1.1, 8.8.8.8')))));
             $dns1 = $dnsList[0] ?? '1.1.1.1';
             $dns2 = $dnsList[1] ?? '8.8.8.8';
         }
-        $allowedIps = ((string)($general['ipv6_enabled'] ?? '0') === '1') ? ['0.0.0.0/0', '::/0'] : ['0.0.0.0/0'];
+        $dualStack = ((string)($general['ipv6_enabled'] ?? '0') === '1') && trim((string)($client['awg_address_v6'] ?? '')) !== '';
+        $allowedIps = $dualStack ? ['0.0.0.0/0', '::/0'] : ['0.0.0.0/0'];
         $clientIp = explode('/', trim((string)($client['awg_address'] ?? '')))[0];
         $host = trim((string)($general['public_host'] ?? ''));
         $port = (int)($general['awg_port'] ?? 443);
@@ -721,6 +804,12 @@ class ConfigExporter
             'psk_key' => (string)($client['awg_preshared_key'] ?? ''),
             'server_pub_key' => (string)($general['awg_public_key'] ?? ''),
         ];
+        foreach (['I1' => 'awg_i1', 'I2' => 'awg_i2', 'I3' => 'awg_i3', 'I4' => 'awg_i4', 'I5' => 'awg_i5'] as $ik => $gk) {
+            $iv = trim((string)($general[$gk] ?? ''));
+            if ($iv !== '') {
+                $lastConfig[$ik] = $iv;
+            }
+        }
 
         $payload = [
             'containers' => [
@@ -840,7 +929,7 @@ class ConfigExporter
 
         foreach ($items as $item) {
             $c = $item['client'];
-            $ex = $item['exit_node'];
+            $ex = $item['exit_node'] ?? null;
             $suffix = $ex ? (' [' . strtoupper((string)($ex['country_code'] ?? '')) . ']') : '';
 
             if ((string)($c['enable_vless'] ?? '0') === '1' && (string)($general['xray_enabled'] ?? '1') === '1' && !empty($c['vless_uuid'])) {
@@ -849,17 +938,17 @@ class ConfigExporter
                 $proxies[] = [
                     '  - name: ' . json_encode($pName),
                     '    type: vless',
-                    '    server: ' . $host,
+                    '    server: ' . json_encode((string)$host),
                     '    port: ' . $xrayPort,
-                    '    uuid: ' . $c['vless_uuid'],
+                    '    uuid: ' . json_encode((string)$c['vless_uuid']),
                     '    network: tcp',
                     '    tls: true',
                     '    udp: true',
                     '    flow: xtls-rprx-vision',
-                    '    servername: ' . (string)($general['xray_reality_sni'] ?? 'www.cloudflare.com'),
-                    '    client-fingerprint: ' . (string)($general['xray_fingerprint'] ?? 'chrome'),
+                    '    servername: ' . json_encode((string)($general['xray_reality_sni'] ?? 'www.cloudflare.com')),
+                    '    client-fingerprint: ' . json_encode((string)($general['xray_fingerprint'] ?? 'chrome')),
                     '    reality-opts:',
-                    '      public-key: ' . (string)($general['xray_reality_public_key'] ?? ''),
+                    '      public-key: ' . json_encode((string)($general['xray_reality_public_key'] ?? '')),
                     '      short-id: ' . json_encode($sid),
                 ];
 
@@ -869,17 +958,17 @@ class ConfigExporter
                     $proxies[] = [
                         '  - name: ' . json_encode($fbName),
                         '    type: vless',
-                        '    server: ' . $host,
+                        '    server: ' . json_encode((string)$host),
                         '    port: ' . $xrayFallbackPort,
-                        '    uuid: ' . $c['vless_uuid'],
+                        '    uuid: ' . json_encode((string)$c['vless_uuid']),
                         '    network: tcp',
                         '    tls: true',
                         '    udp: true',
                         '    flow: xtls-rprx-vision',
-                        '    servername: ' . (string)($general['xray_reality_sni'] ?? 'www.cloudflare.com'),
-                        '    client-fingerprint: ' . (string)($general['xray_fingerprint'] ?? 'chrome'),
+                        '    servername: ' . json_encode((string)($general['xray_reality_sni'] ?? 'www.cloudflare.com')),
+                        '    client-fingerprint: ' . json_encode((string)($general['xray_fingerprint'] ?? 'chrome')),
                         '    reality-opts:',
-                        '      public-key: ' . (string)($general['xray_reality_public_key'] ?? ''),
+                        '      public-key: ' . json_encode((string)($general['xray_reality_public_key'] ?? '')),
                         '      short-id: ' . json_encode($sid),
                     ];
                 }
@@ -894,10 +983,10 @@ class ConfigExporter
                 $block = [
                     '  - name: ' . json_encode($pName),
                     '    type: hysteria2',
-                    '    server: ' . $host,
+                    '    server: ' . json_encode((string)$host),
                     '    port: ' . (int)($general['hysteria_port'] ?? 8443),
                     '    password: ' . json_encode($auth),
-                    '    sni: ' . $host,
+                    '    sni: ' . json_encode((string)$host),
                 ];
                 if ($mport !== '') {
                     $block[] = '    ports: ' . json_encode($mport);
@@ -932,21 +1021,21 @@ class ConfigExporter
             }
 
             if ($bType === 'cloudflare_grpc') {
-                $svc = ltrim($bPath, '/') ?: 'grpc';
+                $svc = ltrim(trim((string)($bs['path'] ?? '')), '/') ?: 'grpc';
                 $backupNames[] = $bName;
                 $block = [
                     '  - name: ' . json_encode($bName),
                     '    type: vless',
-                    '    server: ' . $bAddr,
+                    '    server: ' . json_encode((string)$bAddr),
                     '    port: ' . $bPort,
-                    '    uuid: ' . $bUuid,
+                    '    uuid: ' . json_encode((string)$bUuid),
                     '    network: grpc',
                     '    tls: ' . ($bTls ? 'true' : 'false'),
                     '    udp: true',
-                    '    client-fingerprint: ' . $bFp,
+                    '    client-fingerprint: ' . json_encode((string)$bFp),
                 ];
                 if ($bHost !== '') {
-                    $block[] = '    servername: ' . $bHost;
+                    $block[] = '    servername: ' . json_encode((string)$bHost);
                 }
                 if ($bTls && !empty($bAlpn)) {
                     $block[] = '    alpn: ' . json_encode($bAlpn);
@@ -959,15 +1048,15 @@ class ConfigExporter
                 $block = [
                     '  - name: ' . json_encode($bName),
                     '    type: trojan',
-                    '    server: ' . $bAddr,
+                    '    server: ' . json_encode((string)$bAddr),
                     '    port: ' . $bPort,
                     '    password: ' . json_encode($bUuid),
                     '    network: ws',
                     '    udp: true',
-                    '    client-fingerprint: ' . $bFp,
+                    '    client-fingerprint: ' . json_encode((string)$bFp),
                 ];
                 if ($bHost !== '') {
-                    $block[] = '    sni: ' . $bHost;
+                    $block[] = '    sni: ' . json_encode((string)$bHost);
                 }
                 if ($bTls && !empty($bAlpn)) {
                     $block[] = '    alpn: ' . json_encode($bAlpn);
@@ -984,16 +1073,16 @@ class ConfigExporter
                 $block = [
                     '  - name: ' . json_encode($bName),
                     '    type: vless',
-                    '    server: ' . $bAddr,
+                    '    server: ' . json_encode((string)$bAddr),
                     '    port: ' . $bPort,
-                    '    uuid: ' . $bUuid,
+                    '    uuid: ' . json_encode((string)$bUuid),
                     '    network: ws',
                     '    tls: ' . ($bTls ? 'true' : 'false'),
                     '    udp: true',
-                    '    client-fingerprint: ' . $bFp,
+                    '    client-fingerprint: ' . json_encode((string)$bFp),
                 ];
                 if ($bHost !== '') {
-                    $block[] = '    servername: ' . $bHost;
+                    $block[] = '    servername: ' . json_encode((string)$bHost);
                 }
                 if ($bTls && !empty($bAlpn)) {
                     $block[] = '    alpn: ' . json_encode($bAlpn);
@@ -1094,10 +1183,10 @@ class ConfigExporter
             foreach ($presetIds as $pid) {
                 $yaml[] = "  {$pid}:";
                 $yaml[] = '    type: http';
-                $yaml[] = '    behavior: domain';
-                $yaml[] = '    format: mrs';
-                $yaml[] = "    url: '{$baseUrl}/{$pid}.mrs'";
-                $yaml[] = "    path: ./ruleset/{$pid}.mrs";
+                $yaml[] = '    behavior: classical';
+                $yaml[] = '    format: yaml';
+                $yaml[] = "    url: '{$baseUrl}/{$pid}.yaml'";
+                $yaml[] = "    path: ./ruleset/{$pid}.yaml";
                 $yaml[] = '    interval: 86400';
             }
         }
@@ -1306,8 +1395,10 @@ class ConfigExporter
 
         $allTags = array_merge($tags, $backupTags);
         $selectorOutbounds = [];
-        if (!empty($tags)) {
+        if (!empty($allTags)) {
             $selectorOutbounds[] = 'Auto-Failover';
+        }
+        if (!empty($tags)) {
             $selectorOutbounds[] = 'Auto-Fastest';
         }
         if (!empty($backupTags)) {
@@ -1318,11 +1409,11 @@ class ConfigExporter
         $groupOutbounds = [
             ['type' => 'selector', 'tag' => 'SelfService-VPN', 'outbounds' => $selectorOutbounds],
         ];
-        if (!empty($tags)) {
+        if (!empty($allTags)) {
             $groupOutbounds[] = [
                 'type' => 'urltest',
                 'tag' => 'Auto-Failover',
-                'outbounds' => $tags,
+                'outbounds' => $allTags,
                 'url' => 'https://www.gstatic.com/generate_204',
                 'interval' => '2m',
                 'tolerance' => 50,
@@ -1387,8 +1478,8 @@ class ConfigExporter
                 $ruleSets[] = [
                     'tag' => $pid,
                     'type' => 'remote',
-                    'format' => 'binary',
-                    'url' => "{$baseUrl}/{$pid}.srs",
+                    'format' => 'source',
+                    'url' => "{$baseUrl}/{$pid}.json",
                     'download_detour' => 'SelfService-VPN',
                 ];
             }

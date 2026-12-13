@@ -112,12 +112,19 @@ fn parse_xray_file(path: &str) -> Value {
     if let Some(inbounds) = v.get("inbounds").and_then(|x| x.as_array()) {
         for ib in inbounds {
             if ib.get("protocol").and_then(|p| p.as_str()) == Some("vless") {
-                if let Some(p) = ib.get("port").and_then(|x| x.as_u64()) {
-                    if !saw_primary {
-                        port = p;
-                        saw_primary = true;
-                    } else if p != port && fallback_port == 0 {
-                        fallback_port = p;
+                let net = ib
+                    .get("streamSettings")
+                    .and_then(|s| s.get("network"))
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("");
+                if net != "xhttp" {
+                    if let Some(p) = ib.get("port").and_then(|x| x.as_u64()) {
+                        if !saw_primary {
+                            port = p;
+                            saw_primary = true;
+                        } else if p != port && fallback_port == 0 {
+                            fallback_port = p;
+                        }
                     }
                 }
                 if dest.is_empty() {
@@ -148,10 +155,11 @@ fn parse_xray_file(path: &str) -> Value {
                         let Some(id) = c.get("id").and_then(|x| x.as_str()) else {
                             continue;
                         };
-                        let email = c.get("email").and_then(|x| x.as_str()).unwrap_or("");
-                        if email.starts_with("mesh:") || !seen_ids.insert(id.to_string()) {
+                        let email_raw = c.get("email").and_then(|x| x.as_str()).unwrap_or("");
+                        if email_raw.starts_with("mesh:") || !seen_ids.insert(id.to_string()) {
                             continue;
                         }
+                        let email = email_raw.split_once('#').map(|(base, _)| base).unwrap_or(email_raw);
                         clients.push(json!({
                             "id": id,
                             "email": email
@@ -188,7 +196,32 @@ fn parse_hysteria_file(path: &str) -> Value {
     let mut users: Vec<Value> = Vec::new();
     let mut in_salamander = false;
     let mut in_auth = false;
+    let mut in_masquerade = false;
     let mut in_userpass = false;
+    let mut userpass_indent: usize = 0;
+
+    let parse_yaml_scalar = |raw_val: &str| -> String {
+        let mut s = raw_val.trim();
+        if let Some(rest) = s.strip_prefix('"') {
+            if let Ok(unescaped) = serde_json::from_str::<String>(s) {
+                return unescaped;
+            }
+            if let Some(end) = rest.find('"') {
+                if let Ok(unescaped) = serde_json::from_str::<String>(&s[..end + 2]) {
+                    return unescaped;
+                }
+            }
+        }
+        if let Some(rest) = s.strip_prefix('\'') {
+            if let Some(end) = rest.find('\'') {
+                return rest[..end].to_string();
+            }
+        }
+        if let Some((before_comment, _)) = s.split_once(" #") {
+            s = before_comment.trim();
+        }
+        s.to_string()
+    };
 
     for line in raw.lines() {
         let trimmed = line.trim();
@@ -199,6 +232,7 @@ fn parse_hysteria_file(path: &str) -> Value {
         if indent == 0 {
             in_salamander = false;
             in_auth = trimmed.starts_with("auth:");
+            in_masquerade = trimmed.starts_with("masquerade:");
             in_userpass = false;
         }
         if trimmed.starts_with("salamander:") {
@@ -207,19 +241,20 @@ fn parse_hysteria_file(path: &str) -> Value {
         }
         if in_auth && trimmed.starts_with("userpass:") {
             in_userpass = true;
+            userpass_indent = indent;
             continue;
         }
-        if in_userpass && indent <= 2 && !trimmed.starts_with("userpass:") {
+        if in_userpass && indent <= userpass_indent && !trimmed.starts_with("userpass:") {
             in_userpass = false;
         }
         if let Some((k, v)) = trimmed.split_once(':') {
-            let key_name = k.trim().trim_matches('"').trim_matches('\'');
-            let val = v.trim().trim_matches('"').trim_matches('\'').to_string();
+            let key_name = parse_yaml_scalar(k);
+            let val = parse_yaml_scalar(v);
             if in_userpass && !key_name.is_empty() && !val.is_empty() && key_name != "_disabled_placeholder" {
                 users.push(json!({ "username": key_name, "password": val }));
                 continue;
             }
-            match key_name {
+            match key_name.as_str() {
                 "listen" => {
                     if let Some(p) = val.rsplit(':').next().and_then(|s| s.parse::<u16>().ok()) {
                         port = p;
@@ -231,7 +266,7 @@ fn parse_hysteria_file(path: &str) -> Value {
                 "password" if in_auth && !in_userpass && !val.is_empty() => {
                     users.push(json!({ "username": "default", "password": val }));
                 }
-                "url" if masq_url.is_empty() => masq_url = val,
+                "url" if in_masquerade && masq_url.is_empty() => masq_url = val,
                 _ => {}
             }
         }

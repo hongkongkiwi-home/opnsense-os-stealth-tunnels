@@ -39,6 +39,7 @@ class ExitNodeController extends ApiMutableModelControllerBase
                 $row['active_connections'] = (int)($h['active_connections'] ?? 0);
                 $row['current_mbps'] = (float)($h['current_mbps'] ?? 0);
                 $row['last_checked'] = $h['checked_at'] ?? '';
+                $row['checked_at'] = $h['checked_at'] ?? '';
                 $row['last_error'] = $h['error'] ?? '';
             }
             unset($row);

@@ -9,8 +9,8 @@ fi
 # Inline minimal fallback if called standalone
 XRAY_BIN="/usr/local/bin/xray"
 HYSTERIA_BIN="/usr/local/bin/hysteria"
-TMPDIR="/tmp/ssvpn_bootstrap_$$"
-mkdir -p "$TMPDIR" /usr/local/bin /usr/local/share/xray
+TMPDIR="$(mktemp -d /tmp/ssvpn_bootstrap.XXXXXX)"
+mkdir -p /usr/local/bin /usr/local/share/xray
 trap 'rm -rf "$TMPDIR"' EXIT
 
 XRAY_S="present"
@@ -50,6 +50,8 @@ if [ -x /usr/local/bin/amneziawg-go ] || [ -x /usr/local/bin/awg ]; then
   AWG_S="present"
 elif command -v pkg >/dev/null 2>&1; then
   pkg install -y amnezia-tools >/dev/null 2>&1 && AWG_S="installed (pkg)" || AWG_S="pkg_unavailable"
+else
+  AWG_S="skipped"
 fi
 
 printf '{"status":"ok","xray":"%s","hysteria":"%s","amneziawg":"%s"}\n' "$XRAY_S" "$HY_S" "$AWG_S"

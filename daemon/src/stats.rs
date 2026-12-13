@@ -7,8 +7,12 @@ use std::path::Path;
 use std::process::Command;
 
 fn is_process_running(pattern: &str) -> bool {
+    let p = pattern.trim();
+    if p.is_empty() {
+        return false;
+    }
     Command::new("pgrep")
-        .args(["-f", pattern])
+        .args(["-f", p])
         .output()
         .map(|o| o.status.success())
         .unwrap_or(false)
@@ -75,10 +79,18 @@ fn cert_expires_within(cert_path: &str, secs: u64) -> Option<bool> {
         .args(["x509", "-in", cert_path, "-noout", "-checkend", &secs.to_string()])
         .output()
         .ok()?;
-    // openssl returns 0 if cert does NOT expire within secs, 1 if it DOES.
+    // openssl returns 0 if cert does NOT expire within secs, 1 if it DOES (or if file is corrupt/invalid).
     match out.status.code() {
         Some(0) => Some(false),
-        Some(1) => Some(true),
+        Some(1) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            if stdout.contains("Certificate will expire") && stderr.trim().is_empty() {
+                Some(true)
+            } else {
+                None
+            }
+        }
         _ => None,
     }
 }
@@ -147,7 +159,7 @@ fn build_issues(
                 "settings",
             );
         }
-        if g.xray_reality_public_key.trim().is_empty() {
+        if g.xray_reality_public_key.trim().is_empty() || g.xray_reality_private_key.trim().is_empty() {
             missing_setup.push("Reality Keypair");
             xray_blocked = true;
             push_issue(
@@ -334,9 +346,21 @@ pub fn collect_stats(cfg: &PluginConfig, health_file: &str, usage_file: &str) ->
     let portal_running = g.portal_enabled && daemon_running;
 
     let total_clients = cfg.clients.values().filter(|c| c.enabled).count();
-    let online_clients = usage.values().filter(|u| u.online).count();
-    let total_tx: u64 = usage.values().map(|u| u.tx_bytes).sum();
-    let total_rx: u64 = usage.values().map(|u| u.rx_bytes).sum();
+    let online_clients = cfg
+        .clients
+        .iter()
+        .filter(|(id, c)| c.enabled && usage.get(*id).map(|u| u.online).unwrap_or(false))
+        .count();
+    let total_tx: u64 = cfg
+        .clients
+        .keys()
+        .filter_map(|id| usage.get(id).map(|u| u.tx_bytes))
+        .fold(0u64, |acc, v| acc.saturating_add(v));
+    let total_rx: u64 = cfg
+        .clients
+        .keys()
+        .filter_map(|id| usage.get(id).map(|u| u.rx_bytes))
+        .fold(0u64, |acc, v| acc.saturating_add(v));
 
     let (missing_setup, issues) = build_issues(cfg, xray_running, hysteria_running, awg_running);
 
@@ -355,7 +379,7 @@ pub fn collect_stats(cfg: &PluginConfig, health_file: &str, usage_file: &str) ->
         "healthy_exit_nodes": healthy_exit_nodes,
         "total_tx_bytes": total_tx,
         "total_rx_bytes": total_rx,
-        "traffic_human": format_bytes(total_tx + total_rx),
+        "traffic_human": format_bytes(total_tx.saturating_add(total_rx)),
         "clients": {
             "online": online_clients,
             "total": total_clients

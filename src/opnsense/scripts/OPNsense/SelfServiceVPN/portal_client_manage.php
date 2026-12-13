@@ -17,6 +17,7 @@ use OPNsense\SelfServiceVPN\Client;
 use OPNsense\SelfServiceVPN\ExitNode;
 use OPNsense\SelfServiceVPN\ExitNodeResolver;
 use OPNsense\SelfServiceVPN\General;
+use OPNsense\SelfServiceVPN\RoutingProfile;
 use OPNsense\SelfServiceVPN\User;
 
 $action = $argv[1] ?? '';
@@ -33,6 +34,11 @@ if ($action === 'rotate_user_token') {
     $userEntry = $userModel->getUserByUsername($username);
     if ($userEntry === null || (string)$userEntry['node']->enabled !== '1') {
         echo json_encode(['status' => 'error', 'message' => 'Access denied: portal account not active']);
+        exit(0);
+    }
+    $userExp = trim((string)$userEntry['node']->expiry_date);
+    if ($userExp !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $userExp) && $userExp < gmdate('Y-m-d')) {
+        echo json_encode(['status' => 'error', 'message' => 'Access denied: account has expired']);
         exit(0);
     }
     $newTok = \OPNsense\SelfServiceVPN\ConfigExporter::generateToken(24);
@@ -53,6 +59,11 @@ $userModel = new User();
 $userEntry = $userModel->getUserByUsername($username);
 if ($userEntry === null || (string)$userEntry['node']->enabled !== '1') {
     echo json_encode(['status' => 'error', 'message' => 'Access denied: portal account not active']);
+    exit(0);
+}
+$userExp = trim((string)$userEntry['node']->expiry_date);
+if ($userExp !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $userExp) && $userExp < gmdate('Y-m-d')) {
+    echo json_encode(['status' => 'error', 'message' => 'Access denied: account has expired']);
     exit(0);
 }
 $userUuid = $userEntry['uuid'];
@@ -93,6 +104,30 @@ if ($action === 'set_exit') {
     exit(0);
 }
 
+if ($action === 'set_routing_profile') {
+    if ((string)$general->portal_allow_routing_profile_pick !== '1') {
+        echo json_encode(['status' => 'error', 'message' => 'Routing profile switching is disabled by admin']);
+        exit(0);
+    }
+    $profileUuid = $exitNodeUuid;
+    if ($profileUuid !== '') {
+        $rpModel = new RoutingProfile();
+        $rpMap = [];
+        foreach ($rpModel->profiles->profile->iterateItems() as $pu => $pn) {
+            $rpMap[$pu] = $pn->getNodes();
+        }
+        if (!ExitNodeResolver::userCanUseRoutingProfile($userEntry['node']->getNodes(), $profileUuid, $rpMap)) {
+            echo json_encode(['status' => 'error', 'message' => 'Selected routing profile is not permitted for your account']);
+            exit(0);
+        }
+    }
+    $clientNode->routing_profile = $profileUuid;
+    $clientModel->serializeToConfig();
+    Config::getInstance()->save();
+    echo json_encode(['status' => 'ok', 'uuid' => $clientUuid, 'routing_profile' => $profileUuid]);
+    exit(0);
+}
+
 if ($action === 'set_backup') {
     $enabledFlag = ($exitNodeUuid === '1' || strtolower($exitNodeUuid) === 'true') ? '1' : '0';
     if ($enabledFlag === '1' && $userEntry !== null && (string)$userEntry['node']->allow_backup_servers !== '1') {
@@ -103,6 +138,21 @@ if ($action === 'set_backup') {
     $clientModel->serializeToConfig();
     Config::getInstance()->save();
     echo json_encode(['status' => 'ok', 'uuid' => $clientUuid, 'enable_backup_servers' => $enabledFlag]);
+    exit(0);
+}
+
+if ($action === 'set_adblock') {
+    $enabledFlag = ($exitNodeUuid === '1' || strtolower($exitNodeUuid) === 'true') ? '1' : '0';
+    $generalModel = new \OPNsense\SelfServiceVPN\General();
+    $ab = \OPNsense\SelfServiceVPN\ConfigExporter::detectRouterAdblock($generalModel->getNodes());
+    if ($enabledFlag === '1' && !$ab['available']) {
+        echo json_encode(['status' => 'error', 'message' => 'Router ad-blocking is not configured or active']);
+        exit(0);
+    }
+    $clientNode->enable_adblock = $enabledFlag;
+    $clientModel->serializeToConfig();
+    Config::getInstance()->save();
+    echo json_encode(['status' => 'ok', 'uuid' => $clientUuid, 'enable_adblock' => $enabledFlag]);
     exit(0);
 }
 
@@ -127,6 +177,15 @@ if ($action === 'edit_client') {
         $clientNode->enable_vless = $enVless;
         $clientNode->enable_hysteria = $enHy;
         $clientNode->enable_awg = $enAwg;
+    }
+    $valMsgs = $clientModel->performValidation();
+    if (count($valMsgs) > 0) {
+        $errs = [];
+        foreach ($valMsgs as $m) {
+            $errs[] = $m->getMessage();
+        }
+        echo json_encode(['status' => 'error', 'message' => implode('; ', $errs)]);
+        exit(0);
     }
     $clientModel->serializeToConfig();
     Config::getInstance()->save();

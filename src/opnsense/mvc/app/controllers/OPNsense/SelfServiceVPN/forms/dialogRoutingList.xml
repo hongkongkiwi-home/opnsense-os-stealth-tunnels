@@ -1,0 +1,62 @@
+<form>
+    <field>
+        <id>routinglist.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>routinglist.name</id>
+        <label>Name</label>
+        <type>text</type>
+        <help>Human-readable name (e.g. My Work Domains, Japan Extra IPs).</help>
+    </field>
+    <field>
+        <id>routinglist.tag</id>
+        <label>Slug Tag</label>
+        <type>text</type>
+        <help>Unique lowercase slug used as custom/&lt;tag&gt; in routing rules and /lists/custom/&lt;tag&gt;.</help>
+    </field>
+    <field>
+        <id>routinglist.source_type</id>
+        <label>Source Type</label>
+        <type>dropdown</type>
+        <help>Choose inline entries, a remote URL subscription feed, or comma-separated AS numbers (e.g. AS13335).</help>
+    </field>
+    <field>
+        <id>routinglist.source_url</id>
+        <label>Feed URL / ASNs</label>
+        <type>text</type>
+        <help>HTTPS URL for URL subscriptions, or comma-separated ASNs (e.g. AS13335, AS209242) for ASN lookup.</help>
+    </field>
+    <field>
+        <id>routinglist.format_parser</id>
+        <label>Format Parser</label>
+        <type>dropdown</type>
+        <help>Format used when parsing a remote URL subscription (Auto-Detect handles most feeds).</help>
+    </field>
+    <field>
+        <id>routinglist.refresh_interval_hours</id>
+        <label>Refresh Interval (hours)</label>
+        <type>text</type>
+        <help>Automatic background refresh interval (0 = manual sync only, default 24).</help>
+    </field>
+    <field>
+        <id>routinglist.inline_entries</id>
+        <label>Inline / Extra Entries</label>
+        <type>textbox</type>
+        <help>One per line or comma-separated: domains, full:exact.com, keyword:gpt, IPv4/IPv6 CIDRs.</help>
+    </field>
+    <field>
+        <id>routinglist.exclude_entries</id>
+        <label>Exclude Entries</label>
+        <type>textbox</type>
+        <advanced>true</advanced>
+        <help>Optional domains or CIDRs to strip out after syncing.</help>
+    </field>
+    <field>
+        <id>routinglist.notes</id>
+        <label>Notes</label>
+        <type>textbox</type>
+        <advanced>true</advanced>
+    </field>
+</form>

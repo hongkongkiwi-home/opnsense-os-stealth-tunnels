@@ -119,6 +119,23 @@
     .ssvpn-collapse-btn { cursor: pointer; background: transparent; border: none; padding: 2px 6px; color: inherit; opacity: 0.8; }
     #ssvpn-alerts { margin-bottom: 12px; }
     #exportClientModal .nav-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+    .ssvpn-rp-picker { background: rgba(128,128,128,0.04); border: 1px solid rgba(128,128,128,0.22); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+    .ssvpn-rp-pills { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
+    .ssvpn-rp-pill { border-radius: 999px; font-size: 11.5px; padding: 3px 10px; border: 1px solid rgba(128,128,128,0.3); background: transparent; cursor: pointer; }
+    .ssvpn-rp-pill.active { background: #337ab7; color: #fff; border-color: #2e6da4; }
+    .ssvpn-rp-pill .badge { margin-left: 4px; font-size: 10px; padding: 1px 5px; background: rgba(0,0,0,0.14); color: inherit; }
+    .ssvpn-rp-pill.active .badge { background: rgba(255,255,255,0.25); }
+    .ssvpn-rp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; max-height: 220px; overflow-y: auto; padding: 2px; }
+    .ssvpn-rp-card { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border: 1px solid rgba(128,128,128,0.24); border-radius: 4px; cursor: pointer; font-size: 12px; line-height: 1.25; user-select: none; }
+    .ssvpn-rp-card:hover { border-color: #337ab7; }
+    .ssvpn-rp-card.selected { border-color: #337ab7; background: rgba(51,122,183,0.12); }
+    .ssvpn-rp-card-title { font-weight: 600; }
+    .ssvpn-rp-card-meta { font-size: 10.5px; opacity: 0.72; }
+    .ssvpn-rp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(128,128,128,0.2); }
+    .ssvpn-rp-dialog-wide .modal-dialog { width: 92%; max-width: 920px; }
+    .ssvpn-feed-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .ssvpn-feed-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(51,122,183,0.4); background: rgba(51,122,183,0.08); color: #286090; cursor: pointer; }
+    .ssvpn-feed-chip:hover { background: rgba(51,122,183,0.18); }
 </style>
 
 <script>
@@ -241,7 +258,7 @@ $(document).ready(function () {
 
     function activateHashTab(selector) {
         const hash = window.location.hash;
-        if (hash && $(selector + ' a[href="' + hash + '"]').length) {
+        if (hash && /^#[a-zA-Z0-9_-]+$/.test(hash) && $(selector + ' a[href="' + hash + '"]').length) {
             $(selector + ' a[href="' + hash + '"]').tab('show');
             return hash;
         }
@@ -700,10 +717,17 @@ $(document).ready(function () {
 
     function renderExitRoute(row) {
         const lbl = row.effective_exit_label || 'Direct (Router)';
-        if (row.effective_mode === 'block') return '<span class="ssvpn-badge ssvpn-badge-err">' + esc(lbl) + '</span>';
-        if (row.failed_over === '1') return '<span class="ssvpn-badge ssvpn-badge-warn">Failover: ' + esc(lbl) + '</span>';
-        if (row.effective_mode === 'exit_node') return '<span class="ssvpn-badge ssvpn-badge-ok">' + esc(lbl) + '</span>';
-        return '<span class="ssvpn-badge ssvpn-badge-info">' + esc(lbl) + '</span>';
+        let html;
+        if (row.effective_mode === 'block') html = '<span class="ssvpn-badge ssvpn-badge-err">' + esc(lbl) + '</span>';
+        else if (row.failed_over === '1') html = '<span class="ssvpn-badge ssvpn-badge-warn">Failover: ' + esc(lbl) + '</span>';
+        else if (row.effective_mode === 'exit_node') html = '<span class="ssvpn-badge ssvpn-badge-ok">' + esc(lbl) + '</span>';
+        else html = '<span class="ssvpn-badge ssvpn-badge-info">' + esc(lbl) + '</span>';
+        if (row.routing_profile_name) {
+            html += ' <span class="ssvpn-badge ssvpn-badge-info" title="Split-tunnel routing profile"><i class="fa fa-random"></i> ' + esc(row.routing_profile_name) + (row.split_rule_count ? (' (' + row.split_rule_count + ')') : '') + '</span>';
+        } else if (Number(row.split_rule_count || 0) > 0) {
+            html += ' <span class="ssvpn-badge ssvpn-badge-info"><i class="fa fa-random"></i> ' + row.split_rule_count + ' custom</span>';
+        }
+        return html;
     }
 
     function renderTraffic(row) {
@@ -1022,7 +1046,7 @@ $(document).ready(function () {
         .on('click', '.grp-toggle-user', function () {
             const btn = $(this);
             const uuid = btn.data('uuid');
-            const next = btn.data('enabled') === '1' ? '0' : '1';
+            const next = String(btn.attr('data-enabled')) === '1' ? '0' : '1';
             postApi('/api/selfservicevpn/user/toggle/' + encodeURIComponent(uuid) + '/' + next, {}, btn, function () {
                 refreshClientViews();
             }, 'Failed to toggle user');
@@ -1030,7 +1054,7 @@ $(document).ready(function () {
         .on('click', '.grp-toggle-device', function () {
             const btn = $(this);
             const uuid = btn.data('uuid');
-            const next = btn.data('enabled') === '1' ? '0' : '1';
+            const next = String(btn.attr('data-enabled')) === '1' ? '0' : '1';
             postApi('/api/selfservicevpn/client/toggle/' + encodeURIComponent(uuid) + '/' + next, {}, btn, function () {
                 refreshClientViews();
             }, 'Failed to toggle device');
@@ -1382,7 +1406,7 @@ $(document).ready(function () {
             ['Latency', row.latency_ms ? (row.latency_ms + ' ms') : '-'],
             ['Connections', (row.active_connections || 0) + (Number(row.max_connections || 0) > 0 ? (' / ' + row.max_connections) : ' (Unlimited)')],
             ['Bandwidth', (row.current_mbps ? Number(row.current_mbps).toFixed(2) + ' Mbps' : '0 Mbps') + (Number(row.max_bandwidth_mbps || 0) > 0 ? (' / ' + row.max_bandwidth_mbps + ' Mbps') : '')],
-            ['Last Checked', row.checked_at ? new Date(Number(row.checked_at) * 1000).toLocaleString() : '-'],
+            ['Last Checked', (row.checked_at || row.last_checked) ? new Date(Number(row.checked_at || row.last_checked) * 1000).toLocaleString() : '-'],
             ['Last Error', row.last_error || 'None']
         ];
         const html = '<table class="table table-condensed" style="margin:0;">' +
@@ -1599,18 +1623,600 @@ $(document).ready(function () {
             const cpBtn = $('<button type="button" class="btn btn-xs btn-default">Copy Mirror URL</button>').on('click', function () {
                 copyText(rawUrl, $(this));
             });
-            tdAct.append(cpBtn);
+            const syncBtn = $('<button type="button" class="btn btn-xs btn-info" style="margin-left:4px;" title="Sync and cache locally on router"><i class="fa fa-download"></i> Sync</button>').on('click', function () {
+                postApi('/api/selfservicevpn/service/sync_lists', { list_ref: it.category + '/' + it.id }, $(this), function (r) {
+                    showAlert('Synced ' + it.category + '/' + it.id + ' (' + ((r.results && r.results[0] && r.results[0].entry_count) || 0) + ' entries)', 'success');
+                    loadAdminLists();
+                });
+            });
+            tdAct.append(cpBtn, syncBtn);
             tr.append(tdAct);
             tbody.append(tr);
         });
     }
 
+    let RP_EXIT_NODES = [];
+    let RP_LIST_OPTS = [];
+    let RP_RULES = [];
+    let RP_PICKER_OPEN = false;
+    let RP_ACTIVE_CAT = 'countries';
+    let RP_PICKER_Q = '';
+    let RP_SELECTED = {};
+    let RP_EDIT_MANUAL_IDX = -1;
+
+    const RP_CAT_LABELS = {
+        'countries': 'Countries',
+        'streaming': 'Streaming',
+        'regional-media': 'Regional Media',
+        'ai': 'AI & Dev',
+        'social-gaming': 'Social & Gaming',
+        'adblock-privacy': 'Ad-Block & Privacy',
+        'cloud-dev': 'Cloud & Tech',
+        'split-tunnel': 'Split-Tunnel',
+        'finance-shopping': 'Finance & Shopping',
+        'custom': 'My Lists & Subscriptions'
+    };
+
+    const RP_CAT_ORDER = [
+        'countries', 'streaming', 'regional-media', 'ai', 'social-gaming',
+        'adblock-privacy', 'cloud-dev', 'split-tunnel', 'finance-shopping', 'custom'
+    ];
+
+    const CL_PRESET_FEEDS = [
+        { label: 'HaGeZi Pro (Adblock)', name: 'HaGeZi Pro Adblock', tag: 'hagezi-pro', format: 'adblock_hosts', url: 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/pro.txt', hours: 24 },
+        { label: 'OISD Big (Adblock)', name: 'OISD Big Blocklist', tag: 'oisd-big', format: 'adblock_hosts', url: 'https://big.oisd.nl/domainswild2', hours: 24 },
+        { label: 'MetaCubeX OpenAI (Clash YAML)', name: 'MetaCubeX OpenAI', tag: 'mcx-openai', format: 'clash', url: 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/openai.yaml', hours: 24 },
+        { label: 'sing-box Netflix (JSON)', name: 'sing-box Netflix', tag: 'sb-netflix', format: 'singbox', url: 'https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-netflix.json', hours: 24 },
+        { label: 'Cloudflare IPv4 (Plain)', name: 'Cloudflare IPv4', tag: 'cloudflare-v4', format: 'plain', url: 'https://www.cloudflare.com/ips-v4', hours: 24 }
+    ];
+
+    function rpCatLabel(cat) {
+        return RP_CAT_LABELS[cat] || cat || 'Other';
+    }
+
+    function rpFindListMeta(ref) {
+        return RP_LIST_OPTS.find(function (it) { return (it.category + '/' + it.id) === ref; }) || null;
+    }
+
+    function formatRelativeAge(ts) {
+        const n = Number(ts || 0);
+        if (!n) return '';
+        const diff = Math.max(0, Math.floor(Date.now() / 1000) - n);
+        if (diff < 60) return 'just now';
+        if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+        if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+        return Math.floor(diff / 86400) + 'd ago';
+    }
+
+    function slugifyListTag(str) {
+        return String(str || '').toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 48);
+    }
+
+    function loadRuleBuilderMeta(cb) {
+        let done = 0;
+        const finish = function () { if (++done >= 2 && cb) cb(); };
+        getApi('/api/selfservicevpn/exit_node/search', null, function (res) {
+            RP_EXIT_NODES = (res && res.rows) || [];
+            finish();
+        }, null);
+        getApi('/api/selfservicevpn/service/lists', null, function (res) {
+            RP_LIST_OPTS = (res && res.lists) || [];
+            ADMIN_LISTS = res || ADMIN_LISTS;
+            finish();
+        }, null);
+    }
+
+    function rpBuildExitOptions($sel, includeEmpty) {
+        $sel.empty();
+        if (includeEmpty) $sel.append('<option value="">-- Pick Exit --</option>');
+        RP_EXIT_NODES.forEach(function (en) {
+            $sel.append($('<option>').val(en.uuid).text(en.name + ' (' + (en.country_code || en.tag) + ')'));
+        });
+    }
+
+    function renderProfilePicker() {
+        const panel = $('#rp-picker-panel');
+        if (!panel.length) return;
+        panel.toggle(RP_PICKER_OPEN);
+        if (!RP_PICKER_OPEN) return;
+
+        const counts = {};
+        RP_CAT_ORDER.forEach(function (c) { counts[c] = 0; });
+        RP_LIST_OPTS.forEach(function (it) {
+            counts[it.category] = (counts[it.category] || 0) + 1;
+        });
+
+        const pills = $('#rp-cat-pills').empty();
+        const cats = RP_CAT_ORDER.slice();
+        Object.keys(counts).sort().forEach(function (c) {
+            if (cats.indexOf(c) === -1) cats.push(c);
+        });
+        cats.forEach(function (c) {
+            const btn = $('<button type="button" class="ssvpn-rp-pill">')
+                .toggleClass('active', !RP_PICKER_Q && RP_ACTIVE_CAT === c)
+                .append(document.createTextNode(rpCatLabel(c) + ' '))
+                .append($('<span class="badge">').text(counts[c] || 0))
+                .on('click', function () {
+                    RP_ACTIVE_CAT = c;
+                    RP_PICKER_Q = '';
+                    $('#rp-picker-search').val('');
+                    RP_EDIT_MANUAL_IDX = -1;
+                    renderProfilePicker();
+                });
+            pills.append(btn);
+        });
+        pills.append(
+            $('<button type="button" class="ssvpn-rp-pill">')
+                .toggleClass('active', !RP_PICKER_Q && RP_ACTIVE_CAT === '__manual__')
+                .html('<i class="fa fa-pencil"></i> Manual')
+                .on('click', function () {
+                    RP_ACTIVE_CAT = '__manual__';
+                    RP_PICKER_Q = '';
+                    $('#rp-picker-search').val('');
+                    renderProfilePicker();
+                })
+        );
+
+        const isManual = !RP_PICKER_Q && RP_ACTIVE_CAT === '__manual__';
+        $('#rp-grid-wrap').toggle(!isManual);
+        $('#rp-manual-wrap').toggle(isManual);
+
+        if (isManual) {
+            $('#btn-rp-manual-save').text(RP_EDIT_MANUAL_IDX >= 0 ? 'Update Manual Rule' : 'Add Manual Rule');
+            $('#btn-rp-manual-cancel').toggle(RP_EDIT_MANUAL_IDX >= 0);
+            rpBuildExitOptions($('#rp-manual-exit'), true);
+            const mAct = $('#rp-manual-action').val() || 'exit_node';
+            $('#rp-manual-exit').prop('disabled', mAct !== 'exit_node');
+            return;
+        }
+
+        const addedRefs = {};
+        RP_RULES.forEach(function (r) { if (r.list && r.list !== 'manual') addedRefs[r.list] = true; });
+
+        const q = RP_PICKER_Q.trim().toLowerCase();
+        const items = RP_LIST_OPTS.filter(function (it) {
+            if (q) {
+                return (it.name + ' ' + it.id + ' ' + it.category + ' ' + (it.description || '') + ' ' + rpCatLabel(it.category)).toLowerCase().includes(q);
+            }
+            return it.category === RP_ACTIVE_CAT;
+        });
+
+        const grid = $('#rp-picker-grid').empty();
+        if (!items.length) {
+            const msg = (!q && RP_ACTIVE_CAT === 'custom')
+                ? 'No custom or subscribed lists yet. Create remote auto-updating feeds in the "Custom & Subscribed Lists" tab.'
+                : 'No matching lists.';
+            grid.append('<div class="text-muted" style="grid-column:1/-1;padding:10px 4px;font-size:12px;">' + esc(msg) + '</div>');
+        } else {
+            items.forEach(function (it) {
+                const ref = it.category + '/' + it.id;
+                const sel = !!RP_SELECTED[ref];
+                const added = !!addedRefs[ref];
+                const card = $('<div class="ssvpn-rp-card">').toggleClass('selected', sel);
+                const cb = $('<input type="checkbox" style="margin:2px 0 0 0;">').prop('checked', sel);
+                const info = $('<div style="min-width:0;flex:1;">');
+                const titleLine = $('<div class="ssvpn-rp-card-title">').text(it.name);
+                if (added) {
+                    titleLine.append(' <span class="ssvpn-badge ssvpn-badge-muted" style="font-size:9.5px;padding:0 4px;">Added</span>');
+                }
+                const metaText = (q ? rpCatLabel(it.category) + ' · ' : '') + ref + (it.entry_count ? ' · ' + it.entry_count : '');
+                info.append(titleLine, $('<div class="ssvpn-rp-card-meta">').text(metaText));
+                card.append(cb, info).on('click', function (e) {
+                    if (e.target !== cb[0]) cb.prop('checked', !cb.prop('checked'));
+                    if (cb.prop('checked')) RP_SELECTED[ref] = true;
+                    else delete RP_SELECTED[ref];
+                    card.toggleClass('selected', !!RP_SELECTED[ref]);
+                    updatePickerAddBtn();
+                });
+                grid.append(card);
+            });
+        }
+
+        const customHint = $('#rp-custom-hint');
+        customHint.toggle(!q && RP_ACTIVE_CAT === 'custom');
+
+        const curExit = $('#rp-pick-exit').val();
+        rpBuildExitOptions($('#rp-pick-exit'), true);
+        if (curExit) $('#rp-pick-exit').val(curExit);
+        $('#rp-pick-exit').prop('disabled', ($('#rp-pick-action').val() || 'exit_node') !== 'exit_node');
+        updatePickerAddBtn();
+    }
+
+    function updatePickerAddBtn() {
+        const n = Object.keys(RP_SELECTED).length;
+        $('#btn-rp-add-selected').prop('disabled', n === 0).text('Add Selected (' + n + ')');
+    }
+
+    function renderProfileRuleBuilder() {
+        const host = $('#rp-rule-builder');
+        if (!host.length) return;
+        const body = $('#rp-rules-rows').empty();
+        if (!RP_RULES.length) {
+            body.append('<tr><td colspan="5" class="text-muted" style="text-align:center;padding:12px;">No split rules yet. Pick lists by category or add manual entries below.</td></tr>');
+        }
+        RP_RULES.forEach(function (rule, idx) {
+            const tr = $('<tr>');
+            const tdTarget = $('<td>');
+            if (rule.list === 'manual') {
+                const entries = Array.isArray(rule.entries) ? rule.entries : [];
+                const preview = entries.slice(0, 3).join(', ') + (entries.length > 3 ? ' (+' + (entries.length - 3) + ' more)' : '');
+                const top = $('<div>').append(
+                    '<span class="ssvpn-badge ssvpn-badge-warn" style="margin-right:5px;">Manual</span>',
+                    $('<strong>').text(rule.label || 'Manual Entries'),
+                    ' ',
+                    $('<button type="button" class="btn btn-xs btn-link" style="padding:0 4px;" title="Edit manual entries"><i class="fa fa-pencil"></i></button>').on('click', function () {
+                        RP_EDIT_MANUAL_IDX = idx;
+                        RP_PICKER_OPEN = true;
+                        RP_ACTIVE_CAT = '__manual__';
+                        RP_PICKER_Q = '';
+                        $('#rp-picker-search').val('');
+                        $('#rp-manual-label').val(rule.label || '');
+                        $('#rp-manual-entries').val(entries.join('\n'));
+                        $('#rp-manual-action').val(rule.action || 'exit_node');
+                        renderProfilePicker();
+                        $('#rp-manual-exit').val(rule.exit_node || '');
+                    })
+                );
+                tdTarget.append(top, $('<div class="text-muted" style="font-size:11px;">').text(preview || '(empty)'));
+            } else {
+                const meta = rpFindListMeta(rule.list);
+                const cat = meta ? meta.category : String(rule.list || '').split('/')[0];
+                const badgeCls = cat === 'custom' ? 'ssvpn-badge-ok' : 'ssvpn-badge-info';
+                const top = $('<div>').append(
+                    $('<span class="ssvpn-badge ' + badgeCls + '" style="margin-right:5px;">').text(rpCatLabel(cat)),
+                    $('<strong>').text(meta ? meta.name : rule.list)
+                );
+                tdTarget.append(top, $('<div class="text-muted" style="font-size:11px;">').text(rule.list));
+            }
+
+            const isExit = (rule.action || 'exit_node') === 'exit_node';
+            const exitSel = $('<select class="form-control input-sm">');
+            const failSel = $('<select class="form-control input-sm">')
+                .append('<option value="inherit">Inherit</option>')
+                .append('<option value="fallback_then_direct">Direct</option>')
+                .append('<option value="fallback_then_block">Block</option>')
+                .append('<option value="direct_only">No Failover</option>')
+                .val(rule.failover_policy || 'inherit')
+                .on('change', function () { RP_RULES[idx].failover_policy = $(this).val(); syncRulesJsonField(); });
+
+            rpBuildExitOptions(exitSel, true);
+            exitSel.val(rule.exit_node || '').on('change', function () { RP_RULES[idx].exit_node = $(this).val(); syncRulesJsonField(); });
+
+            const tdExit = $('<td>');
+            const tdFail = $('<td>');
+            const updateExitCells = function (mode) {
+                if (mode === 'exit_node') {
+                    tdExit.empty().append(exitSel);
+                    tdFail.empty().append(failSel);
+                } else {
+                    tdExit.html('<span class="text-muted">&mdash;</span>');
+                    tdFail.html('<span class="text-muted">&mdash;</span>');
+                }
+            };
+            updateExitCells(isExit ? 'exit_node' : rule.action);
+
+            const actSel = $('<select class="form-control input-sm">')
+                .append('<option value="exit_node">Exit Node</option>')
+                .append('<option value="direct">Direct WAN</option>')
+                .append('<option value="client_direct">Client + Server Direct</option>')
+                .append('<option value="block">Block / Reject</option>')
+                .val(rule.action || 'exit_node')
+                .on('change', function () {
+                    RP_RULES[idx].action = $(this).val();
+                    updateExitCells(RP_RULES[idx].action);
+                    syncRulesJsonField();
+                });
+
+            const ops = $('<td style="white-space:nowrap;">');
+            ops.append($('<button type="button" class="btn btn-xs btn-default" title="Move up"><i class="fa fa-arrow-up"></i></button>').prop('disabled', idx === 0).on('click', function () {
+                const t = RP_RULES[idx - 1]; RP_RULES[idx - 1] = RP_RULES[idx]; RP_RULES[idx] = t; renderProfileRuleBuilder(); syncRulesJsonField();
+            }));
+            ops.append(' ');
+            ops.append($('<button type="button" class="btn btn-xs btn-default" title="Move down"><i class="fa fa-arrow-down"></i></button>').prop('disabled', idx === RP_RULES.length - 1).on('click', function () {
+                const t = RP_RULES[idx + 1]; RP_RULES[idx + 1] = RP_RULES[idx]; RP_RULES[idx] = t; renderProfileRuleBuilder(); syncRulesJsonField();
+            }));
+            ops.append(' ');
+            ops.append($('<button type="button" class="btn btn-xs btn-danger" title="Remove"><i class="fa fa-trash-o"></i></button>').on('click', function () {
+                RP_RULES.splice(idx, 1);
+                if (RP_EDIT_MANUAL_IDX === idx) RP_EDIT_MANUAL_IDX = -1;
+                renderProfileRuleBuilder();
+                renderProfilePicker();
+                syncRulesJsonField();
+            }));
+
+            tr.append(tdTarget, $('<td>').append(actSel), tdExit, tdFail, ops);
+            body.append(tr);
+        });
+        renderProfilePicker();
+    }
+
+    function syncRulesJsonField() {
+        $('#routingprofile\\.rules_json').val(JSON.stringify(RP_RULES));
+    }
+
+    function mountRuleBuilderInDialog() {
+        if ($('#rp-rule-builder').length) return;
+        const box = $(
+            '<div id="rp-rule-builder" style="margin-top:12px;border-top:1px solid #ddd;padding-top:10px;">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+                    '<strong><i class="fa fa-random"></i> Ordered Split-Routing Rules <small class="text-muted">(first match wins)</small></strong>' +
+                    '<button type="button" class="btn btn-xs btn-primary" id="btn-rp-toggle-picker"><i class="fa fa-plus"></i> Add Rules</button>' +
+                '</div>' +
+                '<div id="rp-picker-panel" class="ssvpn-rp-picker" style="display:none;">' +
+                    '<input id="rp-picker-search" type="text" class="form-control input-sm" placeholder="Search across all categories (e.g. japan, netflix, openai, ads)...">' +
+                    '<div id="rp-cat-pills" class="ssvpn-rp-pills"></div>' +
+                    '<div id="rp-grid-wrap">' +
+                        '<div id="rp-custom-hint" class="text-muted" style="font-size:11.5px;margin-bottom:6px;display:none;">Add remote auto-updating subscriptions (Clash, sing-box, AdBlock, Plain, ASN) in the <strong>Custom &amp; Subscribed Lists</strong> tab.</div>' +
+                        '<div id="rp-picker-grid" class="ssvpn-rp-grid"></div>' +
+                        '<div class="ssvpn-rp-bar">' +
+                            '<select id="rp-pick-action" class="form-control input-sm" style="width:auto;">' +
+                                '<option value="exit_node">Exit Node</option>' +
+                                '<option value="direct">Direct WAN</option>' +
+                                '<option value="client_direct">Client + Server Direct</option>' +
+                                '<option value="block">Block / Reject</option>' +
+                            '</select>' +
+                            '<select id="rp-pick-exit" class="form-control input-sm" style="width:auto;min-width:170px;"></select>' +
+                            '<button type="button" class="btn btn-xs btn-primary" id="btn-rp-add-selected" disabled>Add Selected (0)</button>' +
+                            '<button type="button" class="btn btn-xs btn-default" id="btn-rp-close-picker" style="margin-left:auto;">Close</button>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div id="rp-manual-wrap" style="display:none;">' +
+                        '<div class="row" style="margin:0 -4px;">' +
+                            '<div class="col-sm-6" style="padding:0 4px 6px;"><input id="rp-manual-label" type="text" class="form-control input-sm" placeholder="Label (optional, e.g. Work SaaS)"></div>' +
+                            '<div class="col-sm-3" style="padding:0 4px 6px;"><select id="rp-manual-action" class="form-control input-sm"><option value="exit_node">Exit Node</option><option value="direct">Direct WAN</option><option value="client_direct">Client + Server Direct</option><option value="block">Block / Reject</option></select></div>' +
+                            '<div class="col-sm-3" style="padding:0 4px 6px;"><select id="rp-manual-exit" class="form-control input-sm"></select></div>' +
+                        '</div>' +
+                        '<textarea id="rp-manual-entries" class="form-control input-sm" rows="3" placeholder="One per line or comma-separated: example.com, full:api.example.com, keyword:openai, 1.2.3.0/24, 2001:db8::/32"></textarea>' +
+                        '<div class="ssvpn-rp-bar">' +
+                            '<button type="button" class="btn btn-xs btn-primary" id="btn-rp-manual-save">Add Manual Rule</button>' +
+                            '<button type="button" class="btn btn-xs btn-default" id="btn-rp-manual-cancel" style="display:none;">Cancel Edit</button>' +
+                        '</div>' +
+                    '</div>' +
+                '</div>' +
+                '<table class="table table-condensed table-bordered" style="margin-bottom:0;">' +
+                    '<thead><tr><th>List / Target</th><th style="width:165px;">Action</th><th style="width:170px;">Exit Node</th><th style="width:110px;">Failover</th><th style="width:88px;"></th></tr></thead>' +
+                    '<tbody id="rp-rules-rows"></tbody>' +
+                '</table>' +
+            '</div>'
+        );
+        $('#frm_dialogRoutingProfile').append(box);
+
+        $('#btn-rp-toggle-picker').on('click', function () {
+            RP_PICKER_OPEN = !RP_PICKER_OPEN;
+            renderProfilePicker();
+        });
+        $('#btn-rp-close-picker').on('click', function () {
+            RP_PICKER_OPEN = false;
+            renderProfilePicker();
+        });
+        $('#rp-picker-search').on('input', function () {
+            RP_PICKER_Q = $(this).val() || '';
+            renderProfilePicker();
+        });
+        $('#rp-pick-action').on('change', function () {
+            $('#rp-pick-exit').prop('disabled', $(this).val() !== 'exit_node');
+        });
+        $('#rp-manual-action').on('change', function () {
+            $('#rp-manual-exit').prop('disabled', $(this).val() !== 'exit_node');
+        });
+        $('#btn-rp-add-selected').on('click', function () {
+            const refs = Object.keys(RP_SELECTED);
+            if (!refs.length) return;
+            const act = $('#rp-pick-action').val() || 'exit_node';
+            const en = act === 'exit_node' ? ($('#rp-pick-exit').val() || '') : '';
+            refs.forEach(function (ref) {
+                RP_RULES.push({ enabled: true, list: ref, action: act, exit_node: en, failover_policy: 'inherit' });
+            });
+            RP_SELECTED = {};
+            renderProfileRuleBuilder();
+            syncRulesJsonField();
+        });
+        $('#btn-rp-manual-save').on('click', function () {
+            const raw = $('#rp-manual-entries').val() || '';
+            const entries = raw.split(/[\r\n,]+/).map(function (s) { return s.trim(); }).filter(function (s) { return s && s[0] !== '#'; });
+            if (!entries.length) {
+                showAlert('Enter at least one domain or CIDR for the manual rule.', 'warning');
+                return;
+            }
+            const act = $('#rp-manual-action').val() || 'exit_node';
+            const obj = {
+                enabled: true,
+                list: 'manual',
+                label: ($('#rp-manual-label').val() || '').trim() || 'Manual Entries',
+                entries: entries,
+                action: act,
+                exit_node: act === 'exit_node' ? ($('#rp-manual-exit').val() || '') : '',
+                failover_policy: 'inherit'
+            };
+            if (RP_EDIT_MANUAL_IDX >= 0 && RP_EDIT_MANUAL_IDX < RP_RULES.length) {
+                RP_RULES[RP_EDIT_MANUAL_IDX] = obj;
+                RP_EDIT_MANUAL_IDX = -1;
+            } else {
+                RP_RULES.push(obj);
+            }
+            $('#rp-manual-label').val('');
+            $('#rp-manual-entries').val('');
+            renderProfileRuleBuilder();
+            syncRulesJsonField();
+        });
+        $('#btn-rp-manual-cancel').on('click', function () {
+            RP_EDIT_MANUAL_IDX = -1;
+            $('#rp-manual-label').val('');
+            $('#rp-manual-entries').val('');
+            renderProfilePicker();
+        });
+    }
+
+    function initProfilesGrid() {
+        if (INIT_GRIDS['#grid-profiles']) return;
+        INIT_GRIDS['#grid-profiles'] = true;
+        $('#grid-profiles').UIBootgrid({
+            search: '/api/selfservicevpn/routing_profile/search',
+            get: '/api/selfservicevpn/routing_profile/get/',
+            set: '/api/selfservicevpn/routing_profile/set/',
+            add: '/api/selfservicevpn/routing_profile/add/',
+            del: '/api/selfservicevpn/routing_profile/del/',
+            toggle: '/api/selfservicevpn/routing_profile/toggle/',
+            options: {
+                formatters: {
+                    rpRules: function (col, row) {
+                        return '<span class="ssvpn-badge ssvpn-badge-info">' + (row.rule_count || 0) + ' rules</span>';
+                    },
+                    rpSelfService: function (col, row) {
+                        return row.allow_self_service === '1'
+                            ? '<span class="ssvpn-badge ssvpn-badge-ok">Public</span>'
+                            : '<span class="ssvpn-badge ssvpn-badge-warn">Admin</span>';
+                    }
+                }
+            }
+        });
+        $('#dialogRoutingProfile').addClass('ssvpn-rp-dialog-wide').on('shown.bs.modal', function () {
+            mountRuleBuilderInDialog();
+            try {
+                RP_RULES = JSON.parse($('#routingprofile\\.rules_json').val() || '[]');
+                if (!Array.isArray(RP_RULES)) RP_RULES = [];
+            } catch (e) { RP_RULES = []; }
+            RP_SELECTED = {};
+            RP_PICKER_Q = '';
+            RP_EDIT_MANUAL_IDX = -1;
+            RP_PICKER_OPEN = RP_RULES.length === 0;
+            $('#rp-picker-search').val('');
+            loadRuleBuilderMeta(renderProfileRuleBuilder);
+        });
+    }
+
+    let CL_TAG_MANUAL = false;
+
+    function updateRoutingListDialogFields() {
+        const src = $('#routinglist\\.source_type').val() || 'inline';
+        const row = function (id) { return $('#routinglist\\.' + id).closest('tr'); };
+        row('source_url').toggle(src === 'url' || src === 'asn');
+        row('format_parser').toggle(src === 'url');
+        row('refresh_interval_hours').toggle(src === 'url' || src === 'asn');
+        row('inline_entries').toggle(true);
+        $('#cl-feed-examples').toggle(src === 'url');
+        const $url = $('#routinglist\\.source_url');
+        if (src === 'asn') {
+            $url.attr('placeholder', 'AS13335, AS209242');
+        } else if (src === 'url') {
+            $url.attr('placeholder', 'https://example.com/rules.yaml');
+        }
+    }
+
+    function mountRoutingListHelpers() {
+        if ($('#cl-feed-examples').length) return;
+        const bar = $('<div id="cl-feed-examples" style="margin:6px 0 4px;">' +
+            '<div class="text-muted" style="font-size:11px;"><strong>Supported Formats &amp; Quick Examples</strong> (click to fill, auto-updates in background):</div>' +
+            '<div class="ssvpn-feed-chips"></div></div>');
+        const chips = bar.find('.ssvpn-feed-chips');
+        CL_PRESET_FEEDS.forEach(function (f) {
+            $('<button type="button" class="ssvpn-feed-chip">').text(f.label).on('click', function () {
+                $('#routinglist\\.source_type').val('url').trigger('change');
+                $('#routinglist\\.name').val(f.name);
+                $('#routinglist\\.tag').val(f.tag);
+                CL_TAG_MANUAL = true;
+                $('#routinglist\\.source_url').val(f.url);
+                $('#routinglist\\.format_parser').val(f.format);
+                $('#routinglist\\.refresh_interval_hours').val(String(f.hours));
+            }).appendTo(chips);
+        });
+        $('#routinglist\\.source_url').closest('td').append(bar);
+        $('#routinglist\\.source_type').on('change', updateRoutingListDialogFields);
+        $('#routinglist\\.tag').on('input', function () { CL_TAG_MANUAL = true; });
+        $('#routinglist\\.name').on('input', function () {
+            if (!CL_TAG_MANUAL) {
+                $('#routinglist\\.tag').val(slugifyListTag($(this).val()));
+            }
+        });
+    }
+
+    function initCustomListsGrid() {
+        if (INIT_GRIDS['#grid-custom-lists']) return;
+        INIT_GRIDS['#grid-custom-lists'] = true;
+        const grid = $('#grid-custom-lists').UIBootgrid({
+            search: '/api/selfservicevpn/routing_list/search',
+            get: '/api/selfservicevpn/routing_list/get/',
+            set: '/api/selfservicevpn/routing_list/set/',
+            add: '/api/selfservicevpn/routing_list/add/',
+            del: '/api/selfservicevpn/routing_list/del/',
+            toggle: '/api/selfservicevpn/routing_list/toggle/',
+            options: {
+                formatters: {
+                    clSchedule: function (col, row) {
+                        if (row.source_type === 'inline') {
+                            return '<span class="ssvpn-badge ssvpn-badge-muted">Inline</span>';
+                        }
+                        const h = Number(row.refresh_interval_hours || 0);
+                        if (h > 0) {
+                            return '<span class="ssvpn-badge ssvpn-badge-ok">Every ' + h + 'h</span>';
+                        }
+                        return '<span class="ssvpn-badge ssvpn-badge-muted">Manual</span>';
+                    },
+                    clStatus: function (col, row) {
+                        if (row.last_error) return '<span class="ssvpn-badge ssvpn-badge-err" title="' + esc(row.last_error) + '">Error</span>';
+                        if (Number(row.last_sync_ts || 0) > 0) {
+                            const age = formatRelativeAge(row.last_sync_ts);
+                            return '<span class="ssvpn-badge ssvpn-badge-ok">' + Number(row.entry_count || 0).toLocaleString() + ' entries' + (age ? ' &middot; ' + age : '') + '</span>';
+                        }
+                        return '<span class="ssvpn-badge ssvpn-badge-warn">Not synced</span>';
+                    },
+                    clActions: function (col, row) {
+                        return '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.uuid + '"><span class="fa fa-pencil"></span></button> ' +
+                            '<button type="button" class="btn btn-xs btn-info command-sync-cl" data-row-id="' + row.uuid + '" title="Sync Now"><span class="fa fa-refresh"></span></button> ' +
+                            '<button type="button" class="btn btn-xs btn-default command-preview-cl" data-row-id="' + row.uuid + '" title="Preview Entries"><span class="fa fa-eye"></span></button> ' +
+                            '<button type="button" class="btn btn-xs btn-default command-delete" data-row-id="' + row.uuid + '"><span class="fa fa-trash-o"></span></button>';
+                    }
+                }
+            }
+        });
+        $('#dialogRoutingList').on('shown.bs.modal', function () {
+            mountRoutingListHelpers();
+            CL_TAG_MANUAL = ($('#routinglist\\.tag').val() || '').trim() !== '';
+            updateRoutingListDialogFields();
+        });
+        grid.on('loaded.rs.jquery.bootgrid', function () {
+            grid.find('.command-sync-cl').on('click', function () {
+                const uuid = $(this).data('row-id');
+                postApi('/api/selfservicevpn/routing_list/sync/' + uuid, {}, $(this), function (r) {
+                    const ok = r && r.ok;
+                    showAlert(ok ? 'Synced custom list successfully.' : ('Sync failed: ' + (r.error || 'unknown')), ok ? 'success' : 'warning');
+                    reloadGrid('#grid-custom-lists');
+                });
+            });
+            grid.find('.command-preview-cl').on('click', function () {
+                const uuid = $(this).data('row-id');
+                getApi('/api/selfservicevpn/routing_list/preview/' + uuid, $(this), function (r) {
+                    const lines = (r && r.entries) || [];
+                    $('#exit-health-title').text('List Preview: custom/' + (r.tag || '') + ' (' + (r.total || 0) + ' total)');
+                    $('#exit-health-body').html('<pre style="max-height:320px;overflow:auto;font-size:11px;">' + esc(lines.join('\n') || '(empty)') + '</pre>');
+                    $('#btn-exit-health-probe').hide();
+                    $('#exitHealthModal').modal('show');
+                });
+            });
+        });
+        $('#btn-sync-all-cl').on('click', function () {
+            postApi('/api/selfservicevpn/routing_list/sync_all', {}, $(this), function (r) {
+                showAlert('Synced ' + ((r && r.results && r.results.length) || 0) + ' list(s).', (r && r.ok) ? 'success' : 'warning');
+                reloadGrid('#grid-custom-lists');
+            });
+        });
+    }
+
     $('a[href="#tab-exitnodes"]').one('shown.bs.tab', initExitNodesGrid);
+    $('a[href="#tab-profiles"]').one('shown.bs.tab', initProfilesGrid);
+    $('a[href="#tab-custom-lists"]').one('shown.bs.tab', initCustomListsGrid);
     $('a[href="#tab-mesh"]').one('shown.bs.tab', initMeshGrid);
     $('a[href="#tab-backups"]').one('shown.bs.tab', initBackupsGrid);
     $('a[href="#tab-lists"]').one('shown.bs.tab', loadAdminLists);
     const activeRoutingHash = activateHashTab('#maintabs');
-    if (activeRoutingHash === '#tab-mesh') {
+    if (activeRoutingHash === '#tab-profiles') {
+        initProfilesGrid();
+    } else if (activeRoutingHash === '#tab-custom-lists') {
+        initCustomListsGrid();
+    } else if (activeRoutingHash === '#tab-mesh') {
         initMeshGrid();
     } else if (activeRoutingHash === '#tab-backups') {
         initBackupsGrid();
@@ -2471,6 +3077,8 @@ $(document).ready(function () {
     <li class="active"><a data-toggle="tab" href="#tab-exitnodes"><i class="fa fa-globe"></i> {{ lang._('Exit Nodes') }}</a></li>
     <li><a data-toggle="tab" href="#tab-mesh"><i class="fa fa-share-alt"></i> {{ lang._('Mesh Network') }}</a></li>
     <li><a data-toggle="tab" href="#tab-backups"><i class="fa fa-cloud"></i> {{ lang._('Backup Servers') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-profiles"><i class="fa fa-random"></i> {{ lang._('Routing Profiles') }}</a></li>
+    <li><a data-toggle="tab" href="#tab-custom-lists"><i class="fa fa-rss"></i> {{ lang._('Custom & Subscribed Lists') }}</a></li>
     <li><a data-toggle="tab" href="#tab-lists"><i class="fa fa-list-alt"></i> {{ lang._('Preset Rule Lists') }}</a></li>
 </ul>
 <div class="tab-content content-box">
@@ -2611,9 +3219,80 @@ $(document).ready(function () {
         </div>
     </div>
 
+    <div id="tab-profiles" class="tab-pane fade">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <p class="text-muted" style="margin-bottom:10px;">Define reusable split-tunnel routing profiles (e.g., AI traffic → US Exit, Japan IPs → JP Exit, Ads → Block) and assign them to users or clients.</p>
+                <table id="grid-profiles" class="table table-condensed table-hover table-striped" data-editDialog="dialogRoutingProfile">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">UUID</th>
+                            <th data-column-id="enabled" data-formatter="rowtoggle" data-width="7em">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="name">{{ lang._('Profile Name') }}</th>
+                            <th data-column-id="description">{{ lang._('Description') }}</th>
+                            <th data-column-id="rule_count" data-formatter="rpRules" data-sortable="false">{{ lang._('Rules') }}</th>
+                            <th data-column-id="default_action">{{ lang._('Catch-All') }}</th>
+                            <th data-column-id="allow_self_service" data-formatter="rpSelfService">{{ lang._('Portal') }}</th>
+                            <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Edit') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Routing Profile"><span class="fa fa-fw fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Profiles"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-custom-lists" class="tab-pane fade">
+        <div class="row" style="margin:0;">
+            <div class="col-md-12" style="padding: 14px 15px;">
+                <div class="ssvpn-toolbar">
+                    <button id="btn-sync-all-cl" type="button" class="btn btn-sm btn-info">
+                        <i class="fa fa-refresh"></i> {{ lang._('Sync All Lists Now') }}
+                    </button>
+                    <span class="text-muted" style="font-size:12px;">Reference custom lists in Routing Profiles as <code>custom/&lt;tag&gt;</code>.</span>
+                </div>
+                <table id="grid-custom-lists" class="table table-condensed table-hover table-striped" data-editDialog="dialogRoutingList">
+                    <thead>
+                        <tr>
+                            <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">UUID</th>
+                            <th data-column-id="enabled" data-formatter="rowtoggle" data-width="7em">{{ lang._('Enabled') }}</th>
+                            <th data-column-id="name">{{ lang._('Name') }}</th>
+                            <th data-column-id="tag">{{ lang._('Tag') }}</th>
+                            <th data-column-id="source_type">{{ lang._('Source') }}</th>
+                            <th data-column-id="format_parser">{{ lang._('Parser') }}</th>
+                            <th data-column-id="refresh_interval_hours" data-formatter="clSchedule" data-sortable="false">{{ lang._('Auto-Update') }}</th>
+                            <th data-column-id="entry_count" data-formatter="clStatus" data-sortable="false">{{ lang._('Status') }}</th>
+                            <th data-column-id="commands" data-width="11em" data-formatter="clActions" data-sortable="false">{{ lang._('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <td></td>
+                            <td>
+                                <button data-action="add" type="button" class="btn btn-xs btn-primary" aria-label="Add Custom List"><span class="fa fa-fw fa-plus"></span></button>
+                                <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default" aria-label="Delete Selected Lists"><span class="fa fa-trash-o"></span></button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <div id="tab-lists" class="tab-pane fade">
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
+                <p class="text-muted" style="margin-bottom:10px;font-size:12px;">All preset lists are organized by category inside <strong>Routing Profiles &rarr; Add Rules</strong> and auto-sync when referenced. Use this tab to browse, copy mirror URLs, or pre-cache lists locally.</p>
                 <div class="ssvpn-toolbar">
                     <select id="admin-list-cat" class="form-control input-sm" style="width:auto;min-width:190px;" aria-label="Filter by category">
                         <option value="">All Categories</option>
@@ -2665,6 +3344,8 @@ $(document).ready(function () {
 {{ partial("layout_partials/base_dialog", ['fields': formDialogExitNode, 'id': 'dialogExitNode', 'label': lang._('Edit Upstream Exit Node')]) }}
 {{ partial("layout_partials/base_dialog", ['fields': formDialogMeshPeer, 'id': 'dialogMeshPeer', 'label': lang._('Edit Inbound Mesh Peer')]) }}
 {{ partial("layout_partials/base_dialog", ['fields': formDialogBackupServer, 'id': 'dialogBackupServer', 'label': lang._('Edit Emergency Backup Server')]) }}
+{{ partial("layout_partials/base_dialog", ['fields': formDialogRoutingList, 'id': 'dialogRoutingList', 'label': lang._('Edit Custom / Subscribed List')]) }}
+{{ partial("layout_partials/base_dialog", ['fields': formDialogRoutingProfile, 'id': 'dialogRoutingProfile', 'label': lang._('Edit Routing Profile')]) }}
 {% endif %}
 
 {% if curSection == 'settings' %}

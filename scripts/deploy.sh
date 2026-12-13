@@ -13,9 +13,10 @@ if [ ! -f "$BIN" ]; then
     "$SCRIPT_DIR/build-freebsd.sh"
 fi
 
-CTL_SOCK="/tmp/ssvpn-deploy-$$.sock"
+CTL_DIR="$(mktemp -d /tmp/ssvpn-deploy.XXXXXX)"
+CTL_SOCK="$CTL_DIR/ssh.sock"
 SSH_OPTS="-o ControlMaster=auto -o ControlPath=$CTL_SOCK -o ControlPersist=60"
-trap 'ssh -o ControlPath="$CTL_SOCK" -O exit "$HOST" >/dev/null 2>&1 || true; rm -f "$CTL_SOCK"' EXIT
+trap 'ssh -o ControlPath="$CTL_SOCK" -O exit "$HOST" >/dev/null 2>&1 || true; rm -rf "$CTL_DIR"' EXIT
 
 echo "==> Syncing OPNsense PHP/XML/Volt/rc.d/template plugin files to $HOST:/usr/local/ ..."
 COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname wheel -C "$REPO_ROOT/src" -cf - etc opnsense | \
