@@ -357,6 +357,13 @@ Contributions are warmly welcomed! Whether you are fixing a FreeBSD `pf` edge ca
 
 ---
 
+## Related OPNsense Plugins
+
+- **[`os-proxycheap`](https://github.com/hongkongkiwi/opnsense-os-proxycheap)** — Native OPNsense plugin & Rust daemon for Proxy-Cheap account sync, WAN IP whitelisting, and FreeBSD PF + Xray-core policy routing.
+- **[`os-rustdesk-server`](https://github.com/hongkongkiwi/opnsense-os-rustdesk-server)** — Native OPNsense plugin for managing a self-hosted RustDesk ID/rendezvous (`hbbs`) and relay (`hbbr`) server.
+
+---
+
 ## License
 
 Licensed under the [BSD 2-Clause License](LICENSE) — Copyright © 2026 hongkongkiwi.
