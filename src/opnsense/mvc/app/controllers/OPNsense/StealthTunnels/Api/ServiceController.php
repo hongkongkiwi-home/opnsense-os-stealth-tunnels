@@ -44,11 +44,44 @@ class ServiceController extends ApiMutableServiceControllerBase
 
     public function statsAction()
     {
+        $cacheFile = '/tmp/stealthtunnels_stats_cache.json';
+        $cached = null;
+        $cacheAge = PHP_INT_MAX;
+        if (is_file($cacheFile)) {
+            $cacheAge = time() - (int)@filemtime($cacheFile);
+            $cacheRaw = @file_get_contents($cacheFile);
+            if ($cacheRaw !== false) {
+                $tmp = json_decode($cacheRaw, true);
+                if (is_array($tmp) && ($tmp['status'] ?? '') === 'ok') {
+                    $cached = $tmp;
+                }
+            }
+        }
+        if ($cached !== null && $cacheAge < 5) {
+            return $cached;
+        }
+
         $backend = new Backend();
         $raw = trim((string)$backend->configdRun('stealthtunnels stats'));
         $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            usleep(250000);
+            $raw = trim((string)$backend->configdRun('stealthtunnels stats'));
+            $decoded = json_decode($raw, true);
+        }
         if (is_array($decoded)) {
+            if (($decoded['status'] ?? '') === 'ok') {
+                $tmpFile = $cacheFile . '.' . getmypid();
+                if (@file_put_contents($tmpFile, json_encode($decoded)) !== false) {
+                    @rename($tmpFile, $cacheFile);
+                } else {
+                    @unlink($tmpFile);
+                }
+            }
             return $decoded;
+        }
+        if ($cached !== null && $cacheAge < 60) {
+            return $cached;
         }
         return ['status' => 'error', 'raw' => $raw];
     }

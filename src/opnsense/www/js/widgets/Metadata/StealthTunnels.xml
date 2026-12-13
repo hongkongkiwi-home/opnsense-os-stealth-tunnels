@@ -24,6 +24,8 @@
             <ok>OK</ok>
             <issues>issue(s)</issues>
             <unavailable>Unavailable</unavailable>
+            <admin_only>Admin Only</admin_only>
+            <direct_egress>Direct egress</direct_egress>
         </translations>
     </stealthtunnels>
     <stealthtunnels_exits>
@@ -43,6 +45,8 @@
             <down>Down</down>
             <unknown>Unknown</unknown>
             <no_exits>No enabled exit nodes</no_exits>
+            <direct_egress>Direct router egress active</direct_egress>
+            <manage_exits>Manage Exits</manage_exits>
             <unavailable>Unavailable</unavailable>
         </translations>
     </stealthtunnels_exits>
