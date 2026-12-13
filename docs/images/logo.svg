@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="st-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#172554"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+    <linearGradient id="st-accent" x1="20" y1="18" x2="108" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="55%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="st-ring" x1="32" y1="32" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#st-bg)" stroke="url(#st-accent)" stroke-width="3"/>
+  <!-- Outer stealth shield -->
+  <path d="M64 18L102 33V62C102 86.5 85.8 103.8 64 111C42.2 103.8 26 86.5 26 62V33L64 18Z" fill="rgba(15, 23, 42, 0.72)" stroke="url(#st-accent)" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Nested encrypted tunnel chevrons / rings -->
+  <path d="M44 58C44 46.954 52.954 38 64 38C75.046 38 84 46.954 84 58V72" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round" opacity="0.9"/>
+  <path d="M52 62C52 55.373 57.373 50 64 50C70.627 50 76 55.373 76 62V77" stroke="#fb923c" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- Core tunnel node -->
+  <circle cx="64" cy="64" r="6" fill="#f8fafc"/>
+  <path d="M64 70V88" stroke="url(#st-ring)" stroke-width="4.5" stroke-linecap="round"/>
+</svg>
