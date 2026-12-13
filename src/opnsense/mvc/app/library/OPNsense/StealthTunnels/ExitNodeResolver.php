@@ -178,6 +178,9 @@ class ExitNodeResolver
             if (!$isHealthy) {
                 continue;
             }
+            if (!self::isUnderlayHealthy($uuid, $node, $exitNodes, $healthState)) {
+                continue;
+            }
             $isCongested = !empty($healthState[$uuid]['congested']);
             $overloadAction = trim((string)($node['overload_action'] ?? 'failover_next'));
             if ($isCongested && $overloadAction === 'failover_next') {
@@ -341,6 +344,178 @@ class ExitNodeResolver
         }
         $allowedList = array_filter(array_map('trim', explode(',', $allowedRaw)));
         return in_array($profileUuid, $allowedList, true);
+    }
+
+    /**
+     * Check whether a chained exit node's underlay (`via_exit_node`) is enabled and healthy.
+     * Enforces max 2-hop chaining and cycle safety.
+     *
+     * @param string $uuid
+     * @param array<string, mixed> $node
+     * @param array<string, array<string, mixed>> $exitNodes
+     * @param array<string, array<string, mixed>> $healthState
+     * @return bool
+     */
+    public static function isUnderlayHealthy(string $uuid, array $node, array $exitNodes, array $healthState): bool
+    {
+        $via = trim((string)($node['via_exit_node'] ?? ''));
+        if ($via === '') {
+            return true;
+        }
+        if ($via === $uuid || !isset($exitNodes[$via])) {
+            return false;
+        }
+        $underlay = $exitNodes[$via];
+        if ((string)($underlay['enabled'] ?? '1') !== '1') {
+            return false;
+        }
+        if (trim((string)($underlay['via_exit_node'] ?? '')) !== '') {
+            return false;
+        }
+        return !isset($healthState[$via]) || !empty($healthState[$via]['healthy']);
+    }
+
+    /**
+     * Parse a proxy URI (`socks5://`, `socks5h://`, `socks5s://`, `http://`, `https://`),
+     * a `vless://` Reality URI, or a WireGuard `.conf` block into ExitNode fields.
+     *
+     * @param string $raw
+     * @return array{ok: bool, fields?: array<string, string>, error?: string}
+     */
+    public static function parseImportUri(string $raw): array
+    {
+        $input = trim($raw);
+        if ($input === '') {
+            return ['ok' => false, 'error' => 'Input is empty.'];
+        }
+
+        // 1. WireGuard .conf block
+        if (stripos($input, '[Interface]') !== false || stripos($input, '[Peer]') !== false) {
+            $section = '';
+            $fields = [
+                'provider_type' => 'warp',
+                'protocol' => 'warp',
+                'udp_enabled' => '1',
+                'host' => '',
+                'port' => '51820',
+                'warp_private_key' => '',
+                'warp_peer_public_key' => '',
+                'warp_preshared_key' => '',
+                'warp_local_address' => '',
+                'warp_mtu' => '1280',
+            ];
+            foreach (preg_split('/\r?\n/', $input) ?: [] as $line) {
+                $t = trim($line);
+                if ($t === '' || str_starts_with($t, '#') || str_starts_with($t, ';')) {
+                    continue;
+                }
+                if (preg_match('/^\[([A-Za-z]+)\]$/', $t, $sm)) {
+                    $section = strtolower($sm[1]);
+                    continue;
+                }
+                $eq = strpos($t, '=');
+                if ($eq === false) {
+                    continue;
+                }
+                $k = strtolower(trim(substr($t, 0, $eq)));
+                $v = trim(substr($t, $eq + 1));
+                if ($section === 'interface') {
+                    if ($k === 'privatekey') {
+                        $fields['warp_private_key'] = $v;
+                    } elseif ($k === 'address') {
+                        $fields['warp_local_address'] = $v;
+                    } elseif ($k === 'mtu' && ctype_digit($v)) {
+                        $fields['warp_mtu'] = $v;
+                    }
+                } elseif ($section === 'peer') {
+                    if ($k === 'publickey') {
+                        $fields['warp_peer_public_key'] = $v;
+                    } elseif ($k === 'presharedkey') {
+                        $fields['warp_preshared_key'] = $v;
+                    } elseif ($k === 'endpoint') {
+                        if (preg_match('/^\[([^\]]+)\]:(\d+)$/', $v, $em)) {
+                            $fields['host'] = $em[1];
+                            $fields['port'] = $em[2];
+                        } elseif (preg_match('/^([^:]+):(\d+)$/', $v, $em)) {
+                            $fields['host'] = $em[1];
+                            $fields['port'] = $em[2];
+                        } else {
+                            $fields['host'] = $v;
+                        }
+                    }
+                }
+            }
+            if ($fields['warp_private_key'] === '' || $fields['warp_peer_public_key'] === '' || $fields['host'] === '') {
+                return ['ok' => false, 'error' => 'WireGuard config must include PrivateKey, Peer PublicKey, and Endpoint.'];
+            }
+            return ['ok' => true, 'fields' => $fields];
+        }
+
+        $parts = @parse_url($input);
+        if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+            return ['ok' => false, 'error' => 'Unsupported or invalid URI format.'];
+        }
+        $scheme = strtolower((string)$parts['scheme']);
+        $host = trim((string)$parts['host'], '[]');
+        $port = isset($parts['port']) ? (int)$parts['port'] : 0;
+        $query = [];
+        if (!empty($parts['query'])) {
+            parse_str((string)$parts['query'], $query);
+        }
+        $fragment = isset($parts['fragment']) ? rawurldecode((string)$parts['fragment']) : '';
+
+        // 2. VLESS + Reality URI
+        if ($scheme === 'vless') {
+            $uuid = isset($parts['user']) ? rawurldecode((string)$parts['user']) : '';
+            if ($uuid === '') {
+                return ['ok' => false, 'error' => 'VLESS URI is missing UUID.'];
+            }
+            $fields = [
+                'provider_type' => 'mesh_peer',
+                'protocol' => 'vless_reality',
+                'host' => $host,
+                'port' => (string)($port > 0 ? $port : 443),
+                'vless_uuid' => $uuid,
+                'vless_reality_sni' => trim((string)($query['sni'] ?? 'www.cloudflare.com')),
+                'vless_reality_public_key' => trim((string)($query['pbk'] ?? '')),
+                'vless_reality_short_id' => trim((string)($query['sid'] ?? '')),
+                'vless_fingerprint' => trim((string)($query['fp'] ?? 'chrome')),
+            ];
+            if ($fragment !== '') {
+                $fields['name'] = substr(preg_replace('/[^a-zA-Z0-9._\-\s]/', ' ', $fragment) ?: '', 0, 64);
+                $fields['name'] = trim($fields['name']);
+            }
+            return ['ok' => true, 'fields' => $fields];
+        }
+
+        // 3. Proxy URIs (socks5, socks5h, socks5s, http, https)
+        $protoMap = [
+            'socks5' => ['socks5', 1080],
+            'socks5h' => ['socks5', 1080],
+            'socks5s' => ['socks5_tls', 1080],
+            'http' => ['http', 8080],
+            'https' => ['https', 443],
+        ];
+        if (!isset($protoMap[$scheme])) {
+            return ['ok' => false, 'error' => "Unsupported URI scheme: {$scheme}"];
+        }
+        [$proto, $defaultPort] = $protoMap[$scheme];
+        $fields = [
+            'protocol' => $proto,
+            'host' => $host,
+            'port' => (string)($port > 0 ? $port : $defaultPort),
+            'username' => isset($parts['user']) ? rawurldecode((string)$parts['user']) : '',
+            'password' => isset($parts['pass']) ? rawurldecode((string)$parts['pass']) : '',
+            'tls_sni' => trim((string)($query['sni'] ?? '')),
+            'tls_insecure' => (!empty($query['insecure']) && (string)$query['insecure'] !== '0') ? '1' : '0',
+        ];
+        if ($fragment !== '') {
+            $name = trim(substr(preg_replace('/[^a-zA-Z0-9._\-\s]/', ' ', $fragment) ?: '', 0, 64));
+            if ($name !== '') {
+                $fields['name'] = $name;
+            }
+        }
+        return ['ok' => true, 'fields' => $fields];
     }
 
     /**

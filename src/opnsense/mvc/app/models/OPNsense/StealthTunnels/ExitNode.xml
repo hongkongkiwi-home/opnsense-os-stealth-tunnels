@@ -1,7 +1,7 @@
 <model>
     <mount>//OPNsense/StealthTunnels/exitnodes</mount>
     <description>Stealth Tunnels Upstream Residential / Exit Nodes</description>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <items>
         <exitnodes>
             <exitnode type="ArrayField">
@@ -46,10 +46,12 @@
                     <Default>socks5</Default>
                     <Required>Y</Required>
                     <OptionValues>
-                        <socks5>SOCKS5</socks5>
-                        <http>HTTP / HTTPS CONNECT</http>
-                        <vless_reality>VLESS + Reality (Mesh Peer)</vless_reality>
-                        <warp>Cloudflare WARP (WireGuard)</warp>
+                        <socks5>SOCKS5 Proxy</socks5>
+                        <socks5_tls>SOCKS5 over TLS (SOCKS5s)</socks5_tls>
+                        <http>HTTP CONNECT Proxy (Plain)</http>
+                        <https>HTTPS Proxy (TLS Encrypted)</https>
+                        <vless_reality>VLESS + Reality (Mesh Peer / External Server)</vless_reality>
+                        <warp>WireGuard / Cloudflare WARP</warp>
                     </OptionValues>
                 </protocol>
                 <host type="TextField">
@@ -105,6 +107,31 @@
                     <Default></Default>
                     <Required>N</Required>
                 </fallback_exit_node>
+                <via_exit_node type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </via_exit_node>
+                <tls_sni type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </tls_sni>
+                <tls_insecure type="BooleanField">
+                    <Default>0</Default>
+                    <Required>N</Required>
+                </tls_insecure>
+                <external_source type="OptionField">
+                    <Default>manual</Default>
+                    <Required>N</Required>
+                    <OptionValues>
+                        <manual>Manual</manual>
+                        <mesh_peer>OPNsense Mesh Peer</mesh_peer>
+                        <proxycheap>Proxy-Cheap Plugin</proxycheap>
+                    </OptionValues>
+                </external_source>
+                <external_ref type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </external_ref>
                 <priority type="IntegerField">
                     <Default>100</Default>
                     <MinimumValue>1</MinimumValue>
@@ -165,6 +192,10 @@
                     <Default></Default>
                     <Required>N</Required>
                 </warp_peer_public_key>
+                <warp_preshared_key type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </warp_preshared_key>
                 <warp_local_address type="TextField">
                     <Default>172.16.0.2/32</Default>
                     <Required>N</Required>

@@ -8,38 +8,107 @@
         display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
         gap: 12px; margin-bottom: 14px;
     }
-    .stealthtunnels-header-title h3 { margin: 0; font-size: 20px; font-weight: 700; }
-    .stealthtunnels-header-title p { margin: 2px 0 0; font-size: 12px; opacity: 0.75; }
+    .stealthtunnels-header-title h3 { margin: 0; font-size: 21px; font-weight: 700; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .stealthtunnels-header-title p { margin: 0; font-size: 13px; opacity: 0.80; }
     .stealthtunnels-header-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .stealthtunnels-ov-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; font-size: 12px; opacity: 0.85; font-variant-numeric: tabular-nums; }
+    .stealthtunnels-ov-panels {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+        gap: 14px;
+        align-items: start;
+    }
+    .stealthtunnels-ov-panels > .panel {
+        min-width: 0;
+        overflow: hidden;
+        margin-bottom: 0;
+    }
+    .stealthtunnels-table-wrap {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: auto;
+        padding-bottom: 16px;
+        -webkit-overflow-scrolling: touch;
+    }
+    .stealthtunnels-table-wrap .table-responsive {
+        overflow-x: auto;
+        padding-bottom: 16px;
+    }
+    .stealthtunnels-table-wrap .bootgrid-table { width: 100%; min-width: 760px; margin-bottom: 0; }
+    .stealthtunnels-table-wrap .bootgrid-table th { white-space: nowrap; }
+    .stealthtunnels-table-wrap .bootgrid-table td.no-results,
+    .stealthtunnels-table-wrap td.no-results {
+        padding: 20px 12px 26px !important;
+        line-height: 1.6 !important;
+        height: auto !important;
+    }
+    .stealthtunnels-table-wrap .tabulator .tabulator-tableholder { min-height: 76px !important; }
+    .stealthtunnels-table-wrap .tabulator .tabulator-placeholder { padding: 14px 12px 24px !important; }
+    .stealthtunnels-table-wrap .tabulator .tabulator-col[tabulator-field="healthy"] { min-width: 82px !important; }
+    #maintabs.nav-tabs, #settings-tabs.nav-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+    #frm_general_settings .advanced_mode,
+    #frm_general_settings tr.advanced_mode_row,
+    #frm_general_settings .stealthtunnels-native-adv-hidden { display: none !important; }
+    #frm_general_settings td > span:has(#show_advanced_frm_general_settings) { display: none !important; }
+    .stealthtunnels-host-chip {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11.5px; padding: 2px 8px; border-radius: 999px;
+        background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.28);
+    }
 
-    .stealthtunnels-card-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+    .stealthtunnels-card-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 14px;
+        margin-bottom: 18px;
+        font-variant-numeric: tabular-nums;
+    }
     .stealthtunnels-stat-card {
-        flex: 1 1 180px;
-        background: rgba(128, 128, 128, 0.05);
-        border: 1px solid rgba(128, 128, 128, 0.25);
-        border-radius: 6px;
-        padding: 12px 14px;
+        background: rgba(148, 163, 184, 0.06);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 8px;
+        padding: 14px 16px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
+        transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .stealthtunnels-stat-card:hover {
+        border-color: rgba(56, 189, 248, 0.45);
+        background: rgba(148, 163, 184, 0.09);
     }
     .stealthtunnels-stat-card h5 {
-        margin: 0 0 6px; font-size: 11px; font-weight: 700;
-        text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.72;
+        margin: 0 0 8px; font-size: 11.5px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.78;
+        display: flex; align-items: center; gap: 7px;
     }
-    .stealthtunnels-stat-val { font-size: 18px; font-weight: 700; line-height: 1.3; }
-    .stealthtunnels-stat-sub { font-size: 11px; opacity: 0.72; margin-top: 4px; }
-    .stealthtunnels-stat-actions { margin-top: 8px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; min-height: 22px; }
+    .stealthtunnels-stat-card h5 i { opacity: 0.85; color: #38bdf8; }
+    .stealthtunnels-stat-val { font-size: 20px; font-weight: 700; line-height: 1.3; }
+    .stealthtunnels-stat-sub { font-size: 12px; opacity: 0.76; margin-top: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .stealthtunnels-stat-actions { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(148, 163, 184, 0.16); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-height: 26px; }
 
     .stealthtunnels-badge {
-        display: inline-block; padding: 2px 7px; border-radius: 3px;
-        font-size: 11px; font-weight: 600; margin-right: 3px; margin-bottom: 2px;
+        display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+        font-size: 11.5px; font-weight: 600; line-height: 1.3; margin-right: 3px; margin-bottom: 2px;
+        white-space: nowrap;
     }
-    .stealthtunnels-badge-ok { background: rgba(40, 167, 69, 0.16); color: #2e8540; border: 1px solid rgba(40, 167, 69, 0.35); }
-    .stealthtunnels-badge-warn { background: rgba(240, 173, 78, 0.18); color: #b57310; border: 1px solid rgba(240, 173, 78, 0.4); }
-    .stealthtunnels-badge-err { background: rgba(217, 83, 79, 0.16); color: #c9302c; border: 1px solid rgba(217, 83, 79, 0.35); }
-    .stealthtunnels-badge-info { background: rgba(51, 122, 183, 0.16); color: #286090; border: 1px solid rgba(51, 122, 183, 0.35); }
-    .stealthtunnels-badge-muted { background: rgba(128, 128, 128, 0.12); color: #666; border: 1px solid rgba(128, 128, 128, 0.3); }
+    .stealthtunnels-badge-ok { background: rgba(34, 197, 94, 0.16); color: #22c55e; border: 1px solid rgba(34, 197, 94, 0.38); }
+    .stealthtunnels-badge-warn { background: rgba(245, 158, 11, 0.16); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.40); }
+    .stealthtunnels-badge-err { background: rgba(239, 68, 68, 0.16); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.40); }
+    .stealthtunnels-badge-info { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.38); }
+    .stealthtunnels-badge-muted { background: rgba(148, 163, 184, 0.12); color: #9ca3af; border: 1px solid rgba(148, 163, 184, 0.28); }
+    .stealthtunnels-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; background: currentColor; }
+    .stealthtunnels-dot.ok { box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22); }
+    .stealthtunnels-dot.warn { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.24); }
+    .stealthtunnels-dot.err { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.24); }
+    .stealthtunnels-dot.muted { box-shadow: none; opacity: 0.7; }
+    .stealthtunnels-empty-state {
+        text-align: center; padding: 22px 14px;
+        display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .stealthtunnels-empty-state i { font-size: 20px; opacity: 0.55; color: #38bdf8; }
+    .stealthtunnels-empty-title { font-size: 13px; font-weight: 600; opacity: 0.9; }
+    .stealthtunnels-empty-sub { font-size: 12px; opacity: 0.7; }
 
     .stealthtunnels-qr-box {
         text-align: center; padding: 14px; background: #ffffff; color: #0f172a;
@@ -88,10 +157,11 @@
     .stealthtunnels-sec-hidden { display: none !important; }
     .stealthtunnels-adv-hidden { display: none !important; }
     .stealthtunnels-sec-nav {
-        display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;
-        padding: 8px 10px; border: 1px solid rgba(128, 128, 128, 0.22);
-        border-radius: 5px; background: rgba(128, 128, 128, 0.04);
+        display: inline-flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px;
+        padding: 6px; border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 10px; background: rgba(148, 163, 184, 0.06);
     }
+    .stealthtunnels-sec-nav .btn { border-radius: 7px; font-weight: 600; padding: 5px 12px; }
     .stealthtunnels-user-card {
         border: 1px solid rgba(128, 128, 128, 0.28);
         border-radius: 6px;
@@ -111,9 +181,11 @@
     .stealthtunnels-user-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 220px; }
     .stealthtunnels-user-card-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
     .stealthtunnels-user-card-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-    .stealthtunnels-user-card-body { padding: 0; overflow-x: auto; }
-    .stealthtunnels-group-table { margin-bottom: 0; font-size: 12px; }
-    .stealthtunnels-group-table > thead > tr > th { font-size: 11px; text-transform: uppercase; opacity: 0.72; border-top: none; }
+    .stealthtunnels-user-card-body { padding: 0; width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .stealthtunnels-group-table { margin-bottom: 0; font-size: 12px; width: 100%; min-width: 720px; }
+    .stealthtunnels-group-table > thead > tr > th { font-size: 11px; text-transform: uppercase; opacity: 0.72; border-top: none; white-space: nowrap; }
+    .stealthtunnels-group-table td:last-child, .stealthtunnels-group-table th:last-child { white-space: nowrap; }
+    .stealthtunnels-group-table .st-dev-name { min-width: 150px; word-break: normal; overflow-wrap: break-word; white-space: normal; }
     .stealthtunnels-view-switch { display: inline-flex; gap: 2px; }
     .stealthtunnels-filter-pill { border-radius: 999px; }
     .stealthtunnels-collapse-btn { cursor: pointer; background: transparent; border: none; padding: 2px 6px; color: inherit; opacity: 0.8; }
@@ -134,8 +206,8 @@
     .stealthtunnels-rp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(128,128,128,0.2); }
     .stealthtunnels-rp-dialog-wide .modal-dialog { width: 92%; max-width: 920px; }
     .stealthtunnels-feed-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-    .stealthtunnels-feed-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(51,122,183,0.4); background: rgba(51,122,183,0.08); color: #286090; cursor: pointer; }
-    .stealthtunnels-feed-chip:hover { background: rgba(51,122,183,0.18); }
+    .stealthtunnels-feed-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(56,189,248,0.4); background: rgba(56,189,248,0.12); color: #38bdf8; cursor: pointer; }
+    .stealthtunnels-feed-chip:hover { background: rgba(56,189,248,0.22); }
 </style>
 
 <script>
@@ -446,17 +518,17 @@ $(document).ready(function () {
         const $act = $('#act-' + prefix).empty();
         $sub.text(subText);
         if (!enabled) {
-            $val.html('<span class="stealthtunnels-badge stealthtunnels-badge-muted">Disabled</span>');
+            $val.html('<span class="stealthtunnels-badge stealthtunnels-badge-muted"><span class="stealthtunnels-dot muted"></span>Disabled</span>');
             return;
         }
         if (running) {
-            $val.html('<span class="stealthtunnels-badge stealthtunnels-badge-ok">Running</span>');
+            $val.html('<span class="stealthtunnels-badge stealthtunnels-badge-ok"><span class="stealthtunnels-dot ok"></span>Running</span>');
             $act.append(
                 '<button type="button" class="btn btn-xs btn-default stealthtunnels-core-ctl" data-core="' + core + '" data-action="restart" title="Restart"><i class="fa fa-refresh"></i> Restart</button>' +
                 '<button type="button" class="btn btn-xs btn-default stealthtunnels-core-ctl" data-core="' + core + '" data-action="stop" title="Stop"><i class="fa fa-stop"></i> Stop</button>'
             );
         } else {
-            $val.html('<span class="stealthtunnels-badge stealthtunnels-badge-err">Stopped</span>');
+            $val.html('<span class="stealthtunnels-badge stealthtunnels-badge-err"><span class="stealthtunnels-dot err"></span>Stopped</span>');
             $act.append(
                 '<button type="button" class="btn btn-xs btn-success stealthtunnels-core-ctl" data-core="' + core + '" data-action="start" title="Start"><i class="fa fa-play"></i> Start</button>'
             );
@@ -490,26 +562,37 @@ $(document).ready(function () {
 
             const portalEn = hasCfg ? !!cfg.portal_enabled : !!svcs.portal;
             if (svcs.portal) {
-                $('#stat-portal').html('<span class="stealthtunnels-badge stealthtunnels-badge-ok">Enabled</span>');
+                $('#stat-portal').html('<span class="stealthtunnels-badge stealthtunnels-badge-ok"><span class="stealthtunnels-dot ok"></span>Enabled</span>');
             } else if (portalEn) {
-                $('#stat-portal').html('<span class="stealthtunnels-badge stealthtunnels-badge-warn">Starting / Down</span>');
+                $('#stat-portal').html('<span class="stealthtunnels-badge stealthtunnels-badge-warn"><span class="stealthtunnels-dot warn"></span>Starting / Down</span>');
             } else {
-                $('#stat-portal').html('<span class="stealthtunnels-badge stealthtunnels-badge-muted">Admin Only</span>');
+                $('#stat-portal').html('<span class="stealthtunnels-badge stealthtunnels-badge-muted"><span class="stealthtunnels-dot muted"></span>Admin Only</span>');
             }
             const hostTxt = cfg.public_host ? cfg.public_host : 'Host not set';
             $('#sub-portal').text((portalEn && cfg.portal_listen_port ? (':' + cfg.portal_listen_port + ' · ') : '') + hostTxt);
+            if (cfg.public_host) {
+                $('#ov-host-chip').text(cfg.public_host).show();
+            } else {
+                $('#ov-host-chip').hide();
+            }
 
-            const totBytes = Number(data.total_tx_bytes || 0) + Number(data.total_rx_bytes || 0);
+            const txBytes = Number(data.total_tx_bytes || 0);
+            const rxBytes = Number(data.total_rx_bytes || 0);
+            const totBytes = txBytes + rxBytes;
             const onlineC = Number(data.online_clients || 0);
             const totalC = Number(data.total_clients || 0);
             $('#stat-clients').html(onlineC + ' / ' + totalC + ' <small style="font-size:12px;opacity:0.7;">online</small>');
-            $('#sub-clients').text(fmtBytes(totBytes) + ' total traffic');
+            $('#sub-clients').text(fmtBytes(totBytes) + ' · ↑' + fmtBytes(txBytes) + ' ↓' + fmtBytes(rxBytes));
 
             const healthyE = Number(data.healthy_exit_nodes || 0);
             const totalE = Number(data.total_exit_nodes || 0);
             const congestedE = Number((data.exit_nodes && data.exit_nodes.congested) || 0);
             $('#stat-exits').text(healthyE + ' / ' + totalE);
-            $('#sub-exits').text(congestedE > 0 ? (congestedE + ' congested (spillover)') : 'All checks normal');
+            $('#sub-exits').text(
+                totalE === 0
+                    ? 'Direct router egress'
+                    : (congestedE > 0 ? (congestedE + ' congested (spillover)') : 'All checks normal')
+            );
 
             if (sessionStorage.getItem('stealthtunnels_onb_dismissed') !== '1') {
                 const missing = Array.isArray(cfg.missing_setup) ? cfg.missing_setup : [];
@@ -523,8 +606,12 @@ $(document).ready(function () {
 
             const issues = Array.isArray(data.issues) ? data.issues : [];
             const $issuesBox = $('#stealthtunnels-issues-box').empty();
+            const $hdrHealth = $('#ov-health-pill');
             if (issues.length) {
                 const hasErr = issues.some(function (i) { return i.severity === 'error'; });
+                const hCls = hasErr ? 'err' : 'warn';
+                $hdrHealth.attr('class', 'stealthtunnels-badge stealthtunnels-badge-' + hCls)
+                    .html('<span class="stealthtunnels-dot ' + hCls + '"></span>' + issues.length + ' issue(s)');
                 let html = '<div class="alert ' + (hasErr ? 'alert-danger' : 'alert-warning') + '" style="margin-bottom:0;">' +
                     '<strong><i class="fa fa-exclamation-triangle"></i> Active Issues &amp; Recommendations</strong>' +
                     '<ul style="margin:6px 0 0 18px;padding:0;">';
@@ -542,8 +629,15 @@ $(document).ready(function () {
                 html += '</ul></div>';
                 $issuesBox.html(html).show();
             } else {
+                $hdrHealth.attr('class', 'stealthtunnels-badge stealthtunnels-badge-ok')
+                    .html('<span class="stealthtunnels-dot ok"></span>All Healthy');
                 $issuesBox.hide();
             }
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const ss = String(now.getSeconds()).padStart(2, '0');
+            $('#ov-updated-at').text('Updated ' + hh + ':' + mm + ':' + ss);
         }, 'Could not load dashboard stats');
     }
 
@@ -552,8 +646,8 @@ $(document).ready(function () {
             const rows = (res && Array.isArray(res.rows)) ? res.rows : [];
             const now = Date.now();
             const sevenDaysMs = 7 * 86400 * 1000;
-            const picked = rows.filter(function (r) {
-                if (r.enabled !== '1') return false;
+            const enabledRows = rows.filter(function (r) { return r.enabled === '1'; });
+            const attention = enabledRows.filter(function (r) {
                 if (r.online === '1') return true;
                 const used = Number(r.tx_bytes || 0) + Number(r.rx_bytes || 0);
                 const q = Number(r.quota_gb || 0);
@@ -564,9 +658,18 @@ $(document).ready(function () {
                 }
                 return false;
             });
+            const picked = attention.length ? attention : enabledRows.slice(0, 6);
             const $tb = $('#ov-clients-body').empty();
             if (!picked.length) {
-                $tb.html('<tr><td colspan="5" class="text-muted">No online clients or quota/expiry warnings right now.</td></tr>');
+                $tb.html(
+                    '<tr><td colspan="5">' +
+                    '<div class="stealthtunnels-empty-state">' +
+                    '<i class="fa fa-users"></i>' +
+                    '<div class="stealthtunnels-empty-title">No enabled clients configured</div>' +
+                    '<div class="stealthtunnels-empty-sub">Create a device to generate VLESS, Hysteria2, and AmneziaWG configs.</div>' +
+                    '<a href="/ui/stealthtunnels/index/clients" class="btn btn-xs btn-default">Manage Clients &rarr;</a>' +
+                    '</div></td></tr>'
+                );
                 return;
             }
             picked.slice(0, 12).forEach(function (r) {
@@ -597,11 +700,11 @@ $(document).ready(function () {
                 const route = esc(r.effective_exit_label || 'Direct (Router)');
                 $tb.append(
                     '<tr>' +
-                    '<td><strong>' + esc(r.name || r.uuid) + '</strong></td>' +
-                    '<td>' + (protos.join('') || '<span class="text-muted">-</span>') + '</td>' +
+                    '<td style="white-space:nowrap;"><strong>' + esc(r.name || r.uuid) + '</strong></td>' +
+                    '<td style="white-space:nowrap;">' + (protos.join('') || '<span class="text-muted">-</span>') + '</td>' +
                     '<td>' + route + '</td>' +
-                    '<td>' + traffic + '</td>' +
-                    '<td>' + stBadge + warn + '</td>' +
+                    '<td style="white-space:nowrap;">' + traffic + '</td>' +
+                    '<td style="white-space:nowrap;">' + stBadge + warn + '</td>' +
                     '</tr>'
                 );
             });
@@ -613,7 +716,15 @@ $(document).ready(function () {
             const rows = (res && Array.isArray(res.rows)) ? res.rows.filter(function (r) { return r.enabled === '1'; }) : [];
             const $tb = $('#ov-exits-body').empty();
             if (!rows.length) {
-                $tb.html('<tr><td colspan="4" class="text-muted">No enabled exit nodes configured.</td></tr>');
+                $tb.html(
+                    '<tr><td colspan="4">' +
+                    '<div class="stealthtunnels-empty-state">' +
+                    '<i class="fa fa-globe"></i>' +
+                    '<div class="stealthtunnels-empty-title">Direct router egress active</div>' +
+                    '<div class="stealthtunnels-empty-sub">No upstream exit nodes enabled.</div>' +
+                    '<a href="/ui/stealthtunnels/index/routing" class="btn btn-xs btn-default">Manage Exits &rarr;</a>' +
+                    '</div></td></tr>'
+                );
                 return;
             }
             rows.slice(0, 12).forEach(function (r) {
@@ -650,6 +761,8 @@ $(document).ready(function () {
     }
 
     refreshOverview();
+    const ovAutoTimer = setInterval(refreshOverview, 15000);
+    $(window).on('beforeunload', function () { clearInterval(ovAutoTimer); });
     $('#btn-refresh-stats').on('click', refreshOverview);
     $('#btn-onb-dismiss').on('click', function () {
         sessionStorage.setItem('stealthtunnels_onb_dismissed', '1');
@@ -890,7 +1003,7 @@ $(document).ready(function () {
         const assignIcon = isUnattached ? 'fa-user-plus' : 'fa-exchange';
         return '<tr>' +
             '<td style="width:48px;"><button type="button" class="btn btn-xs ' + toggleCls + ' grp-toggle-device" data-uuid="' + esc(d.uuid) + '" data-enabled="' + (enabled ? '1' : '0') + '" title="' + (enabled ? 'Disable Device' : 'Enable Device') + '"><i class="fa ' + toggleIcon + '"></i></button></td>' +
-            '<td><strong>' + esc(d.name) + '</strong></td>' +
+            '<td class="st-dev-name"><strong>' + esc(d.name) + '</strong></td>' +
             '<td>' + renderProtocols(d) + '</td>' +
             '<td><code>' + esc(d.awg_address || '—') + '</code></td>' +
             '<td>' + renderExitRoute(d) + '</td>' +
@@ -1447,6 +1560,30 @@ $(document).ready(function () {
             toggle: '/api/stealthtunnels/exit_node/toggle/',
             options: {
                 formatters: {
+                    exitName: function (column, row) {
+                        let html = '<strong>' + esc(row.name || '') + '</strong>';
+                        if (row.external_source === 'proxycheap') {
+                            html += ' <span class="stealthtunnels-badge stealthtunnels-badge-info" title="Linked from os-proxycheap">Proxy-Cheap</span>';
+                        } else if (row.provider_type === 'mesh_peer' || row.external_source === 'mesh_peer') {
+                            html += ' <span class="stealthtunnels-badge stealthtunnels-badge-ok" title="OPNsense Mesh Peer">Mesh</span>';
+                        }
+                        if (row.via_exit_name) {
+                            html += '<div class="text-muted" style="font-size:11px;"><i class="fa fa-link"></i> via ' + esc(row.via_exit_name) + '</div>';
+                        }
+                        return html;
+                    },
+                    exitProto: function (column, row) {
+                        const map = {
+                            socks5: ['SOCKS5', 'stealthtunnels-badge-info'],
+                            socks5_tls: ['SOCKS5+TLS', 'stealthtunnels-badge-ok'],
+                            http: ['HTTP', 'stealthtunnels-badge-warn'],
+                            https: ['HTTPS TLS', 'stealthtunnels-badge-ok'],
+                            vless_reality: ['VLESS', 'stealthtunnels-badge-ok'],
+                            warp: ['WG/WARP', 'stealthtunnels-badge-info']
+                        };
+                        const info = map[row.protocol] || [String(row.protocol || '').toUpperCase(), 'stealthtunnels-badge-info'];
+                        return '<span class="stealthtunnels-badge ' + info[1] + '">' + esc(info[0]) + '</span>';
+                    },
                     country: function (column, row) {
                         const flag = row.flag || '';
                         const label = [row.country_code, row.city].filter(Boolean).join(' / ');
@@ -1506,6 +1643,175 @@ $(document).ready(function () {
                     }
                 }, 'Failed to probe exit node');
             });
+        });
+
+        refreshProxyCheapStatus();
+    }
+
+    function refreshProxyCheapStatus() {
+        getApi('/api/stealthtunnels/exit_node/proxy_cheap_status', null, function (res) {
+            const btn = $('#btn-sync-proxycheap');
+            if (!btn.length) return;
+            if (res && res.installed) {
+                btn.show();
+                $('#pc-sync-count').text(Number(res.proxy_count || 0));
+            } else {
+                btn.hide();
+            }
+        });
+    }
+
+    function setupExitNodeDialogUX() {
+        const $dlg = $('#dialogExitNode');
+        if (!$dlg.length || $dlg.data('stUxBound')) return;
+        $dlg.data('stUxBound', true);
+
+        const $body = $dlg.find('.modal-body');
+        if (!$body.find('#st-exit-ux-bar').length) {
+            const uxHtml =
+                '<div id="st-exit-ux-bar" style="margin-bottom:12px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:6px;">' +
+                  '<div class="btn-group btn-group-justified btn-group-sm" role="group" id="st-exit-mode-tabs" style="margin-bottom:8px;">' +
+                    '<a class="btn btn-default" data-mode="proxy">Upstream Proxy</a>' +
+                    '<a class="btn btn-default" data-mode="mesh">Mesh Peer</a>' +
+                    '<a class="btn btn-default" data-mode="external">VLESS / WireGuard</a>' +
+                    '<a class="btn btn-default" data-mode="proxycheap">Proxy-Cheap</a>' +
+                  '</div>' +
+                  '<div id="st-exit-import-row" class="input-group input-group-sm" style="margin-bottom:6px;">' +
+                    '<input id="st-exit-uri-input" type="text" class="form-control stealthtunnels-code" placeholder="Paste socks5://, socks5s://, http://, https://, vless:// or WireGuard .conf">' +
+                    '<span class="input-group-btn">' +
+                      '<button id="st-btn-parse-uri" type="button" class="btn btn-info"><i class="fa fa-magic"></i> Auto-Fill</button>' +
+                      '<button id="st-btn-reg-warp" type="button" class="btn btn-success" style="display:none;"><i class="fa fa-bolt"></i> Free WARP</button>' +
+                    '</span>' +
+                  '</div>' +
+                  '<div id="st-exit-pc-notice" class="alert alert-info" style="display:none;margin:6px 0 0;padding:6px 10px;font-size:12px;">' +
+                    '<i class="fa fa-link"></i> Managed by <strong>os-proxycheap</strong>. Connection details sync automatically; local overrides (Enabled, Self-Service, Route Via, Fallback, Priority) remain editable.' +
+                  '</div>' +
+                  '<div id="st-exit-tls-warn" class="alert alert-warning" style="display:none;margin:6px 0 0;padding:6px 10px;font-size:12px;">' +
+                    '<i class="fa fa-exclamation-triangle"></i> Plain HTTP/SOCKS5 sends credentials unencrypted over WAN. Use HTTPS/SOCKS5+TLS or chain through a Mesh/VLESS/WireGuard node via <strong>Route Via</strong>.' +
+                  '</div>' +
+                '</div>';
+            $body.prepend(uxHtml);
+        }
+
+        function setRowVis(fieldId, show) {
+            const $tr = $('#row_' + fieldId.replace(/\./g, '\\.'));
+            if ($tr.length) {
+                if (show) $tr.show(); else $tr.hide();
+            }
+        }
+
+        function applyExitDialogVisibility() {
+            const proto = String($('[id="exitnode.protocol"]').val() || 'socks5');
+            const src = String($('[id="exitnode.external_source"]').val() || 'manual');
+            const via = String($('[id="exitnode.via_exit_node"]').val() || '');
+            const user = String($('[id="exitnode.username"]').val() || '');
+            const isProxy = ['socks5', 'socks5_tls', 'http', 'https'].indexOf(proto) !== -1;
+            const isTls = (proto === 'https' || proto === 'socks5_tls');
+            const isVless = (proto === 'vless_reality');
+            const isWarp = (proto === 'warp');
+            const isPc = (src === 'proxycheap');
+
+            setRowVis('exitnode.username', isProxy);
+            setRowVis('exitnode.password', isProxy);
+            setRowVis('exitnode.udp_enabled', proto === 'socks5' || proto === 'socks5_tls' || isWarp || isVless);
+            setRowVis('exitnode.tls_sni', isTls);
+            setRowVis('exitnode.tls_insecure', isTls);
+
+            ['mesh_peer_id','mesh_api_url','mesh_api_secret','vless_uuid','vless_reality_public_key','vless_reality_sni','vless_reality_short_id','vless_fingerprint','vless_fallback_port'].forEach(function (f) {
+                setRowVis('exitnode.' + f, isVless);
+            });
+            ['warp_private_key','warp_peer_public_key','warp_preshared_key','warp_local_address','warp_reserved','warp_mtu'].forEach(function (f) {
+                setRowVis('exitnode.' + f, isWarp);
+            });
+
+            $('#st-btn-reg-warp').toggle(isWarp);
+            $('#st-exit-pc-notice').toggle(isPc);
+            $('#st-exit-tls-warn').toggle((proto === 'http' || proto === 'socks5') && user !== '' && via === '');
+
+            const lockedFields = ['name','tag','protocol','host','port','username','password','ip_family','country_code'];
+            lockedFields.forEach(function (f) {
+                $('[id="exitnode.' + f + '"]').prop('disabled', isPc);
+            });
+            if (isPc) {
+                const $es = $('[id="exitnode.external_source"]');
+                if ($es.selectpicker) $es.selectpicker('refresh');
+            }
+
+            let activeMode = 'proxy';
+            if (isPc) activeMode = 'proxycheap';
+            else if (isVless && String($('[id="exitnode.mesh_peer_id"]').val() || '') !== '') activeMode = 'mesh';
+            else if (isVless || isWarp) activeMode = 'external';
+            $('#st-exit-mode-tabs a').removeClass('btn-primary').addClass('btn-default');
+            $('#st-exit-mode-tabs a[data-mode="' + activeMode + '"]').removeClass('btn-default').addClass('btn-primary');
+        }
+
+        function setFieldVal(id, val) {
+            const $el = $('[id="exitnode.' + id + '"]');
+            if (!$el.length) return;
+            if ($el.is(':checkbox')) {
+                $el.prop('checked', String(val) === '1' || val === true);
+            } else {
+                $el.val(String(val));
+                if ($el.hasClass('selectpicker') && $el.selectpicker) {
+                    $el.selectpicker('refresh');
+                }
+            }
+        }
+
+        $dlg.on('shown.bs.modal', function () {
+            setTimeout(applyExitDialogVisibility, 80);
+        });
+        $dlg.on('change input', '[id="exitnode.protocol"], [id="exitnode.via_exit_node"], [id="exitnode.username"], [id="exitnode.external_source"]', applyExitDialogVisibility);
+
+        $dlg.on('click', '#st-exit-mode-tabs a', function (e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
+            if (mode === 'proxy') {
+                setFieldVal('external_source', 'manual');
+                if (['socks5','socks5_tls','http','https'].indexOf(String($('[id="exitnode.protocol"]').val())) === -1) {
+                    setFieldVal('protocol', 'socks5');
+                }
+            } else if (mode === 'mesh') {
+                setFieldVal('external_source', 'mesh_peer');
+                setFieldVal('provider_type', 'mesh_peer');
+                setFieldVal('protocol', 'vless_reality');
+            } else if (mode === 'external') {
+                setFieldVal('external_source', 'manual');
+                if (['vless_reality','warp'].indexOf(String($('[id="exitnode.protocol"]').val())) === -1) {
+                    setFieldVal('protocol', 'warp');
+                }
+            }
+            applyExitDialogVisibility();
+        });
+
+        $dlg.on('click', '#st-btn-parse-uri', function () {
+            const uri = String($('#st-exit-uri-input').val() || '').trim();
+            if (!uri) { showAlert('Paste a proxy URI, vless:// link, or WireGuard .conf first.', 'err'); return; }
+            postApi('/api/stealthtunnels/exit_node/parse_uri', { uri: uri }, $(this), function (res) {
+                if (!res || !res.ok || !res.fields) {
+                    showAlert((res && res.error) ? res.error : 'Could not parse URI/config.', 'err');
+                    return;
+                }
+                Object.keys(res.fields).forEach(function (k) {
+                    setFieldVal(k, res.fields[k]);
+                });
+                applyExitDialogVisibility();
+                showAlert('Imported fields from URI/config.', 'ok');
+            }, 'Failed to parse URI');
+        });
+
+        $dlg.on('click', '#st-btn-reg-warp', function () {
+            postApi('/api/stealthtunnels/exit_node/register_warp', {}, $(this), function (res) {
+                if (!res || !res.ok || !res.fields) {
+                    showAlert((res && res.error) ? res.error : 'WARP registration failed.', 'err');
+                    return;
+                }
+                Object.keys(res.fields).forEach(function (k) {
+                    setFieldVal(k, res.fields[k]);
+                });
+                applyExitDialogVisibility();
+                showAlert('Registered free Cloudflare WARP profile. Review & save.', 'ok');
+            }, 'WARP registration failed');
         });
     }
 
@@ -2232,6 +2538,18 @@ $(document).ready(function () {
             showAlert('Exit node health probes completed.', 'ok');
         }, 'Exit node health check failed');
     });
+    $('#btn-sync-proxycheap').on('click', function () {
+        postApi('/api/stealthtunnels/exit_node/sync_proxy_cheap', {}, $(this), function (res) {
+            reloadGrid('#grid-exitnodes');
+            refreshProxyCheapStatus();
+            if (res && res.ok) {
+                showAlert('Proxy-Cheap synced — added: ' + (res.added || 0) + ', updated: ' + (res.updated || 0) + ', disabled: ' + (res.disabled || 0), 'ok');
+            } else {
+                showAlert((res && res.message) ? res.message : 'Proxy-Cheap sync failed.', 'err');
+            }
+        }, 'Proxy-Cheap sync failed');
+    });
+    setupExitNodeDialogUX();
 
     $('#btn-mesh-invite').on('click', function () {
         postApi('/api/stealthtunnels/mesh/create_invite', {}, $(this), function (res) {
@@ -2305,9 +2623,13 @@ $(document).ready(function () {
 
     function updateSettingsVisibility() {
         $('#toggle-advanced-mode').prop('checked', !!currentAdvMode);
-        const $nativeAdv = $('#frm_general_settings').find('input[type="checkbox"][id*="advanced"], .advanced_mode input[type="checkbox"]').first();
-        if ($nativeAdv.length && $nativeAdv.prop('checked') !== !!currentAdvMode) {
-            $nativeAdv.prop('checked', !!currentAdvMode).trigger('change');
+        const $nativeAdvIcon = $('#show_advanced_frm_general_settings');
+        if ($nativeAdvIcon.length) {
+            $nativeAdvIcon.closest('span').addClass('stealthtunnels-native-adv-hidden');
+            const isNativeOn = $nativeAdvIcon.hasClass('fa-toggle-on');
+            if (isNativeOn !== !!currentAdvMode) {
+                $nativeAdvIcon.trigger('click');
+            }
         }
         $('.stealthtunnels-settings-toolbar').each(function () {
             const tSec = $(this).attr('data-stealthtunnels-sec');
@@ -2611,16 +2933,6 @@ $(document).ready(function () {
 
 <div class="stealthtunnels-header">
     <div class="stealthtunnels-header-title">
-        <h3>
-            {{ lang._('Stealth Tunnels') }}
-            <span class="stealthtunnels-badge stealthtunnels-badge-info">
-                {% if curSection == 'clients' %}{{ lang._('Clients & Users') }}
-                {% elseif curSection == 'routing' %}{{ lang._('Routing & Exits') }}
-                {% elseif curSection == 'settings' %}{{ lang._('Settings') }}
-                {% elseif curSection == 'diagnostics' %}{{ lang._('Diagnostics & Logs') }}
-                {% else %}{{ lang._('Overview') }}{% endif %}
-            </span>
-        </h3>
         <p>
             {% if curSection == 'clients' %}{{ lang._('Manage VPN client devices, quotas, QR exports, and self-service portal accounts') }}
             {% elseif curSection == 'routing' %}{{ lang._('Upstream residential exit nodes, router mesh peers, backup servers, and preset rule lists') }}
@@ -2628,6 +2940,13 @@ $(document).ready(function () {
             {% elseif curSection == 'diagnostics' %}{{ lang._('Live service logs, censorship & Reality probes, core binary updates, and config backups') }}
             {% else %}{{ lang._('Live health overview for VLESS+Reality, Hysteria2, AmneziaWG, clients, and exit nodes') }}{% endif %}
         </p>
+        {% if curSection == 'overview' %}
+        <div class="stealthtunnels-ov-meta">
+            <span id="ov-health-pill" class="stealthtunnels-badge stealthtunnels-badge-muted"><span class="stealthtunnels-dot muted"></span>Checking...</span>
+            <span id="ov-host-chip" class="stealthtunnels-host-chip" style="display:none;"></span>
+            <span id="ov-updated-at">Updated —</span>
+        </div>
+        {% endif %}
     </div>
     <div class="stealthtunnels-header-actions">
         {% if curSection == 'settings' %}
@@ -2679,7 +2998,7 @@ $(document).ready(function () {
     <div class="stealthtunnels-card-grid">
         <div class="stealthtunnels-stat-card">
             <div>
-                <h5>VLESS + Reality (Xray)</h5>
+                <h5><i class="fa fa-shield"></i> VLESS + Reality (Xray)</h5>
                 <div class="stealthtunnels-stat-val" id="stat-xray"><span class="stealthtunnels-badge stealthtunnels-badge-muted">...</span></div>
                 <div class="stealthtunnels-stat-sub" id="sub-xray">&nbsp;</div>
             </div>
@@ -2687,7 +3006,7 @@ $(document).ready(function () {
         </div>
         <div class="stealthtunnels-stat-card">
             <div>
-                <h5>Hysteria2 (QUIC)</h5>
+                <h5><i class="fa fa-bolt"></i> Hysteria2 (QUIC)</h5>
                 <div class="stealthtunnels-stat-val" id="stat-hysteria"><span class="stealthtunnels-badge stealthtunnels-badge-muted">...</span></div>
                 <div class="stealthtunnels-stat-sub" id="sub-hysteria">&nbsp;</div>
             </div>
@@ -2695,7 +3014,7 @@ $(document).ready(function () {
         </div>
         <div class="stealthtunnels-stat-card">
             <div>
-                <h5>AmneziaWG (UDP)</h5>
+                <h5><i class="fa fa-lock"></i> AmneziaWG (UDP)</h5>
                 <div class="stealthtunnels-stat-val" id="stat-awg"><span class="stealthtunnels-badge stealthtunnels-badge-muted">...</span></div>
                 <div class="stealthtunnels-stat-sub" id="sub-awg">&nbsp;</div>
             </div>
@@ -2703,7 +3022,7 @@ $(document).ready(function () {
         </div>
         <div class="stealthtunnels-stat-card">
             <div>
-                <h5>Self-Service Portal</h5>
+                <h5><i class="fa fa-user-circle"></i> Self-Service Portal</h5>
                 <div class="stealthtunnels-stat-val" id="stat-portal"><span class="stealthtunnels-badge stealthtunnels-badge-muted">...</span></div>
                 <div class="stealthtunnels-stat-sub" id="sub-portal">&nbsp;</div>
             </div>
@@ -2713,7 +3032,7 @@ $(document).ready(function () {
         </div>
         <div class="stealthtunnels-stat-card">
             <div>
-                <h5>Online Clients / Traffic</h5>
+                <h5><i class="fa fa-users"></i> Online Clients / Traffic</h5>
                 <div class="stealthtunnels-stat-val" id="stat-clients">-</div>
                 <div class="stealthtunnels-stat-sub" id="sub-clients">Quota &amp; expiry enforced</div>
             </div>
@@ -2723,7 +3042,7 @@ $(document).ready(function () {
         </div>
         <div class="stealthtunnels-stat-card">
             <div>
-                <h5>Healthy Exit Nodes</h5>
+                <h5><i class="fa fa-globe"></i> Healthy Exit Nodes</h5>
                 <div class="stealthtunnels-stat-val" id="stat-exits">-</div>
                 <div class="stealthtunnels-stat-sub" id="sub-exits">Hysteresis &amp; 90% spillover</div>
             </div>
@@ -2733,55 +3052,51 @@ $(document).ready(function () {
         </div>
     </div>
 
-    <div class="row">
-        <div class="col-md-7">
-            <div class="panel panel-default" style="margin-bottom:14px;">
-                <div class="panel-heading stealthtunnels-panel-hdr">
-                    <strong><i class="fa fa-users"></i> {{ lang._('Active & Attention Clients') }}</strong>
-                    <a href="/ui/stealthtunnels/index/clients" class="btn btn-xs btn-default">{{ lang._('Manage Clients') }} &rarr;</a>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-condensed table-hover" style="margin-bottom:0;font-size:12.5px;">
-                        <thead>
-                            <tr>
-                                <th>{{ lang._('Client') }}</th>
-                                <th>{{ lang._('Protocols') }}</th>
-                                <th>{{ lang._('Exit Route') }}</th>
-                                <th>{{ lang._('Traffic') }}</th>
-                                <th>{{ lang._('Status') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody id="ov-clients-body">
-                            <tr><td colspan="5" class="text-muted">Loading...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
+    <div class="stealthtunnels-ov-panels">
+        <div class="panel panel-default">
+            <div class="panel-heading stealthtunnels-panel-hdr">
+                <strong><i class="fa fa-users"></i> {{ lang._('Active & Attention Clients') }}</strong>
+                <a href="/ui/stealthtunnels/index/clients" class="btn btn-xs btn-default" style="flex-shrink:0;white-space:nowrap;">{{ lang._('Manage Clients') }} &rarr;</a>
+            </div>
+            <div class="stealthtunnels-table-wrap">
+                <table class="table table-condensed table-hover" style="margin-bottom:0;font-size:12.5px;">
+                    <thead>
+                        <tr>
+                            <th>{{ lang._('Client') }}</th>
+                            <th>{{ lang._('Protocols') }}</th>
+                            <th>{{ lang._('Exit Route') }}</th>
+                            <th>{{ lang._('Traffic') }}</th>
+                            <th>{{ lang._('Status') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ov-clients-body">
+                        <tr><td colspan="5" class="text-muted">Loading...</td></tr>
+                    </tbody>
+                </table>
             </div>
         </div>
-        <div class="col-md-5">
-            <div class="panel panel-default" style="margin-bottom:0;">
-                <div class="panel-heading stealthtunnels-panel-hdr">
-                    <strong><i class="fa fa-globe"></i> {{ lang._('Exit Node Health') }}</strong>
-                    <div style="display:flex;gap:6px;">
-                        <button type="button" id="btn-ov-probe-exits" class="btn btn-xs btn-info"><i class="fa fa-bolt"></i> {{ lang._('Probe Now') }}</button>
-                        <a href="/ui/stealthtunnels/index/routing" class="btn btn-xs btn-default">{{ lang._('Manage Exits') }} &rarr;</a>
-                    </div>
+        <div class="panel panel-default">
+            <div class="panel-heading stealthtunnels-panel-hdr">
+                <strong><i class="fa fa-globe"></i> {{ lang._('Exit Node Health') }}</strong>
+                <div style="display:flex;gap:6px;flex-shrink:0;white-space:nowrap;">
+                    <button type="button" id="btn-ov-probe-exits" class="btn btn-xs btn-info"><i class="fa fa-bolt"></i> {{ lang._('Probe Now') }}</button>
+                    <a href="/ui/stealthtunnels/index/routing" class="btn btn-xs btn-default">{{ lang._('Manage Exits') }} &rarr;</a>
                 </div>
-                <div class="table-responsive">
-                    <table class="table table-condensed table-hover" style="margin-bottom:0;font-size:12.5px;">
-                        <thead>
-                            <tr>
-                                <th>{{ lang._('Node / Exit IP') }}</th>
-                                <th>{{ lang._('Health') }}</th>
-                                <th>{{ lang._('RTT') }}</th>
-                                <th>{{ lang._('Load') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody id="ov-exits-body">
-                            <tr><td colspan="4" class="text-muted">Loading...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
+            </div>
+            <div class="stealthtunnels-table-wrap">
+                <table class="table table-condensed table-hover" style="margin-bottom:0;font-size:12.5px;">
+                    <thead>
+                        <tr>
+                            <th>{{ lang._('Node / Exit IP') }}</th>
+                            <th>{{ lang._('Health') }}</th>
+                            <th>{{ lang._('RTT') }}</th>
+                            <th>{{ lang._('Load') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ov-exits-body">
+                        <tr><td colspan="4" class="text-muted">Loading...</td></tr>
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
@@ -2827,6 +3142,7 @@ $(document).ready(function () {
                         <button type="button" class="btn btn-xs btn-default stealthtunnels-bulk-btn" data-op="disable"><i class="fa fa-pause"></i> Disable Selected</button>
                         <button type="button" class="btn btn-xs btn-warning stealthtunnels-bulk-btn" data-op="reset_usage"><i class="fa fa-undo"></i> Reset Usage</button>
                     </div>
+                    <div class="stealthtunnels-table-wrap">
                     <table id="grid-clients" class="table table-condensed table-hover table-striped" data-editDialog="dialogClient">
                         <thead>
                             <tr>
@@ -2853,6 +3169,7 @@ $(document).ready(function () {
                             </tr>
                         </tfoot>
                     </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -2861,6 +3178,7 @@ $(document).ready(function () {
     <div id="tab-users" class="tab-pane fade in active">
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
+                <div class="stealthtunnels-table-wrap">
                 <table id="grid-users" class="table table-condensed table-hover table-striped" data-editDialog="dialogUser">
                     <thead>
                         <tr>
@@ -2887,6 +3205,7 @@ $(document).ready(function () {
                         </tr>
                     </tfoot>
                 </table>
+                </div>
             </div>
         </div>
     </div>
@@ -3089,20 +3408,24 @@ $(document).ready(function () {
                     <button id="btn-check-exits" type="button" class="btn btn-sm btn-info">
                         <i class="fa fa-heartbeat"></i> {{ lang._('Run Exit Node Health Check Now') }}
                     </button>
-                    <span class="text-muted" style="font-size:12px;">Probes SOCKS5/HTTP upstreams with hysteresis and updates 90% spillover status.</span>
+                    <button id="btn-sync-proxycheap" type="button" class="btn btn-sm btn-default" style="display:none;">
+                        <i class="fa fa-refresh"></i> {{ lang._('Sync from Proxy-Cheap') }} (<span id="pc-sync-count">0</span>)
+                    </button>
+                    <span class="text-muted" style="font-size:12px;">Supports SOCKS5/HTTP/HTTPS TLS, Mesh Peers, VLESS/WireGuard, 2-hop chaining, and Proxy-Cheap auto-sync.</span>
                 </div>
+                <div class="stealthtunnels-table-wrap">
                 <table id="grid-exitnodes" class="table table-condensed table-hover table-striped" data-editDialog="dialogExitNode">
                     <thead>
                         <tr>
                             <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">ID</th>
                             <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                            <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
+                            <th data-column-id="name" data-formatter="exitName" data-type="string">{{ lang._('Name') }}</th>
                             <th data-column-id="country_code" data-formatter="country">{{ lang._('Country / City') }}</th>
-                            <th data-column-id="protocol" data-type="string" data-width="7em">{{ lang._('Proto') }}</th>
+                            <th data-column-id="protocol" data-formatter="exitProto" data-type="string" data-width="8em">{{ lang._('Proto') }}</th>
                             <th data-column-id="host" data-type="string">{{ lang._('Proxy Host') }}</th>
                             <th data-column-id="port" data-type="string" data-width="6em">{{ lang._('Port') }}</th>
                             <th data-column-id="max_connections" data-formatter="capacity" data-sortable="false">{{ lang._('Limits / Load') }}</th>
-                            <th data-column-id="healthy" data-formatter="health" data-sortable="false">{{ lang._('Health') }}</th>
+                            <th data-column-id="healthy" data-formatter="health" data-sortable="false" data-width="7em">{{ lang._('Health') }}</th>
                             <th data-column-id="commands" data-width="9em" data-formatter="exitActions" data-sortable="false">{{ lang._('Actions') }}</th>
                         </tr>
                     </thead>
@@ -3117,6 +3440,7 @@ $(document).ready(function () {
                         </tr>
                     </tfoot>
                 </table>
+                </div>
             </div>
         </div>
     </div>
@@ -3156,6 +3480,7 @@ $(document).ready(function () {
                         </div>
                     </div>
                 </div>
+                <div class="stealthtunnels-table-wrap">
                 <table id="grid-meshpeers" class="table table-condensed table-hover table-striped" data-editDialog="dialogMeshPeer">
                     <thead>
                         <tr>
@@ -3180,6 +3505,7 @@ $(document).ready(function () {
                         </tr>
                     </tfoot>
                 </table>
+                </div>
             </div>
         </div>
     </div>
@@ -3191,6 +3517,7 @@ $(document).ready(function () {
                     <strong>{{ lang._('Emergency Backup Cloudflare Servers:') }}</strong>
                     {{ lang._('Opt-in fallback tier strictly ordered after primary router nodes in Auto-Failover and excluded from Auto-Fastest.') }}
                 </div>
+                <div class="stealthtunnels-table-wrap">
                 <table id="grid-backups" class="table table-condensed table-hover table-striped" data-editDialog="dialogBackupServer">
                     <thead>
                         <tr>
@@ -3215,6 +3542,7 @@ $(document).ready(function () {
                         </tr>
                     </tfoot>
                 </table>
+                </div>
             </div>
         </div>
     </div>
@@ -3223,6 +3551,7 @@ $(document).ready(function () {
         <div class="row" style="margin:0;">
             <div class="col-md-12" style="padding: 14px 15px;">
                 <p class="text-muted" style="margin-bottom:10px;">Define reusable split-tunnel routing profiles (e.g., AI traffic → US Exit, Japan IPs → JP Exit, Ads → Block) and assign them to users or clients.</p>
+                <div class="stealthtunnels-table-wrap">
                 <table id="grid-profiles" class="table table-condensed table-hover table-striped" data-editDialog="dialogRoutingProfile">
                     <thead>
                         <tr>
@@ -3247,6 +3576,7 @@ $(document).ready(function () {
                         </tr>
                     </tfoot>
                 </table>
+                </div>
             </div>
         </div>
     </div>
@@ -3260,6 +3590,7 @@ $(document).ready(function () {
                     </button>
                     <span class="text-muted" style="font-size:12px;">Reference custom lists in Routing Profiles as <code>custom/&lt;tag&gt;</code>.</span>
                 </div>
+                <div class="stealthtunnels-table-wrap">
                 <table id="grid-custom-lists" class="table table-condensed table-hover table-striped" data-editDialog="dialogRoutingList">
                     <thead>
                         <tr>
@@ -3285,6 +3616,7 @@ $(document).ready(function () {
                         </tr>
                     </tfoot>
                 </table>
+                </div>
             </div>
         </div>
     </div>

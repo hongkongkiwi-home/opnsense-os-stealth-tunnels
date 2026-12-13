@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../src/opnsense/mvc/app/library/OPNsense/StealthTunnels/ExitNodeResolver.php';
 require_once __DIR__ . '/../src/opnsense/mvc/app/library/OPNsense/StealthTunnels/ConfigExporter.php';
+require_once __DIR__ . '/../src/opnsense/mvc/app/library/OPNsense/StealthTunnels/ProxyCheapSync.php';
 
 use OPNsense\StealthTunnels\ConfigExporter;
 use OPNsense\StealthTunnels\ExitNodeResolver;
+use OPNsense\StealthTunnels\ProxyCheapSync;
 
 function assertTrue(bool $cond, string $msg): void
 {
@@ -336,5 +338,56 @@ foreach ($widgetMeta->children() as $wid => $entry) {
         assertTrue(str_starts_with((string)$ep, '/api/'), "widget endpoint starts with /api/: {$ep}");
     }
 }
+
+// 10. Test underlay health failover, URI / WireGuard .conf import parser, and ProxyCheapSync reconciliation
+$chainNodes = [
+    'u-mesh' => ['enabled' => '1', 'name' => 'Mesh UK', 'tag' => 'mesh-uk', 'via_exit_node' => '', 'fallback_exit_node' => ''],
+    'u-pc' => ['enabled' => '1', 'name' => 'PC US', 'tag' => 'pc-us', 'via_exit_node' => 'u-mesh', 'fallback_exit_node' => 'u-bk'],
+    'u-bk' => ['enabled' => '1', 'name' => 'BK SG', 'tag' => 'bk-sg', 'via_exit_node' => '', 'fallback_exit_node' => ''],
+];
+$chainHealth = [
+    'u-mesh' => ['healthy' => false],
+    'u-pc' => ['healthy' => true],
+    'u-bk' => ['healthy' => true],
+];
+$rChain = ExitNodeResolver::resolveForClient(['exit_node' => 'u-pc'], $chainNodes, $chainHealth, 'fallback_then_direct');
+assertTrue($rChain['outbound_tag'] === 'exit-bk-sg' && $rChain['failed_over'] === true, 'chained node fails over when underlay down');
+
+$pHttps = ExitNodeResolver::parseImportUri('https://alice:s3cr3t@proxy.example.com:8443?sni=edge.example.com&insecure=1#My%20HTTPS');
+assertTrue($pHttps['ok'] === true && $pHttps['fields']['protocol'] === 'https' && $pHttps['fields']['username'] === 'alice' && $pHttps['fields']['tls_sni'] === 'edge.example.com' && $pHttps['fields']['tls_insecure'] === '1', 'parseImportUri https');
+
+$pS5s = ExitNodeResolver::parseImportUri('socks5s://bob:pw@s5.example.com:1081');
+assertTrue($pS5s['ok'] === true && $pS5s['fields']['protocol'] === 'socks5_tls' && $pS5s['fields']['port'] === '1081', 'parseImportUri socks5s');
+
+$pVless = ExitNodeResolver::parseImportUri('vless://11111111-1111-4111-8111-111111111111@v.example.com:443?sni=www.cloudflare.com&pbk=PUBKEY&sid=abcd&fp=chrome#ExtNode');
+assertTrue($pVless['ok'] === true && $pVless['fields']['protocol'] === 'vless_reality' && $pVless['fields']['vless_reality_public_key'] === 'PUBKEY', 'parseImportUri vless');
+
+$wgConf = "[Interface]\nPrivateKey = PRIV123\nAddress = 10.0.0.2/32\nMTU = 1380\n[Peer]\nPublicKey = PUB456\nPresharedKey = PSK789\nEndpoint = [2001:db8::1]:51820\n";
+$pWg = ExitNodeResolver::parseImportUri($wgConf);
+assertTrue($pWg['ok'] === true && $pWg['fields']['protocol'] === 'warp' && $pWg['fields']['warp_preshared_key'] === 'PSK789' && $pWg['fields']['host'] === '2001:db8::1' && $pWg['fields']['port'] === '51820', 'parseImportUri wireguard conf');
+
+$pcProxies = [
+    'pc-uuid-1' => [
+        'enabled' => '1', 'source' => 'proxycheap', 'proxycheap_id' => '999',
+        'name' => 'US Residential', 'tag' => 'pc-999', 'network_type' => 'RESIDENTIAL_STATIC',
+        'country_code' => 'US', 'protocol' => 'https', 'host' => '1.2.3.4', 'port' => '8443',
+        'username' => 'u1', 'password' => 'p1', 'udp_enabled' => '1', 'ip_family' => 'ipv4_only',
+        'max_connections' => '100', 'max_bandwidth_mbps' => '50', 'status' => 'ACTIVE',
+    ],
+    'pc-uuid-2' => [
+        'enabled' => '1', 'source' => 'manual', 'proxycheap_id' => '',
+        'name' => 'Manual Proxy', 'tag' => 'custom-jp', 'network_type' => 'ISP',
+        'country_code' => 'JP', 'protocol' => 'socks5', 'host' => '5.6.7.8', 'port' => '1080',
+        'status' => 'ACTIVE',
+    ],
+];
+$existingExits = [
+    'ex-1' => ['enabled' => '0', 'tag' => 'pc-999', 'external_source' => '', 'external_ref' => ''],
+    'ex-stale' => ['enabled' => '1', 'tag' => 'pc-old', 'external_source' => 'proxycheap', 'external_ref' => 'gone-uuid'],
+];
+$plan = ProxyCheapSync::reconcileData($pcProxies, $existingExits);
+assertTrue($plan['added'] === 1 && $plan['updated'] === 1 && $plan['disabled'] === 1, 'ProxyCheapSync adds manual, updates legacy pc-*, disables stale');
+$upd1 = $plan['upserts'][0];
+assertTrue($upd1['match_uuid'] === 'ex-1' && !array_key_exists('enabled', $upd1['fields']) && !array_key_exists('allow_self_service', $upd1['fields']) && $upd1['fields']['external_source'] === 'proxycheap', 'ProxyCheapSync preserves local overrides');
 
 echo "ALL PHP UNIT TESTS PASSED\n";

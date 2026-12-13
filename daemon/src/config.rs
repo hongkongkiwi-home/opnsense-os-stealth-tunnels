@@ -272,6 +272,16 @@ pub struct ExitNodeConfig {
     pub max_connections: u32,
     pub overload_action: String,
     pub fallback_exit_node: String,
+    #[serde(default)]
+    pub via_exit_node: String,
+    #[serde(default)]
+    pub tls_sni: String,
+    #[serde(default)]
+    pub tls_insecure: bool,
+    #[serde(default)]
+    pub external_source: String,
+    #[serde(default)]
+    pub external_ref: String,
     pub priority: u32,
     pub allow_self_service: bool,
     pub health_check_url: String,
@@ -288,6 +298,8 @@ pub struct ExitNodeConfig {
     // Cloudflare WARP (WireGuard) outbound fields
     pub warp_private_key: String,
     pub warp_peer_public_key: String,
+    #[serde(default)]
+    pub warp_preshared_key: String,
     pub warp_local_address: String,
     pub warp_reserved: String,
     pub warp_mtu: u16,
@@ -578,6 +590,11 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             max_connections: as_u32(cur_map.get("max_connections"), 0),
                             overload_action: as_str(cur_map.get("overload_action"), "failover_next"),
                             fallback_exit_node: as_str(cur_map.get("fallback_exit_node"), ""),
+                            via_exit_node: as_str(cur_map.get("via_exit_node"), ""),
+                            tls_sni: as_str(cur_map.get("tls_sni"), ""),
+                            tls_insecure: as_bool(cur_map.get("tls_insecure"), false),
+                            external_source: as_str(cur_map.get("external_source"), "manual"),
+                            external_ref: as_str(cur_map.get("external_ref"), ""),
                             priority: as_u32(cur_map.get("priority"), 100),
                             allow_self_service: as_bool(cur_map.get("allow_self_service"), true),
                             health_check_url: as_str(
@@ -595,6 +612,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                             vless_fallback_port: as_u16(cur_map.get("vless_fallback_port"), 0),
                             warp_private_key: as_str(cur_map.get("warp_private_key"), ""),
                             warp_peer_public_key: as_str(cur_map.get("warp_peer_public_key"), ""),
+                            warp_preshared_key: as_str(cur_map.get("warp_preshared_key"), ""),
                             warp_local_address: as_str(cur_map.get("warp_local_address"), "172.16.0.2/32"),
                             warp_reserved: as_str(cur_map.get("warp_reserved"), "0,0,0"),
                             warp_mtu: as_u16(cur_map.get("warp_mtu"), 1280),

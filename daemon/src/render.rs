@@ -902,7 +902,7 @@ pub fn render_xray_config(
         if !node.enabled || node.host.is_empty() {
             continue;
         }
-        outbounds.push(render_xray_exit_outbound(node, health.get(&node.uuid)));
+        outbounds.push(render_xray_exit_outbound(node, health.get(&node.uuid), &cfg.exit_nodes));
     }
 
     // Insert per-client "block" rules BEFORE the LAN anti-lockout rule so blocked clients
@@ -972,28 +972,28 @@ pub fn render_xray_config(
         }
     }
 
-    // Loopback SOCKS5 bridges so Hysteria2 can route clients through Xray-only exit nodes
-    // (vless_reality mesh peers and Cloudflare WARP WireGuard outbounds).
+    // Loopback SOCKS5 bridges so Hysteria2 and end-to-end health probes can route through
+    // Xray-managed exit nodes (vless_reality, warp, https, socks5_tls, or chained via_exit_node).
+    for (tag, port, ob_tag) in hy2_xray_bridge_entries(cfg) {
+        inbounds.push(json!({
+            "tag": tag,
+            "listen": "127.0.0.1",
+            "port": port,
+            "protocol": "socks",
+            "settings": { "auth": "noauth", "udp": true }
+        }));
+        // Insert after the loopback block rule so bridges cannot reach 127.0.0.0/8 or ::1/128.
+        let insert_at = lan_anti_lockout_idx.min(routing_rules.len());
+        routing_rules.insert(
+            insert_at,
+            json!({
+                "type": "field",
+                "inboundTag": [tag],
+                "outboundTag": ob_tag
+            }),
+        );
+    }
     if g.hysteria_enabled {
-        for (tag, port, ob_tag) in hy2_xray_bridge_entries(cfg) {
-            inbounds.push(json!({
-                "tag": tag,
-                "listen": "127.0.0.1",
-                "port": port,
-                "protocol": "socks",
-                "settings": { "auth": "noauth", "udp": true }
-            }));
-            // Insert after the loopback block rule so bridges cannot reach 127.0.0.0/8 or ::1/128.
-            let insert_at = lan_anti_lockout_idx.min(routing_rules.len());
-            routing_rules.insert(
-                insert_at,
-                json!({
-                    "type": "field",
-                    "inboundTag": [tag],
-                    "outboundTag": ob_tag
-                }),
-            );
-        }
         // Loopback SOCKS5 bridges for Hysteria2 clients using Routing Profiles or custom split rules
         for (tag, port) in hy2_profile_bridges.values() {
             inbounds.push(json!({
@@ -1051,8 +1051,18 @@ pub fn render_xray_config(
     })
 }
 
+/// Returns true when an exit node requires Xray to dial (TLS proxy, VLESS+Reality, WireGuard/WARP,
+/// or 2-hop chained via `via_exit_node`).
+pub fn is_xray_bridged_exit(node: &ExitNodeConfig) -> bool {
+    matches!(
+        node.protocol.as_str(),
+        "vless_reality" | "warp" | "https" | "socks5_tls"
+    ) || !node.via_exit_node.trim().is_empty()
+}
+
 /// Deterministic loopback SOCKS5 bridge entries for exit nodes that Hysteria2 cannot speak directly
-/// (`vless_reality` mesh peers and `warp` WireGuard outbounds).
+/// or that require end-to-end probing through Xray (`vless_reality`, `warp`, `https`, `socks5_tls`,
+/// or chained `via_exit_node` outbounds).
 pub fn hy2_xray_bridge_entries(cfg: &PluginConfig) -> Vec<(String, u16, String)> {
     let mut entries = Vec::new();
     let mut idx: u16 = 0;
@@ -1060,7 +1070,7 @@ pub fn hy2_xray_bridge_entries(cfg: &PluginConfig) -> Vec<(String, u16, String)>
         if !node.enabled || node.host.is_empty() {
             continue;
         }
-        if node.protocol == "vless_reality" || node.protocol == "warp" {
+        if is_xray_bridged_exit(node) {
             let tag = format!("hy2-bridge-{}", node.tag);
             let port = 10900u16.saturating_add(idx);
             let ob_tag = outbound_tag(&node.tag);
@@ -1071,8 +1081,32 @@ pub fn hy2_xray_bridge_entries(cfg: &PluginConfig) -> Vec<(String, u16, String)>
     entries
 }
 
-fn render_xray_exit_outbound(node: &ExitNodeConfig, health: Option<&ExitNodeHealth>) -> Value {
+fn resolve_dialer_proxy_tag(
+    node: &ExitNodeConfig,
+    all_nodes: &BTreeMap<String, ExitNodeConfig>,
+) -> Option<String> {
+    let via = node.via_exit_node.trim();
+    if via.is_empty() || via == node.uuid {
+        return None;
+    }
+    let underlay = all_nodes.get(via)?;
+    if !underlay.enabled || underlay.host.trim().is_empty() {
+        return None;
+    }
+    // Enforce max 2-hop chaining and prevent cycles.
+    if !underlay.via_exit_node.trim().is_empty() {
+        return None;
+    }
+    Some(outbound_tag(&underlay.tag))
+}
+
+fn render_xray_exit_outbound(
+    node: &ExitNodeConfig,
+    health: Option<&ExitNodeHealth>,
+    all_nodes: &BTreeMap<String, ExitNodeConfig>,
+) -> Value {
     let tag = outbound_tag(&node.tag);
+    let dialer_tag = resolve_dialer_proxy_tag(node, all_nodes);
     if node.protocol == "warp" {
         let addresses: Vec<String> = node
             .warp_local_address
@@ -1090,13 +1124,17 @@ fn render_xray_exit_outbound(node: &ExitNodeConfig, health: Option<&ExitNodeHeal
         } else {
             1280
         };
+        let mut peer = json!({
+            "publicKey": node.warp_peer_public_key,
+            "endpoint": format_host_port(&node.host, node.port)
+        });
+        if !node.warp_preshared_key.trim().is_empty() {
+            peer["preSharedKey"] = json!(node.warp_preshared_key.trim());
+        }
         let mut settings = json!({
             "secretKey": node.warp_private_key,
             "address": addr_list,
-            "peers": [{
-                "publicKey": node.warp_peer_public_key,
-                "endpoint": format_host_port(&node.host, node.port)
-            }],
+            "peers": [peer],
             "mtu": mtu
         });
         let reserved: Vec<u8> = node
@@ -1107,11 +1145,17 @@ fn render_xray_exit_outbound(node: &ExitNodeConfig, health: Option<&ExitNodeHeal
         if reserved.len() == 3 {
             settings["reserved"] = json!(reserved);
         }
-        return json!({
+        let mut ob = json!({
             "tag": tag,
             "protocol": "wireguard",
             "settings": settings
         });
+        if let Some(dt) = dialer_tag {
+            ob["streamSettings"] = json!({
+                "sockopt": { "dialerProxy": dt }
+            });
+        }
+        return ob;
     }
     if node.protocol == "vless_reality" {
         let port = if health.map(|h| h.using_fallback_port).unwrap_or(false) && node.vless_fallback_port > 0 {
@@ -1129,6 +1173,21 @@ fn render_xray_exit_outbound(node: &ExitNodeConfig, health: Option<&ExitNodeHeal
         } else {
             node.vless_reality_sni.trim()
         };
+        let mut stream = json!({
+            "network": "tcp",
+            "security": "reality",
+            "realitySettings": {
+                "show": false,
+                "fingerprint": fp,
+                "serverName": sni,
+                "publicKey": node.vless_reality_public_key,
+                "shortId": node.vless_reality_short_id,
+                "spiderX": ""
+            }
+        });
+        if let Some(dt) = dialer_tag {
+            stream["sockopt"] = json!({ "dialerProxy": dt });
+        }
         return json!({
             "tag": tag,
             "protocol": "vless",
@@ -1143,18 +1202,7 @@ fn render_xray_exit_outbound(node: &ExitNodeConfig, health: Option<&ExitNodeHeal
                     }]
                 }]
             },
-            "streamSettings": {
-                "network": "tcp",
-                "security": "reality",
-                "realitySettings": {
-                    "show": false,
-                    "fingerprint": fp,
-                    "serverName": sni,
-                    "publicKey": node.vless_reality_public_key,
-                    "shortId": node.vless_reality_short_id,
-                    "spiderX": ""
-                }
-            }
+            "streamSettings": stream
         });
     }
     let mut server = json!({
@@ -1167,14 +1215,43 @@ fn render_xray_exit_outbound(node: &ExitNodeConfig, health: Option<&ExitNodeHeal
             "pass": node.password
         }]);
     }
-    let proto = if node.protocol == "http" { "http" } else { "socks" };
-    json!({
+    let is_tls = matches!(node.protocol.as_str(), "https" | "socks5_tls");
+    let proto = if matches!(node.protocol.as_str(), "http" | "https") {
+        "http"
+    } else {
+        "socks"
+    };
+    let mut ob = json!({
         "tag": tag,
         "protocol": proto,
         "settings": {
             "servers": [server]
         }
-    })
+    });
+    if is_tls || dialer_tag.is_some() {
+        let mut stream = serde_json::Map::new();
+        if is_tls {
+            let sni = if node.tls_sni.trim().is_empty() {
+                node.host.trim()
+            } else {
+                node.tls_sni.trim()
+            };
+            stream.insert("network".into(), json!("tcp"));
+            stream.insert("security".into(), json!("tls"));
+            stream.insert(
+                "tlsSettings".into(),
+                json!({
+                    "serverName": sni,
+                    "allowInsecure": node.tls_insecure
+                }),
+            );
+        }
+        if let Some(dt) = dialer_tag {
+            stream.insert("sockopt".into(), json!({ "dialerProxy": dt }));
+        }
+        ob["streamSettings"] = Value::Object(stream);
+    }
+    ob
 }
 
 fn yaml_quote(s: &str) -> String {
@@ -1286,10 +1363,7 @@ pub fn render_hysteria_yaml(
                 .active_exit_uuid
                 .as_ref()
                 .and_then(|u| cfg.exit_nodes.get(u));
-            let is_xray_only = matches!(
-                active_node.map(|n| n.protocol.as_str()),
-                Some("vless_reality") | Some("warp")
-            );
+            let is_xray_only = active_node.map(is_xray_bridged_exit).unwrap_or(false);
             if is_xray_only && !g.xray_enabled {
                 if route.policy == "fallback_then_block" {
                     acl_rules.push(("reject".to_string(), user_expr));
@@ -1353,7 +1427,7 @@ pub fn render_hysteria_yaml(
             continue;
         }
         let tag = outbound_tag(&node.tag);
-        if node.protocol == "vless_reality" || node.protocol == "warp" {
+        if is_xray_bridged_exit(node) {
             if let Some(bport) = bridge_ports.get(&tag) {
                 out.push_str(&format!("  - name: {}\n", yaml_quote(&tag)));
                 out.push_str("    type: socks5\n");
@@ -1536,7 +1610,12 @@ pub fn render_pf_anchor(
 
     // 2. Per-Exit-Node hard PF connection state cap (prevents provider 429 / suspension)
     for node in cfg.exit_nodes.values() {
-        if !node.enabled || node.max_connections == 0 || node.port == 0 || !is_safe_pf_host(&node.host) {
+        if !node.enabled
+            || node.max_connections == 0
+            || node.port == 0
+            || !node.via_exit_node.trim().is_empty()
+            || !is_safe_pf_host(&node.host)
+        {
             continue;
         }
         let proto = if node.protocol == "warp" { "udp" } else { "tcp" };
@@ -2060,5 +2139,103 @@ mod tests {
         assert!(awg_custom.contains("DNS = 192.168.30.1\n"));
         let pf_custom = render_pf_anchor(&cfg, &BTreeMap::new(), &BTreeMap::new(), 1_700_000_000);
         assert!(pf_custom.contains("from 10.66.66.10/32 to 192.168.30.1 port 53"));
+    }
+
+    #[test]
+    fn exit_node_tls_chaining_psk_and_pf_skip() {
+        let mut cfg = PluginConfig::default();
+        cfg.general.xray_enabled = true;
+        cfg.general.hysteria_enabled = false;
+
+        let underlay = ExitNodeConfig {
+            uuid: "u-mesh".into(),
+            enabled: true,
+            tag: "mesh-uk".into(),
+            protocol: "vless_reality".into(),
+            host: "uk.example.com".into(),
+            port: 443,
+            vless_uuid: "11111111-1111-4111-8111-111111111111".into(),
+            max_connections: 100,
+            ..Default::default()
+        };
+        let overlay = ExitNodeConfig {
+            uuid: "u-https".into(),
+            enabled: true,
+            tag: "pc-us".into(),
+            protocol: "https".into(),
+            host: "proxy.example.com".into(),
+            port: 8443,
+            tls_sni: "sni.example.com".into(),
+            tls_insecure: true,
+            via_exit_node: "u-mesh".into(),
+            max_connections: 50,
+            ..Default::default()
+        };
+        let socks_tls = ExitNodeConfig {
+            uuid: "u-socks".into(),
+            enabled: true,
+            tag: "socks-tls".into(),
+            protocol: "socks5_tls".into(),
+            host: "s5.example.com".into(),
+            port: 1081,
+            ..Default::default()
+        };
+        let cycle_bad = ExitNodeConfig {
+            uuid: "u-cycle".into(),
+            enabled: true,
+            tag: "cycle-bad".into(),
+            protocol: "http".into(),
+            host: "c.example.com".into(),
+            port: 8080,
+            via_exit_node: "u-https".into(), // 3rd hop rejected
+            ..Default::default()
+        };
+        let wg = ExitNodeConfig {
+            uuid: "u-wg".into(),
+            enabled: true,
+            tag: "wg-de".into(),
+            protocol: "warp".into(),
+            host: "162.159.192.1".into(),
+            port: 2408,
+            warp_private_key: "PRIV".into(),
+            warp_peer_public_key: "PUB".into(),
+            warp_preshared_key: "PSK123".into(),
+            ..Default::default()
+        };
+        cfg.exit_nodes.insert("u-mesh".into(), underlay);
+        cfg.exit_nodes.insert("u-https".into(), overlay);
+        cfg.exit_nodes.insert("u-socks".into(), socks_tls);
+        cfg.exit_nodes.insert("u-cycle".into(), cycle_bad);
+        cfg.exit_nodes.insert("u-wg".into(), wg);
+
+        let xray = render_xray_config(&cfg, &BTreeMap::new(), &BTreeMap::new(), 1_700_000_000);
+        let obs = xray["outbounds"].as_array().unwrap();
+        let ob_https = obs.iter().find(|o| o["tag"] == "exit-pc-us").unwrap();
+        assert_eq!(ob_https["protocol"], "http");
+        assert_eq!(ob_https["streamSettings"]["security"], "tls");
+        assert_eq!(ob_https["streamSettings"]["tlsSettings"]["serverName"], "sni.example.com");
+        assert_eq!(ob_https["streamSettings"]["tlsSettings"]["allowInsecure"], true);
+        assert_eq!(ob_https["streamSettings"]["sockopt"]["dialerProxy"], "exit-mesh-uk");
+
+        let ob_s5 = obs.iter().find(|o| o["tag"] == "exit-socks-tls").unwrap();
+        assert_eq!(ob_s5["protocol"], "socks");
+        assert_eq!(ob_s5["streamSettings"]["security"], "tls");
+        assert_eq!(ob_s5["streamSettings"]["tlsSettings"]["serverName"], "s5.example.com");
+
+        let ob_cycle = obs.iter().find(|o| o["tag"] == "exit-cycle-bad").unwrap();
+        assert!(ob_cycle.get("streamSettings").is_none());
+
+        let ob_wg = obs.iter().find(|o| o["tag"] == "exit-wg-de").unwrap();
+        assert_eq!(ob_wg["settings"]["peers"][0]["preSharedKey"], "PSK123");
+
+        // Bridges rendered even when Hysteria2 is disabled (for end-to-end probing).
+        let inbs = xray["inbounds"].as_array().unwrap();
+        assert!(inbs.iter().any(|i| i["tag"] == "hy2-bridge-pc-us"));
+        assert!(inbs.iter().any(|i| i["tag"] == "hy2-bridge-socks-tls"));
+
+        // PF anchor skips direct WAN state cap for chained overlay node, keeps underlay cap.
+        let pf = render_pf_anchor(&cfg, &BTreeMap::new(), &BTreeMap::new(), 1_700_000_000);
+        assert!(pf.contains("to uk.example.com port 443 keep state (max 100)"));
+        assert!(!pf.contains("to proxy.example.com port 8443"));
     }
 }

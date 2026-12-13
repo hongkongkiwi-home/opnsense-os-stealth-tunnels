@@ -17,7 +17,7 @@ use crate::audit::run_audit;
 use crate::config::load_from_opnsense_xml;
 use crate::exitnode::{
     apply_congestion_check, apply_hysteresis, compute_exit_mbps, load_health_state,
-    probe_exit_node, save_health_state, DEFAULT_HEALTH_FILE,
+    probe_exit_node_with_bridge, save_health_state, DEFAULT_HEALTH_FILE,
 };
 use crate::import_live::scan_live_configs;
 use crate::portal::run_portal_server;
@@ -759,8 +759,14 @@ fn cmd_healthcheck_with_mbps(
     let mut next = BTreeMap::new();
     let mut changed = false;
 
+    let bridge_ports: BTreeMap<String, u16> = crate::render::hy2_xray_bridge_entries(&cfg)
+        .into_iter()
+        .map(|(_, port, ob_tag)| (ob_tag, port))
+        .collect();
+
     for (uuid, node) in &cfg.exit_nodes {
-        let raw_probe = probe_exit_node(node, Duration::from_secs(6));
+        let bport = bridge_ports.get(&exitnode::outbound_tag(&node.tag)).copied();
+        let raw_probe = probe_exit_node_with_bridge(node, bport, Duration::from_secs(6));
         let mut h = if force_immediate {
             raw_probe
         } else {
@@ -811,7 +817,12 @@ fn cmd_test_exit(config_xml: &str, exit_uuid: &str) -> Result<(), String> {
     let Some(node) = cfg.exit_nodes.get(exit_uuid) else {
         return Err(format!("Exit node '{}' not found", exit_uuid));
     };
-    let res = probe_exit_node(node, Duration::from_secs(8));
+    let bridge_ports: BTreeMap<String, u16> = crate::render::hy2_xray_bridge_entries(&cfg)
+        .into_iter()
+        .map(|(_, port, ob_tag)| (ob_tag, port))
+        .collect();
+    let bport = bridge_ports.get(&exitnode::outbound_tag(&node.tag)).copied();
+    let res = probe_exit_node_with_bridge(node, bport, Duration::from_secs(8));
     println!("{}", json!({"status": "ok", "uuid": exit_uuid, "result": res}));
     Ok(())
 }

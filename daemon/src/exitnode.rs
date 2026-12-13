@@ -314,6 +314,27 @@ pub fn build_chain(
     build_chain_from(&client.exit_node, &client.fallback_exit_node, exit_nodes)
 }
 
+fn is_underlay_healthy(
+    node: &ExitNodeConfig,
+    exit_nodes: &BTreeMap<String, ExitNodeConfig>,
+    health: &BTreeMap<String, ExitNodeHealth>,
+) -> bool {
+    let via = node.via_exit_node.trim();
+    if via.is_empty() {
+        return true;
+    }
+    if via == node.uuid {
+        return false;
+    }
+    let Some(underlay) = exit_nodes.get(via) else {
+        return false;
+    };
+    if !underlay.enabled || underlay.host.trim().is_empty() || !underlay.via_exit_node.trim().is_empty() {
+        return false;
+    }
+    health.get(via).map(|h| h.healthy).unwrap_or(true)
+}
+
 pub fn resolve_exit_target(
     primary_uuid: &str,
     fallback_uuid: &str,
@@ -346,7 +367,7 @@ pub fn resolve_exit_target(
             }
             let h = health.get(uuid);
             let healthy = h.map(|x| x.healthy).unwrap_or(true);
-            if !healthy {
+            if !healthy || !is_underlay_healthy(node, exit_nodes, health) {
                 continue;
             }
             let congested = h.map(|x| x.congested).unwrap_or(false);
@@ -439,10 +460,14 @@ fn now_epoch() -> u64 {
         .unwrap_or(0)
 }
 
-/// Probe an upstream SOCKS5 or HTTP proxy via pure std::net (zero external HTTP crate bloat).
-/// Respects `node.ip_family` (`ipv4_only`, `ipv6_only`, `dual_stack`) so IPv4-only proxies are never
-/// falsely marked down on IPv6 and dual-stack proxies report both `exit_ip_v4` and `exit_ip_v6`.
-pub fn probe_exit_node(node: &ExitNodeConfig, timeout: Duration) -> ExitNodeHealth {
+/// Probe an upstream exit node, optionally through Xray's local `127.0.0.1:<bridge_port>` SOCKS5
+/// bridge for end-to-end verification of `https`, `socks5_tls`, `vless_reality`, `warp`, and chained
+/// `via_exit_node` nodes.
+pub fn probe_exit_node_with_bridge(
+    node: &ExitNodeConfig,
+    bridge_port: Option<u16>,
+    timeout: Duration,
+) -> ExitNodeHealth {
     let checked_at = now_epoch();
     if !node.enabled {
         return ExitNodeHealth {
@@ -454,6 +479,229 @@ pub fn probe_exit_node(node: &ExitNodeConfig, timeout: Duration) -> ExitNodeHeal
         };
     }
     let start = Instant::now();
+
+    // 1. Prefer Xray's local loopback SOCKS5 bridge when active (tests full TLS / WG / VLESS / 2-hop chain).
+    if let Some(port) = bridge_port {
+        if port > 0 && connect_with_timeout("127.0.0.1", port, Duration::from_secs(2)).is_ok() {
+            let bridge_node = ExitNodeConfig {
+                host: "127.0.0.1".into(),
+                port,
+                protocol: "socks5".into(),
+                ip_family: node.ip_family.clone(),
+                health_check_url: node.health_check_url.clone(),
+                ..Default::default()
+            };
+            let family = if node.ip_family.is_empty() {
+                "ipv4_only"
+            } else {
+                node.ip_family.as_str()
+            };
+            let mut ip_v4 = String::new();
+            let mut ip_v6 = String::new();
+            let mut last_err = String::new();
+            if let Some((c_host, c_port, c_path)) = parse_http_probe_url(&node.health_check_url) {
+                let is_v6 = c_host.contains(':');
+                match probe_socks5_proxy_target(&bridge_node, &c_host, c_port, &c_path, is_v6, timeout) {
+                    Ok(ip) => {
+                        if family == "ipv6_only" {
+                            ip_v6 = if ip.is_empty() { c_host.clone() } else { ip };
+                        } else {
+                            ip_v4 = if ip.is_empty() { c_host.clone() } else { ip };
+                        }
+                    }
+                    Err(e) => last_err = e,
+                }
+            } else {
+                if family == "ipv4_only" || family == "dual_stack" {
+                    match probe_socks5_proxy_target(&bridge_node, "1.1.1.1", 80, "/cdn-cgi/trace", false, timeout) {
+                        Ok(ip) => ip_v4 = ip,
+                        Err(e) => last_err = e,
+                    }
+                }
+                if family == "ipv6_only" || family == "dual_stack" {
+                    match probe_socks5_proxy_target(&bridge_node, "2606:4700:4700::1111", 80, "/cdn-cgi/trace", true, timeout) {
+                        Ok(ip) => ip_v6 = ip,
+                        Err(e) => {
+                            if last_err.is_empty() {
+                                last_err = e;
+                            }
+                        }
+                    }
+                }
+            }
+            let ok = match family {
+                "ipv6_only" => !ip_v6.is_empty(),
+                "dual_stack" => !ip_v4.is_empty() || !ip_v6.is_empty(),
+                _ => !ip_v4.is_empty(),
+            };
+            let primary_ip = if !ip_v4.is_empty() { ip_v4.clone() } else { ip_v6.clone() };
+            let active_connections = count_active_connections(node);
+            return if ok {
+                ExitNodeHealth {
+                    healthy: true,
+                    latency_ms: Some(start.elapsed().as_millis() as u64),
+                    exit_ip: primary_ip,
+                    exit_ip_v4: ip_v4,
+                    exit_ip_v6: ip_v6,
+                    checked_at,
+                    error: String::new(),
+                    consecutive_fails: 0,
+                    consecutive_passes: 1,
+                    active_connections,
+                    current_mbps: 0.0,
+                    congested: false,
+                    using_fallback_port: false,
+                }
+            } else {
+                ExitNodeHealth {
+                    healthy: false,
+                    checked_at,
+                    error: if last_err.is_empty() { "bridge probe failed".into() } else { last_err },
+                    consecutive_fails: 1,
+                    active_connections,
+                    ..Default::default()
+                }
+            };
+        }
+    }
+
+    // 2. Fallback for HTTPS proxy when Xray bridge is unavailable: curl with config on STDIN (never leaks creds in argv).
+    if node.protocol == "https" {
+        return probe_https_proxy_via_curl(node, timeout, checked_at, start);
+    }
+    if node.protocol == "socks5_tls" {
+        return ExitNodeHealth {
+            healthy: false,
+            checked_at,
+            error: "Xray loopback bridge unavailable for socks5_tls probe".into(),
+            consecutive_fails: 1,
+            active_connections: count_active_connections(node),
+            ..Default::default()
+        };
+    }
+
+    probe_exit_node_direct(node, timeout, checked_at, start)
+}
+
+fn curl_escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"").replace(['\r', '\n'], "")
+}
+
+fn probe_https_proxy_via_curl(
+    node: &ExitNodeConfig,
+    timeout: Duration,
+    checked_at: u64,
+    start: Instant,
+) -> ExitNodeHealth {
+    let active_connections = count_active_connections(node);
+    let secs = timeout.as_secs().max(2);
+    let target = if node.health_check_url.trim().is_empty() {
+        "https://1.1.1.1/cdn-cgi/trace"
+    } else {
+        node.health_check_url.trim()
+    };
+    let hp = crate::render::format_host_port(&node.host, node.port);
+    let mut cfg = format!(
+        "proxy = \"https://{}\"\nurl = \"{}\"\nmax-time = {}\nsilent\nshow-error\n",
+        curl_escape(&hp),
+        curl_escape(target),
+        secs
+    );
+    if !node.username.is_empty() {
+        cfg.push_str(&format!(
+            "proxy-user = \"{}:{}\"\n",
+            curl_escape(&node.username),
+            curl_escape(&node.password)
+        ));
+    }
+    if node.tls_insecure {
+        cfg.push_str("proxy-insecure\n");
+    }
+    let mut child = match std::process::Command::new("curl")
+        .args(["--config", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            return ExitNodeHealth {
+                healthy: false,
+                checked_at,
+                error: format!("curl spawn failed: {}", e),
+                consecutive_fails: 1,
+                active_connections,
+                ..Default::default()
+            };
+        }
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(cfg.as_bytes());
+    }
+    match child.wait_with_output() {
+        Ok(o) if o.status.success() => {
+            let body = String::from_utf8_lossy(&o.stdout);
+            let mut ip = String::new();
+            for line in body.lines() {
+                if let Some(val) = line.strip_prefix("ip=") {
+                    ip = val.trim().to_string();
+                    break;
+                }
+            }
+            let is_v6 = ip.contains(':');
+            ExitNodeHealth {
+                healthy: true,
+                latency_ms: Some(start.elapsed().as_millis() as u64),
+                exit_ip: ip.clone(),
+                exit_ip_v4: if !is_v6 { ip.clone() } else { String::new() },
+                exit_ip_v6: if is_v6 { ip } else { String::new() },
+                checked_at,
+                error: String::new(),
+                consecutive_fails: 0,
+                consecutive_passes: 1,
+                active_connections,
+                current_mbps: 0.0,
+                congested: false,
+                using_fallback_port: false,
+            }
+        }
+        Ok(o) => {
+            let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
+            ExitNodeHealth {
+                healthy: false,
+                checked_at,
+                error: if err.is_empty() { "HTTPS proxy probe failed".into() } else { err },
+                consecutive_fails: 1,
+                active_connections,
+                ..Default::default()
+            }
+        }
+        Err(e) => ExitNodeHealth {
+            healthy: false,
+            checked_at,
+            error: format!("curl wait failed: {}", e),
+            consecutive_fails: 1,
+            active_connections,
+            ..Default::default()
+        },
+    }
+}
+
+/// Probe an upstream SOCKS5 or HTTP proxy via pure std::net (zero external HTTP crate bloat).
+/// Respects `node.ip_family` (`ipv4_only`, `ipv6_only`, `dual_stack`) so IPv4-only proxies are never
+/// falsely marked down on IPv6 and dual-stack proxies report both `exit_ip_v4` and `exit_ip_v6`.
+#[allow(dead_code)]
+pub fn probe_exit_node(node: &ExitNodeConfig, timeout: Duration) -> ExitNodeHealth {
+    probe_exit_node_with_bridge(node, None, timeout)
+}
+
+fn probe_exit_node_direct(
+    node: &ExitNodeConfig,
+    timeout: Duration,
+    checked_at: u64,
+    start: Instant,
+) -> ExitNodeHealth {
     // For Cloudflare WARP (WireGuard UDP), validate required config and verify endpoint resolution/UDP bind.
     if node.protocol == "warp" {
         let missing = if node.host.trim().is_empty() || node.port == 0 {
@@ -937,5 +1185,70 @@ mod tests {
         assert_eq!(kept.latency_ms, Some(42));
         assert_eq!(kept.exit_ip, "1.2.3.4");
         assert!(kept.using_fallback_port);
+    }
+
+    #[test]
+    fn resolve_fails_over_when_underlay_unhealthy() {
+        let mut nodes = BTreeMap::new();
+        nodes.insert(
+            "mesh".into(),
+            ExitNodeConfig {
+                uuid: "mesh".into(),
+                enabled: true,
+                tag: "mesh-uk".into(),
+                host: "uk.example.com".into(),
+                port: 443,
+                ..Default::default()
+            },
+        );
+        nodes.insert(
+            "chained".into(),
+            ExitNodeConfig {
+                uuid: "chained".into(),
+                enabled: true,
+                tag: "pc-us".into(),
+                host: "proxy.example.com".into(),
+                port: 8443,
+                via_exit_node: "mesh".into(),
+                fallback_exit_node: "backup".into(),
+                ..Default::default()
+            },
+        );
+        nodes.insert(
+            "backup".into(),
+            ExitNodeConfig {
+                uuid: "backup".into(),
+                enabled: true,
+                tag: "bk-sg".into(),
+                host: "sg.example.com".into(),
+                port: 1080,
+                ..Default::default()
+            },
+        );
+        let mut health = BTreeMap::new();
+        health.insert(
+            "mesh".into(),
+            ExitNodeHealth {
+                healthy: false,
+                ..Default::default()
+            },
+        );
+        health.insert(
+            "chained".into(),
+            ExitNodeHealth {
+                healthy: true,
+                ..Default::default()
+            },
+        );
+        health.insert(
+            "backup".into(),
+            ExitNodeHealth {
+                healthy: true,
+                ..Default::default()
+            },
+        );
+        let r = resolve_exit_target("chained", "", "fallback_then_direct", &nodes, &health);
+        assert_eq!(r.outbound_tag, "exit-bk-sg");
+        assert!(r.failed_over);
     }
 }
