@@ -5,6 +5,8 @@ set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+DEFAULT_ABI="$(pkg config ABI 2>/dev/null || echo FreeBSD:15:amd64)"
+ABI="${SSVPN_ABI:-${DEFAULT_ABI}}"
 DEFAULT_VERSION="$(awk -F= '/^PLUGIN_VERSION/ {gsub(/[ \t]/, "", $2); print $2; exit}' "$REPO_ROOT/Makefile" 2>/dev/null || echo 1.0.1)"
 VERSION="${SSVPN_VERSION:-${DEFAULT_VERSION:-1.0.1}}"
 STAGE="$REPO_ROOT/dist/pkg-stage"
@@ -39,10 +41,10 @@ comment: "Self-Service VPN plugin for VLESS+Reality, Hysteria2, AmneziaWG with r
 www: "https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn"
 maintainer: "andy@starship.nexus"
 prefix: "/"
-abi: "${SSVPN_ABI:-FreeBSD:14:amd64}"
+abi: "${ABI}"
 desc: "Unified OPNsense plugin + lightweight Rust daemon for VLESS+Reality, Hysteria2, and AmneziaWG with per-client residential exit nodes, failover, connection/bandwidth caps, and toggleable Self-Service Portal."
 scripts: {
-  post-install: "if [ -f /usr/local/etc/rc.d/configd ]; then /usr/local/etc/rc.d/configd restart; fi\nif [ -f /usr/local/opnsense/mvc/script/run_migrations.php ]; then /usr/local/opnsense/mvc/script/run_migrations.php OPNsense/SelfServiceVPN; fi\nif [ -x /usr/local/sbin/configctl ]; then /usr/local/sbin/configctl template reload OPNsense/SelfServiceVPN >/dev/null 2>&1 || true; fi\nif [ -f /usr/local/etc/rc.configure_plugins ]; then /usr/local/etc/rc.configure_plugins POST_INSTALL; fi\n/usr/local/etc/rc.syshook.d/start/90-selfservicevpn --no-reconfigure >/dev/null 2>&1 || true"
+  post-install: "if [ -f /usr/local/etc/rc.d/configd ]; then /usr/local/etc/rc.d/configd restart; fi\nif [ -f /usr/local/opnsense/mvc/script/run_migrations.php ]; then /usr/local/opnsense/mvc/script/run_migrations.php OPNsense/SelfServiceVPN; fi\nif [ -x /usr/local/sbin/configctl ]; then /usr/local/sbin/configctl template reload OPNsense/SelfServiceVPN >/dev/null 2>&1 || true; /usr/local/sbin/configctl template reload OPNsense/Syslog >/dev/null 2>&1 || true; /usr/local/sbin/configctl syslog reload >/dev/null 2>&1 || true; fi\nif [ -f /usr/local/etc/rc.configure_plugins ]; then /usr/local/etc/rc.configure_plugins POST_INSTALL; fi\n/usr/local/etc/rc.syshook.d/start/90-selfservicevpn --no-reconfigure >/dev/null 2>&1 || true"
   pre-deinstall: "[ -x /usr/local/etc/rc.d/selfservicevpn ] && /usr/local/etc/rc.d/selfservicevpn stop >/dev/null 2>&1 || true; pfctl -a selfservicevpn -F all >/dev/null 2>&1 || true; rm -f /etc/rc.conf.d/selfservicevpn"
   post-deinstall: "if [ -f /usr/local/etc/rc.configure_plugins ]; then /usr/local/etc/rc.configure_plugins POST_DEINSTALL; fi"
 }

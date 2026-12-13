@@ -14,6 +14,15 @@ function selfservicevpn_firewall($fw)
     }
 }
 
+function selfservicevpn_syslog()
+{
+    return [
+        'selfservicevpn' => [
+            'facility' => ['selfservicevpn', 'selfservicevpn-daemon'],
+        ],
+    ];
+}
+
 function selfservicevpn_services()
 {
     $services = [];
