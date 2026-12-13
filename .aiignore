@@ -1,0 +1,31 @@
+# Build outputs, sysroots, and caches excluded from AI indexing
+dist/
+.freebsd-sysroot/
+daemon/target/
+target/
+work/
+stage/
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+vendor/
+node_modules/
+*.pkg
+*.txz
+*.tbz
+*.tar.zst
+*.log
+*.bak
+
+# Sensitive files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+config.xml
+config.xml.*
