@@ -32,6 +32,7 @@ rm -f /usr/local/opnsense/version/stealth-tunnels
 rm -f /usr/local/opnsense/service/conf/actions.d/actions_stealthtunnels.conf
 rm -rf /usr/local/opnsense/service/templates/OPNsense/StealthTunnels
 rm -f /usr/local/opnsense/www/js/widgets/StealthTunnels.js
+rm -f /usr/local/opnsense/www/js/widgets/StealthTunnelsExits.js
 rm -f /usr/local/opnsense/www/js/widgets/Metadata/StealthTunnels.xml
 rm -rf /usr/local/opnsense/mvc/app/models/OPNsense/StealthTunnels
 rm -rf /usr/local/opnsense/mvc/app/controllers/OPNsense/StealthTunnels

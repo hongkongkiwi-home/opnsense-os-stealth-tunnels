@@ -321,4 +321,20 @@ foreach ($sbFailover['outbounds'] ?? [] as $ob) {
 }
 assertTrue($failoverOb !== null && count($failoverOb['outbounds']) >= 2, 'Sing-Box Auto-Failover includes backup server');
 
+// Dashboard widget metadata & file sanity check
+$widgetMetaPath = __DIR__ . '/../src/opnsense/www/js/widgets/Metadata/StealthTunnels.xml';
+$widgetMetaRaw = (string)file_get_contents($widgetMetaPath);
+$widgetMeta = @simplexml_load_string($widgetMetaRaw);
+assertTrue($widgetMeta !== false, 'valid widget metadata XML');
+assertTrue(preg_match('/<translations>.*?<!--.*?<\/translations>/s', $widgetMetaRaw) === 0, 'no XML comments inside <translations>');
+foreach ($widgetMeta->children() as $wid => $entry) {
+    $jsFile = __DIR__ . '/../src/opnsense/www/js/widgets/' . (string)$entry->filename;
+    assertTrue(is_file($jsFile), "widget JS exists: {$wid}");
+    assertTrue(str_starts_with((string)$entry->link, '/ui/'), "widget link starts with /ui/: {$wid}");
+    assertTrue(count($entry->endpoints->endpoint) > 0, "widget declares endpoints: {$wid}");
+    foreach ($entry->endpoints->endpoint as $ep) {
+        assertTrue(str_starts_with((string)$ep, '/api/'), "widget endpoint starts with /api/: {$ep}");
+    }
+}
+
 echo "ALL PHP UNIT TESTS PASSED\n";

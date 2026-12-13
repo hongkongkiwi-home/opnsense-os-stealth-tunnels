@@ -1,11 +1,49 @@
 <metadata>
     <stealthtunnels>
         <filename>StealthTunnels.js</filename>
+        <link>/ui/stealthtunnels/index</link>
         <endpoints>
             <endpoint>/api/stealthtunnels/service/stats</endpoint>
         </endpoints>
         <translations>
             <title>Stealth Tunnels</title>
+            <status>Status</status>
+            <xray>VLESS + Reality (Xray)</xray>
+            <hysteria>Hysteria2 (QUIC)</hysteria>
+            <awg>AmneziaWG (UDP)</awg>
+            <portal>Self-Service Portal</portal>
+            <clients>Online Clients</clients>
+            <traffic>Total Traffic</traffic>
+            <exit_nodes>Healthy Exit Nodes</exit_nodes>
+            <health>Health</health>
+            <running>Running</running>
+            <stopped>Stopped</stopped>
+            <enabled>Enabled</enabled>
+            <disabled>Disabled</disabled>
+            <congested>Congested</congested>
+            <ok>OK</ok>
+            <issues>issue(s)</issues>
+            <unavailable>Unavailable</unavailable>
         </translations>
     </stealthtunnels>
+    <stealthtunnels_exits>
+        <filename>StealthTunnelsExits.js</filename>
+        <link>/ui/stealthtunnels/index/routing</link>
+        <endpoints>
+            <endpoint>/api/stealthtunnels/exit_node/search</endpoint>
+        </endpoints>
+        <translations>
+            <title>Stealth Tunnels Exit Nodes</title>
+            <exit_node>Exit Node</exit_node>
+            <status>Status</status>
+            <latency>Latency</latency>
+            <load>Load</load>
+            <healthy>Healthy</healthy>
+            <congested>Congested</congested>
+            <down>Down</down>
+            <unknown>Unknown</unknown>
+            <no_exits>No enabled exit nodes</no_exits>
+            <unavailable>Unavailable</unavailable>
+        </translations>
+    </stealthtunnels_exits>
 </metadata>
