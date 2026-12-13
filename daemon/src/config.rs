@@ -490,7 +490,7 @@ fn as_str(val: Option<&String>, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
-/// Parse OPNsense `/conf/config.xml` and extract `<OPNsense><SelfServiceVPN>...</SelfServiceVPN></OPNsense>`.
+/// Parse OPNsense `/conf/config.xml` and extract `<OPNsense><StealthTunnels>...</StealthTunnels></OPNsense>`.
 pub fn load_from_opnsense_xml<P: AsRef<Path>>(path: P) -> Result<PluginConfig, String> {
     let xml = fs::read_to_string(path.as_ref())
         .map_err(|e| format!("failed to read {}: {}", path.as_ref().display(), e))?;
@@ -520,13 +520,13 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                 }
                 stack.push(name.clone());
                 let path = stack.join("/");
-                if path.ends_with("OPNsense/SelfServiceVPN/exitnodes/exitnodes/exitnode")
-                    || path.ends_with("OPNsense/SelfServiceVPN/users/users/user")
-                    || path.ends_with("OPNsense/SelfServiceVPN/clients/clients/client")
-                    || path.ends_with("OPNsense/SelfServiceVPN/meshpeers/meshpeers/peer")
-                    || path.ends_with("OPNsense/SelfServiceVPN/backupservers/backupservers/backupserver")
-                    || path.ends_with("OPNsense/SelfServiceVPN/routinglists/lists/list")
-                    || path.ends_with("OPNsense/SelfServiceVPN/routingprofiles/profiles/profile")
+                if path.ends_with("OPNsense/StealthTunnels/exitnodes/exitnodes/exitnode")
+                    || path.ends_with("OPNsense/StealthTunnels/users/users/user")
+                    || path.ends_with("OPNsense/StealthTunnels/clients/clients/client")
+                    || path.ends_with("OPNsense/StealthTunnels/meshpeers/meshpeers/peer")
+                    || path.ends_with("OPNsense/StealthTunnels/backupservers/backupservers/backupserver")
+                    || path.ends_with("OPNsense/StealthTunnels/routinglists/lists/list")
+                    || path.ends_with("OPNsense/StealthTunnels/routingprofiles/profiles/profile")
                 {
                     cur_uuid = uuid_attr;
                     cur_map.clear();
@@ -536,7 +536,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                 let text = e.unescape().unwrap_or_default().to_string();
                 let path = stack.join("/");
                 if let Some(leaf) = stack.last() {
-                    if path.contains("OPNsense/SelfServiceVPN/general/") && stack.len() >= 4 {
+                    if path.contains("OPNsense/StealthTunnels/general/") && stack.len() >= 4 {
                         general_map.entry(leaf.clone()).or_default().push_str(&text);
                     } else if cur_uuid.is_some() {
                         cur_map.entry(leaf.clone()).or_default().push_str(&text);
@@ -547,7 +547,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                 let text = String::from_utf8_lossy(e.as_ref()).to_string();
                 let path = stack.join("/");
                 if let Some(leaf) = stack.last() {
-                    if path.contains("OPNsense/SelfServiceVPN/general/") && stack.len() >= 4 {
+                    if path.contains("OPNsense/StealthTunnels/general/") && stack.len() >= 4 {
                         general_map.entry(leaf.clone()).or_default().push_str(&text);
                     } else if cur_uuid.is_some() {
                         cur_map.entry(leaf.clone()).or_default().push_str(&text);
@@ -556,7 +556,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
             }
             Ok(Event::End(_)) => {
                 let path = stack.join("/");
-                if path.ends_with("OPNsense/SelfServiceVPN/exitnodes/exitnodes/exitnode") {
+                if path.ends_with("OPNsense/StealthTunnels/exitnodes/exitnodes/exitnode") {
                     if let Some(uuid) = cur_uuid.take() {
                         let node = ExitNodeConfig {
                             uuid: uuid.clone(),
@@ -602,7 +602,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                         cfg.exit_nodes.insert(uuid, node);
                     }
                     cur_map.clear();
-                } else if path.ends_with("OPNsense/SelfServiceVPN/users/users/user") {
+                } else if path.ends_with("OPNsense/StealthTunnels/users/users/user") {
                     if let Some(uuid) = cur_uuid.take() {
                         let allowed = as_str(cur_map.get("allowed_exit_nodes"), "")
                             .split(',')
@@ -645,7 +645,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                         cfg.users.insert(uuid, user);
                     }
                     cur_map.clear();
-                } else if path.ends_with("OPNsense/SelfServiceVPN/clients/clients/client") {
+                } else if path.ends_with("OPNsense/StealthTunnels/clients/clients/client") {
                     if let Some(uuid) = cur_uuid.take() {
                         let client_backups = as_str(cur_map.get("backup_servers"), "")
                             .split(',')
@@ -689,7 +689,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                         cfg.clients.insert(uuid, client);
                     }
                     cur_map.clear();
-                } else if path.ends_with("OPNsense/SelfServiceVPN/meshpeers/meshpeers/peer") {
+                } else if path.ends_with("OPNsense/StealthTunnels/meshpeers/meshpeers/peer") {
                     if let Some(uuid) = cur_uuid.take() {
                         let peer = MeshPeerConfig {
                             uuid: uuid.clone(),
@@ -706,7 +706,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                         cfg.mesh_peers.insert(uuid, peer);
                     }
                     cur_map.clear();
-                } else if path.ends_with("OPNsense/SelfServiceVPN/backupservers/backupservers/backupserver") {
+                } else if path.ends_with("OPNsense/StealthTunnels/backupservers/backupservers/backupserver") {
                     if let Some(uuid) = cur_uuid.take() {
                         let bs = BackupServerConfig {
                             uuid: uuid.clone(),
@@ -729,7 +729,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                         cfg.backup_servers.insert(uuid, bs);
                     }
                     cur_map.clear();
-                } else if path.ends_with("OPNsense/SelfServiceVPN/routinglists/lists/list") {
+                } else if path.ends_with("OPNsense/StealthTunnels/routinglists/lists/list") {
                     if let Some(uuid) = cur_uuid.take() {
                         let rl = RoutingListConfig {
                             uuid: uuid.clone(),
@@ -747,7 +747,7 @@ pub fn parse_opnsense_xml(xml: &str) -> Result<PluginConfig, String> {
                         cfg.routing_lists.insert(uuid, rl);
                     }
                     cur_map.clear();
-                } else if path.ends_with("OPNsense/SelfServiceVPN/routingprofiles/profiles/profile") {
+                } else if path.ends_with("OPNsense/StealthTunnels/routingprofiles/profiles/profile") {
                     if let Some(uuid) = cur_uuid.take() {
                         let rp = RoutingProfileConfig {
                             uuid: uuid.clone(),

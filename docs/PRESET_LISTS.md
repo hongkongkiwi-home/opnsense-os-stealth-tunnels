@@ -1,12 +1,12 @@
 # Preset Rule & GeoIP Lists
 
-`os-selfservicevpn` provides curated, auto-updated GeoIP and split-tunnel rule lists across **7 categories** and **10 client formats**. Lists aggregate verified top upstream sources (`MetaCubeX/meta-rules-dat`, `blackmatrix7/ios_rule_script`, `ipverse/rir-ip`, `herrbischoff/country-ip-blocks`, `felixonmars/dnsmasq-china-list`, `Loyalsoldier/v2ray-rules-dat`, `hagezi/dns-blocklists`, `oisd.nl`, `core.telegram.org`, `cloudflare.com`) and are delivered in two ways:
+`os-stealth-tunnels` provides curated, auto-updated GeoIP and split-tunnel rule lists across **7 categories** and **10 client formats**. Lists aggregate verified top upstream sources (`MetaCubeX/meta-rules-dat`, `blackmatrix7/ios_rule_script`, `ipverse/rir-ip`, `herrbischoff/country-ip-blocks`, `felixonmars/dnsmasq-china-list`, `Loyalsoldier/v2ray-rules-dat`, `hagezi/dns-blocklists`, `oisd.nl`, `core.telegram.org`, `cloudflare.com`) and are delivered in two ways:
 
 1. **GitHub Raw Mirror (`lists` branch)** — Automatically rebuilt weekly by `.github/workflows/update-lists.yml` from `lists/catalog.json` via `scripts/generate-lists.py` and published to an orphan `lists` branch (keeping `main` lightweight).
    ```text
-   https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/<format>/<category>/<id>.<ext>
+   https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/<format>/<category>/<id>.<ext>
    ```
-2. **Built-in Self-Service Portal & Daemon API** — Browse, filter, copy subscription URLs, or download directly from the portal (`GET /api/lists` and `GET /lists/<category>/<id>?format=<fmt>&policy=<POL>&download=1`). Upstream-only lists (like full country CIDR blocks) are served locally if present under `/var/db/selfservicevpn/lists/<category>/<id>.txt`, or transparently `302` redirected to the GitHub `lists` branch.
+2. **Built-in Self-Service Portal & Daemon API** — Browse, filter, copy subscription URLs, or download directly from the portal (`GET /api/lists` and `GET /lists/<category>/<id>?format=<fmt>&policy=<POL>&download=1`). Upstream-only lists (like full country CIDR blocks) are served locally if present under `/var/db/stealthtunnels/lists/<category>/<id>.txt`, or transparently `302` redirected to the GitHub `lists` branch.
 
 ---
 
@@ -49,7 +49,7 @@
 2. Set **Type** to `URL Table (IPs)`
 3. Set **Content** to:
    ```text
-   https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/plain/countries/cn.txt
+   https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/plain/countries/cn.txt
    ```
 4. Set **Refresh Frequency** to `7` days and apply.
 
@@ -60,13 +60,13 @@ rule-providers:
   cn-ip:
     type: http
     behavior: classical
-    url: https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/clash/countries/cn.yaml
+    url: https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/clash/countries/cn.yaml
     path: ./ruleset/cn-ip.yaml
     interval: 604800
   ai-all:
     type: http
     behavior: classical
-    url: https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/clash/ai/ai-all.yaml
+    url: https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/clash/ai/ai-all.yaml
     path: ./ruleset/ai-all.yaml
     interval: 86400
 ```
@@ -81,14 +81,14 @@ rule-providers:
         "tag": "cn-ip",
         "type": "remote",
         "format": "source",
-        "url": "https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/singbox/countries/cn.json",
+        "url": "https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/singbox/countries/cn.json",
         "update_interval": "7d"
       },
       {
         "tag": "ai-all",
         "type": "remote",
         "format": "source",
-        "url": "https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/singbox/ai/ai-all.json",
+        "url": "https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/singbox/ai/ai-all.json",
         "update_interval": "1d"
       }
     ]
@@ -100,16 +100,16 @@ rule-providers:
 
 ```ini
 [Rule]
-RULE-SET,https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/surge/ai/ai-all.list,PROXY
-RULE-SET,https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/surge/countries/cn.list,DIRECT,no-resolve
+RULE-SET,https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/surge/ai/ai-all.list,PROXY
+RULE-SET,https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/surge/countries/cn.list,DIRECT,no-resolve
 ```
 
 ### Quantumult X
 
 ```ini
 [filter_remote]
-https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/qx/ai/ai-all.list, tag=AI, force-policy=PROXY, enabled=true
-https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/qx/countries/cn.list, tag=CN, force-policy=DIRECT, enabled=true
+https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/qx/ai/ai-all.list, tag=AI, force-policy=PROXY, enabled=true
+https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/qx/countries/cn.list, tag=CN, force-policy=DIRECT, enabled=true
 ```
 
 Or use your local portal with a custom policy tag:
@@ -149,5 +149,5 @@ python3 scripts/generate-lists.py --only cn,us,openai,ai-all,telegram --out /tmp
 To inspect the daemon's catalog from the CLI:
 
 ```sh
-selfservicevpn-daemon list-presets
+stealthtunnels-daemon list-presets
 ```

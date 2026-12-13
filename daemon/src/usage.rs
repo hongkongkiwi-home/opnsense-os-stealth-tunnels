@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub const DEFAULT_USAGE_FILE: &str = "/var/db/selfservicevpn_usage.json";
+pub const DEFAULT_USAGE_FILE: &str = "/var/db/stealthtunnels_usage.json";
 pub const BYTES_PER_GB: u64 = 1_073_741_824;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

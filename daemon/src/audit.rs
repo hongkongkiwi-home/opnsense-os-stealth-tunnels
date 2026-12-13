@@ -217,7 +217,7 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
     // 11. Hysteria2 TLS cert/key existence & expiry check
     if g.hysteria_enabled {
         let (hy_cert_path, hy_key_path) = if !g.hysteria_cert_ref.trim().is_empty() {
-            ("/var/db/selfservicevpn_hysteria_cert.pem", "/var/db/selfservicevpn_hysteria_key.pem")
+            ("/var/db/stealthtunnels_hysteria_cert.pem", "/var/db/stealthtunnels_hysteria_key.pem")
         } else {
             (g.hysteria_cert_path.as_str(), g.hysteria_key_path.as_str())
         };
@@ -281,10 +281,10 @@ pub fn run_audit(cfg: &PluginConfig) -> Value {
     }
 
     // 12. PF anchor loaded check
-    match Command::new("pfctl").args(["-a", "selfservicevpn", "-sr"]).output() {
+    match Command::new("pfctl").args(["-a", "stealthtunnels", "-sr"]).output() {
         Ok(o) if o.status.success() => {
             let count = String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).count();
-            add("pf_anchor", "pass", "PF anchor loaded", format!("{} filter rule(s) active in anchor 'selfservicevpn'", count));
+            add("pf_anchor", "pass", "PF anchor loaded", format!("{} filter rule(s) active in anchor 'stealthtunnels'", count));
         }
         Ok(o) => {
             add("pf_anchor", "warn", "PF anchor check failed", String::from_utf8_lossy(&o.stderr).trim().to_string());

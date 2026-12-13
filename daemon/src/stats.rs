@@ -202,7 +202,7 @@ fn build_issues(
             );
         }
         let (hy_cert_path, hy_key_path) = if !g.hysteria_cert_ref.trim().is_empty() {
-            ("/var/db/selfservicevpn_hysteria_cert.pem", "/var/db/selfservicevpn_hysteria_key.pem")
+            ("/var/db/stealthtunnels_hysteria_cert.pem", "/var/db/stealthtunnels_hysteria_key.pem")
         } else {
             (g.hysteria_cert_path.as_str(), g.hysteria_key_path.as_str())
         };
@@ -342,7 +342,7 @@ pub fn collect_stats(cfg: &PluginConfig, health_file: &str, usage_file: &str) ->
     let xray_running = is_process_running(&g.xray_binary);
     let hysteria_running = is_process_running(&g.hysteria_binary);
     let awg_running = is_awg_up(&g.awg_interface);
-    let daemon_running = is_process_running("selfservicevpn-daemon serve");
+    let daemon_running = is_process_running("stealthtunnels-daemon serve");
     let portal_running = g.portal_enabled && daemon_running;
 
     let total_clients = cfg.clients.values().filter(|c| c.enabled).count();

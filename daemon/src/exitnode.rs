@@ -9,7 +9,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub const DEFAULT_HEALTH_FILE: &str = "/var/db/selfservicevpn_exit_health.json";
+pub const DEFAULT_HEALTH_FILE: &str = "/var/db/stealthtunnels_exit_health.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ExitNodeHealth {

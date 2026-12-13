@@ -26,7 +26,7 @@ const LOGIN_MAX_FAILS: u32 = 5;
 const LOGIN_WINDOW_SECS: u64 = 300;
 const SUB_MAX_HITS: u32 = 60;
 const SUB_WINDOW_SECS: u64 = 60;
-const DEFAULT_HWID_FILE: &str = "/var/db/selfservicevpn_hwid.json";
+const DEFAULT_HWID_FILE: &str = "/var/db/stealthtunnels_hwid.json";
 const PORTAL_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
 
 const PORTAL_HTML: &str = include_str!("portal.html");
@@ -178,35 +178,35 @@ fn render_prometheus_metrics(
     let mut out = String::new();
     let online = usage.values().filter(|u| u.online).count();
     let healthy_nodes = health.values().filter(|h| h.healthy).count();
-    out.push_str("# HELP ssvpn_clients_total Total configured VPN clients.\n");
-    out.push_str("# TYPE ssvpn_clients_total gauge\n");
-    out.push_str(&format!("ssvpn_clients_total {}\n", cfg.clients.len()));
-    out.push_str("# HELP ssvpn_clients_online Currently online VPN clients.\n");
-    out.push_str("# TYPE ssvpn_clients_online gauge\n");
-    out.push_str(&format!("ssvpn_clients_online {}\n", online));
-    out.push_str("# HELP ssvpn_exitnodes_healthy Healthy upstream exit nodes.\n");
-    out.push_str("# TYPE ssvpn_exitnodes_healthy gauge\n");
-    out.push_str(&format!("ssvpn_exitnodes_healthy {}\n", healthy_nodes));
-    out.push_str("# TYPE ssvpn_client_tx_bytes counter\n");
-    out.push_str("# TYPE ssvpn_client_rx_bytes counter\n");
+    out.push_str("# HELP stealthtunnels_clients_total Total configured VPN clients.\n");
+    out.push_str("# TYPE stealthtunnels_clients_total gauge\n");
+    out.push_str(&format!("stealthtunnels_clients_total {}\n", cfg.clients.len()));
+    out.push_str("# HELP stealthtunnels_clients_online Currently online VPN clients.\n");
+    out.push_str("# TYPE stealthtunnels_clients_online gauge\n");
+    out.push_str(&format!("stealthtunnels_clients_online {}\n", online));
+    out.push_str("# HELP stealthtunnels_exitnodes_healthy Healthy upstream exit nodes.\n");
+    out.push_str("# TYPE stealthtunnels_exitnodes_healthy gauge\n");
+    out.push_str(&format!("stealthtunnels_exitnodes_healthy {}\n", healthy_nodes));
+    out.push_str("# TYPE stealthtunnels_client_tx_bytes counter\n");
+    out.push_str("# TYPE stealthtunnels_client_rx_bytes counter\n");
     for (uuid, cl) in &cfg.clients {
         let name = escape_prom_label(&cl.name);
         let u = usage.get(uuid);
         let tx = u.map(|x| x.tx_bytes).unwrap_or(0);
         let rx = u.map(|x| x.rx_bytes).unwrap_or(0);
         out.push_str(&format!(
-            "ssvpn_client_tx_bytes{{uuid=\"{}\",name=\"{}\"}} {}\n",
+            "stealthtunnels_client_tx_bytes{{uuid=\"{}\",name=\"{}\"}} {}\n",
             escape_prom_label(uuid), name, tx
         ));
         out.push_str(&format!(
-            "ssvpn_client_rx_bytes{{uuid=\"{}\",name=\"{}\"}} {}\n",
+            "stealthtunnels_client_rx_bytes{{uuid=\"{}\",name=\"{}\"}} {}\n",
             escape_prom_label(uuid), name, rx
         ));
     }
-    out.push_str("# TYPE ssvpn_exitnode_healthy gauge\n");
-    out.push_str("# TYPE ssvpn_exitnode_rtt_ms gauge\n");
-    out.push_str("# TYPE ssvpn_exitnode_mbps gauge\n");
-    out.push_str("# TYPE ssvpn_exitnode_connections gauge\n");
+    out.push_str("# TYPE stealthtunnels_exitnode_healthy gauge\n");
+    out.push_str("# TYPE stealthtunnels_exitnode_rtt_ms gauge\n");
+    out.push_str("# TYPE stealthtunnels_exitnode_mbps gauge\n");
+    out.push_str("# TYPE stealthtunnels_exitnode_connections gauge\n");
     for (uuid, node) in &cfg.exit_nodes {
         let tag = escape_prom_label(&node.tag);
         let h = health.get(uuid);
@@ -214,10 +214,10 @@ fn render_prometheus_metrics(
         let rtt = h.and_then(|x| x.latency_ms).unwrap_or(0);
         let mbps = h.map(|x| x.current_mbps).unwrap_or(0.0);
         let conns = h.map(|x| x.active_connections).unwrap_or(0);
-        out.push_str(&format!("ssvpn_exitnode_healthy{{tag=\"{}\"}} {}\n", tag, ok));
-        out.push_str(&format!("ssvpn_exitnode_rtt_ms{{tag=\"{}\"}} {}\n", tag, rtt));
-        out.push_str(&format!("ssvpn_exitnode_mbps{{tag=\"{}\"}} {:.2}\n", tag, mbps));
-        out.push_str(&format!("ssvpn_exitnode_connections{{tag=\"{}\"}} {}\n", tag, conns));
+        out.push_str(&format!("stealthtunnels_exitnode_healthy{{tag=\"{}\"}} {}\n", tag, ok));
+        out.push_str(&format!("stealthtunnels_exitnode_rtt_ms{{tag=\"{}\"}} {}\n", tag, rtt));
+        out.push_str(&format!("stealthtunnels_exitnode_mbps{{tag=\"{}\"}} {:.2}\n", tag, mbps));
+        out.push_str(&format!("stealthtunnels_exitnode_connections{{tag=\"{}\"}} {}\n", tag, conns));
     }
     out
 }
@@ -470,7 +470,7 @@ fn audit_log(msg: &str) {
         .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
         .collect();
     let _ = Command::new("logger")
-        .args(["-t", "selfservicevpn", "-p", "local0.info", &safe])
+        .args(["-t", "stealthtunnels", "-p", "local0.info", &safe])
         .status();
 }
 
@@ -679,7 +679,7 @@ fn handle_conn(
                 "cookie" => {
                     for kv in hvv.split(';') {
                         if let Some((k, v)) = kv.trim().split_once('=') {
-                            if k == "ssvpn_session" {
+                            if k == "stealthtunnels_session" {
                                 cookie_tok = Some(v.trim().to_string());
                             }
                         }
@@ -1050,7 +1050,7 @@ fn handle_conn(
             let tok = sessions.create(&canonical_user);
             let secure_flag = if is_https { "; Secure" } else { "" };
             let cookie = format!(
-                "ssvpn_session={}; HttpOnly; SameSite=Strict; Path=/{}",
+                "stealthtunnels_session={}; HttpOnly; SameSite=Strict; Path=/{}",
                 tok, secure_flag
             );
             audit_log(&format!("portal login ok user={} ip={}", canonical_user, client_ip));
@@ -1131,7 +1131,7 @@ fn handle_conn(
         let tok = sessions.create(&user.username);
         let secure_flag = if is_https { "; Secure" } else { "" };
         let cookie = format!(
-            "ssvpn_session={}; HttpOnly; SameSite=Strict; Path=/{}",
+            "stealthtunnels_session={}; HttpOnly; SameSite=Strict; Path=/{}",
             tok, secure_flag
         );
         audit_log(&format!("portal magic-login ok user={} ip={}", user.username, client_ip));
@@ -1213,7 +1213,7 @@ fn handle_conn(
         sessions.clear_user_login_fail(&user.username);
         let tok = sessions.create(&user.username);
         let secure_flag = if is_https { "; Secure" } else { "" };
-        let cookie = format!("ssvpn_session={}; HttpOnly; SameSite=Strict; Path=/{}", tok, secure_flag);
+        let cookie = format!("stealthtunnels_session={}; HttpOnly; SameSite=Strict; Path=/{}", tok, secure_flag);
         audit_log(&format!("portal totp login ok user={} ip={}", user.username, client_ip));
         return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), Some(&cookie));
     }
@@ -1340,7 +1340,7 @@ fn handle_conn(
         sessions.clear_login_fail(&client_ip);
         let tok = sessions.create(&user.username);
         let secure_flag = if is_https { "; Secure" } else { "" };
-        let cookie = format!("ssvpn_session={}; HttpOnly; SameSite=Strict; Path=/{}", tok, secure_flag);
+        let cookie = format!("stealthtunnels_session={}; HttpOnly; SameSite=Strict; Path=/{}", tok, secure_flag);
         audit_log(&format!("portal passkey login ok user={} ip={}", user.username, client_ip));
         return send_json(&mut stream, "200 OK", &json!({"status":"ok"}), Some(&cookie));
     }
@@ -1351,7 +1351,7 @@ fn handle_conn(
         }
         let secure_flag = if is_https { "; Secure" } else { "" };
         let clear_cookie = format!(
-            "ssvpn_session=; HttpOnly; SameSite=Strict; Max-Age=0; Path=/{}",
+            "stealthtunnels_session=; HttpOnly; SameSite=Strict; Max-Age=0; Path=/{}",
             secure_flag
         );
         return send_json(
@@ -1637,7 +1637,7 @@ fn handle_conn(
             &json!({
                 "status": "ok",
                 "challenge": ch,
-                "rp": { "name": "Self-Service VPN", "id": rp_id },
+                "rp": { "name": "Stealth Tunnels", "id": rp_id },
                 "user": { "id": user_id_b64, "name": user.username, "displayName": display },
                 "pubKeyCredParams": [
                     { "type": "public-key", "alg": -7 },
@@ -1758,7 +1758,7 @@ fn handle_conn(
             Err(e) => return send_json(&mut stream, "500 Internal Server Error", &json!({"status":"error","message":e}), None),
         };
         let account = if !user.email.trim().is_empty() { user.email.trim() } else { user.username.trim() };
-        let uri = crate::webauthn::totp_uri("Self-Service VPN", account, &secret);
+        let uri = crate::webauthn::totp_uri("Stealth Tunnels", account, &secret);
         let _lock = crate::webauthn::auth_store_lock().lock().unwrap_or_else(|e| e.into_inner());
         let mut store = crate::webauthn::load_auth_store(crate::webauthn::DEFAULT_AUTH_STORE_FILE);
         if store.totp.get(&user.uuid).map(|t| t.enabled).unwrap_or(false) {
@@ -1935,7 +1935,7 @@ fn handle_conn(
             .unwrap_or("")
             .trim();
         let mut args = vec![
-            "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_create.php",
+            "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/portal_client_create.php",
             &username,
             name,
             exit_node,
@@ -1975,7 +1975,7 @@ fn handle_conn(
         }
         let out = Command::new("/usr/local/bin/php")
             .args([
-                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/portal_client_manage.php",
                 "rotate_user_token",
                 &username,
             ])
@@ -2037,7 +2037,7 @@ fn handle_conn(
         };
         let out = Command::new("/usr/local/bin/php")
             .args([
-                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/portal_client_manage.php",
                 "edit_client",
                 &username,
                 uuid,
@@ -2080,7 +2080,7 @@ fn handle_conn(
         let exit_node = v.get("exit_node").and_then(|x| x.as_str()).unwrap_or("").trim();
         let out = Command::new("/usr/local/bin/php")
             .args([
-                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/portal_client_manage.php",
                 "set_exit",
                 &username,
                 uuid,
@@ -2122,7 +2122,7 @@ fn handle_conn(
         let profile_uuid = v.get("routing_profile").and_then(|x| x.as_str()).unwrap_or("").trim();
         let out = Command::new("/usr/local/bin/php")
             .args([
-                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/portal_client_manage.php",
                 "set_routing_profile",
                 &username,
                 uuid,
@@ -2165,7 +2165,7 @@ fn handle_conn(
         let flag = if enabled { "1" } else { "0" };
         let out = Command::new("/usr/local/bin/php")
             .args([
-                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/portal_client_manage.php",
                 "set_backup",
                 &username,
                 uuid,
@@ -2219,7 +2219,7 @@ fn handle_conn(
         let flag = if enabled { "1" } else { "0" };
         let out = Command::new("/usr/local/bin/php")
             .args([
-                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/portal_client_manage.php",
                 "set_adblock",
                 &username,
                 uuid,
@@ -2262,7 +2262,7 @@ fn handle_conn(
         }
         let out = Command::new("/usr/local/bin/php")
             .args([
-                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/portal_client_manage.php",
                 "rotate_token",
                 &username,
                 uuid,
@@ -2298,7 +2298,7 @@ fn handle_conn(
         }
         let out = Command::new("/usr/local/bin/php")
             .args([
-                "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/portal_client_manage.php",
+                "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/portal_client_manage.php",
                 "delete",
                 &username,
                 uuid,
@@ -2325,7 +2325,7 @@ fn handle_conn(
     send_json(&mut stream, "404 Not Found", &json!({"status":"not_found"}), None)
 }
 
-pub const DEFAULT_MAGIC_LINKS_FILE: &str = "/var/db/selfservicevpn_magic_links.json";
+pub const DEFAULT_MAGIC_LINKS_FILE: &str = "/var/db/stealthtunnels_magic_links.json";
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MagicLinkRecord {
@@ -2613,7 +2613,7 @@ fn handle_subscription(
     let extra_headers = [
         ("Subscription-Userinfo", userinfo.as_str()),
         ("Profile-Update-Interval", "12"),
-        ("Profile-Title", "SelfService-VPN"),
+        ("Profile-Title", "Stealth-Tunnels"),
     ];
 
     match format {
@@ -2680,7 +2680,7 @@ fn handle_subscription(
 fn verify_opnsense_auth(auth_server: &str, username: &str, password: &str) -> bool {
     let mut child = match Command::new("/usr/local/bin/php")
         .args([
-            "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/auth_check.php",
+            "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/auth_check.php",
             auth_server,
             username,
         ])
@@ -2911,14 +2911,14 @@ mod tests {
         .is_err());
 
         let metrics = render_prometheus_metrics(&PluginConfig::default(), &BTreeMap::new(), &BTreeMap::new());
-        assert!(metrics.contains("ssvpn_clients_total 0"));
-        assert!(metrics.contains("ssvpn_exitnodes_healthy 0"));
+        assert!(metrics.contains("stealthtunnels_clients_total 0"));
+        assert!(metrics.contains("stealthtunnels_exitnodes_healthy 0"));
     }
 
     #[test]
     fn test_magic_links_single_use_expiry_and_email_match() {
         let tmp = format!(
-            "/tmp/ssvpn-magic-test-{}-{}.json",
+            "/tmp/stealthtunnels-magic-test-{}-{}.json",
             std::process::id(),
             now_epoch()
         );

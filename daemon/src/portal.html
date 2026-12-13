@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Self-Service VPN Portal</title>
+  <title>Stealth Tunnels Portal</title>
   <style>
     :root {
       --bg: #0b1120;
@@ -435,7 +435,7 @@
     <div class="brand">
       <div class="brand-icon" aria-hidden="true">S</div>
       <div>
-        <h1>Self-Service VPN</h1>
+        <h1>Stealth Tunnels</h1>
         <p>Manage your personal VPN devices, residential exit countries &amp; smart subscriptions</p>
       </div>
     </div>
@@ -631,7 +631,7 @@
 
   <footer class="footer">
     <span>Disabled by default for zero public exposure — bind to <code>127.0.0.1</code> behind TLS when enabled.</span>
-    <span>Powered by <strong>selfservicevpn-daemon</strong> (Rust)</span>
+    <span>Powered by <strong>stealthtunnels-daemon</strong> (Rust)</span>
   </footer>
 </div>
 
@@ -768,10 +768,10 @@
   function applyTheme(t) {
     document.documentElement.setAttribute('data-theme', t);
     themeBtn.textContent = t === 'light' ? 'Dark Mode' : 'Light Mode';
-    try { localStorage.setItem('ssvpn_theme', t); } catch (_) {}
+    try { localStorage.setItem('stealthtunnels_theme', t); } catch (_) {}
   }
   const savedTheme = (() => {
-    try { return localStorage.getItem('ssvpn_theme'); } catch (_) { return null; }
+    try { return localStorage.getItem('stealthtunnels_theme'); } catch (_) { return null; }
   })() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
   applyTheme(savedTheme);
   themeBtn.onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');

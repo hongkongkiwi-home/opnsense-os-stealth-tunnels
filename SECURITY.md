@@ -1,6 +1,6 @@
 # Security Policy
 
-Security is a core design goal of `os-selfservicevpn`. Thank you for helping keep users safe by reporting vulnerabilities responsibly.
+Security is a core design goal of `os-stealth-tunnels`. Thank you for helping keep users safe by reporting vulnerabilities responsibly.
 
 ## Supported Versions
 
@@ -16,7 +16,7 @@ Please **do not** open a public GitHub issue for suspected security vulnerabilit
 Instead, report privately using one of these channels:
 
 1. **GitHub Security Advisories** (preferred): Go to the repository's **Security** tab and click **Report a vulnerability**.
-2. **Email**: Contact `andy@starship.nexus` with the subject `[SECURITY] os-selfservicevpn: <short summary>`.
+2. **Email**: Contact `andy@starship.nexus` with the subject `[SECURITY] os-stealth-tunnels: <short summary>`.
 
 Include as much of the following as you can:
 
@@ -29,7 +29,7 @@ You can expect an initial acknowledgement within **72 hours** and a coordinated 
 
 ## Safe-by-Default Security Architecture
 
-`os-selfservicevpn` intentionally minimizes exposure out of the box:
+`os-stealth-tunnels` intentionally minimizes exposure out of the box:
 
 - **Self-Service Portal disabled by default**: Zero public HTTP listener when off. When enabled, bind to `127.0.0.1` behind a TLS reverse proxy (Caddy/HAProxy) and use OPNsense Local/TOTP authentication.
 - **Residential Router Mesh disabled by default**: Heartbeats are HMAC-SHA256 signed with anti-replay checks, and inbound mesh peers exit strictly via WAN to prevent routing loops.

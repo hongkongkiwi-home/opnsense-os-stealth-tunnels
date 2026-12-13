@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../src/opnsense/mvc/app/library/OPNsense/SelfServiceVPN/ExitNodeResolver.php';
-require_once __DIR__ . '/../src/opnsense/mvc/app/library/OPNsense/SelfServiceVPN/ConfigExporter.php';
+require_once __DIR__ . '/../src/opnsense/mvc/app/library/OPNsense/StealthTunnels/ExitNodeResolver.php';
+require_once __DIR__ . '/../src/opnsense/mvc/app/library/OPNsense/StealthTunnels/ConfigExporter.php';
 
-use OPNsense\SelfServiceVPN\ConfigExporter;
-use OPNsense\SelfServiceVPN\ExitNodeResolver;
+use OPNsense\StealthTunnels\ConfigExporter;
+use OPNsense\StealthTunnels\ExitNodeResolver;
 
 function assertTrue(bool $cond, string $msg): void
 {
@@ -136,7 +136,7 @@ $sbWithBackups = ConfigExporter::buildSingboxSubscription($general, [['client' =
 assertTrue(str_contains($sbWithBackups, '"Emergency-Backup"') && str_contains($sbWithBackups, 'CF-First [Emergency Backup]'), 'Sing-Box includes Emergency-Backup group and backup outbound');
 
 $surge = ConfigExporter::buildSurgeSubscription($general, [['client' => $c, 'exit_node' => $exitNodes['en-us']]], $backups);
-assertTrue(str_contains($surge, 'SelfService-VPN = select') && str_contains($surge, 'Auto-Fastest = url-test') && str_contains($surge, 'Emergency-Backup = fallback'), 'Surge has select/url-test/fallback groups');
+assertTrue(str_contains($surge, 'Stealth-Tunnels = select') && str_contains($surge, 'Auto-Fastest = url-test') && str_contains($surge, 'Emergency-Backup = fallback'), 'Surge has select/url-test/fallback groups');
 
 $qx = ConfigExporter::buildQuantumultXSubscription($general, [['client' => $c, 'exit_node' => $exitNodes['en-us']]], $backups);
 assertTrue(str_contains($qx, 'vless=') && str_contains($qx, 'trojan='), 'Quantumult X exports VLESS & Trojan lines');
@@ -189,13 +189,13 @@ $rSpill = ExitNodeResolver::resolveForClient($client, $exitNodesCap, $healthCong
 assertTrue($rSpill['outbound_tag'] === 'exit-uk-res' && $rSpill['failed_over'] === true, 'php resolver spills over from congested primary');
 
 // 7. Test OPNsense MVC API route resolution (case-sensitive + snake_case)
-$voltPath = __DIR__ . '/../src/opnsense/mvc/app/views/OPNsense/SelfServiceVPN/index.volt';
-$apiDir = __DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/SelfServiceVPN/Api';
+$voltPath = __DIR__ . '/../src/opnsense/mvc/app/views/OPNsense/StealthTunnels/index.volt';
+$apiDir = __DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/StealthTunnels/Api';
 $volt = file_get_contents($voltPath);
 assertTrue($volt !== false, 'read index.volt');
 $apiFiles = scandir($apiDir);
 assertTrue(is_array($apiFiles), 'scan Api controllers dir');
-preg_match_all('#/api/selfservicevpn/([a-zA-Z0-9_]+)/([a-zA-Z0-9_]+)#', $volt, $matches, PREG_SET_ORDER);
+preg_match_all('#/api/stealthtunnels/([a-zA-Z0-9_]+)/([a-zA-Z0-9_]+)#', $volt, $matches, PREG_SET_ORDER);
 assertTrue(count($matches) > 0, 'found api routes in index.volt');
 foreach ($matches as $m) {
     $controllerSeg = $m[1];
@@ -247,7 +247,7 @@ assertTrue(str_contains($awgCps, 'I1 = <b 0xc0ffee>'), 'AWG conf emits I1');
 $xhttpUri = ConfigExporter::buildVlessXhttpUri($genExt, $c);
 assertTrue(str_contains($xhttpUri, 'type=xhttp') && str_contains($xhttpUri, 'path=%2Fxhttp'), 'VLESS XHTTP URI generated');
 $clashPreset = ConfigExporter::buildClashSubscription($genExt, [['client' => $c, 'exit_node' => null]]);
-assertTrue(str_contains($clashPreset, 'rule-providers:') && str_contains($clashPreset, 'RULE-SET,openai,SelfService-VPN') && str_contains($clashPreset, 'RULE-SET,adblock,REJECT'), 'clash attaches preset rule lists');
+assertTrue(str_contains($clashPreset, 'rule-providers:') && str_contains($clashPreset, 'RULE-SET,openai,Stealth-Tunnels') && str_contains($clashPreset, 'RULE-SET,adblock,REJECT'), 'clash attaches preset rule lists');
 $sbPreset = ConfigExporter::buildSingboxSubscription($genExt, [['client' => $c, 'exit_node' => null]]);
 assertTrue(str_contains($sbPreset, 'openai.json') && str_contains($sbPreset, 'adblock.json'), 'sing-box attaches preset rule sets');
 
@@ -268,14 +268,14 @@ assertTrue(ExitNodeResolver::userCanUseRoutingProfile(['allow_routing_profiles' 
 assertTrue(ExitNodeResolver::userCanUseRoutingProfile(['allow_routing_profiles' => '0', 'allowed_routing_profiles' => ''], 'rp-1', $profilesTest) === false, 'user blocked when allow_routing_profiles=0');
 
 // 8. Validate User & Client XML schema additions for Users -> Devices & Unattached Devices
-$userXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/models/OPNsense/SelfServiceVPN/User.xml');
+$userXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/models/OPNsense/StealthTunnels/User.xml');
 assertTrue($userXml !== false && isset($userXml->items->users->user->expiry_date), 'User.xml defines expiry_date');
 assertTrue(isset($userXml->items->users->user->default_exit_node), 'User.xml defines default_exit_node');
 assertTrue((string)$userXml->items->users->user->default_exit_node['type'] === 'ModelRelationField', 'User.xml default_exit_node is ModelRelationField');
-$clientXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/models/OPNsense/SelfServiceVPN/Client.xml');
+$clientXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/models/OPNsense/StealthTunnels/Client.xml');
 assertTrue($clientXml !== false && isset($clientXml->items->clients->client->owner_user), 'Client.xml defines owner_user');
 assertTrue((string)$clientXml->items->clients->client->owner_user->Required === 'N', 'Client.xml owner_user is optional for unattached devices');
-$dialogUserXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/SelfServiceVPN/forms/dialogUser.xml');
+$dialogUserXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/StealthTunnels/forms/dialogUser.xml');
 assertTrue($dialogUserXml !== false, 'dialogUser.xml is well-formed XML');
 $dialogUserIds = [];
 foreach ($dialogUserXml->field as $f) {
@@ -285,7 +285,7 @@ foreach ($dialogUserXml->field as $f) {
 }
 assertTrue(in_array('user.expiry_date', $dialogUserIds, true), 'dialogUser.xml exposes user.expiry_date');
 assertTrue(in_array('user.default_exit_node', $dialogUserIds, true), 'dialogUser.xml exposes user.default_exit_node');
-$dialogClientXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/SelfServiceVPN/forms/dialogClient.xml');
+$dialogClientXml = simplexml_load_file(__DIR__ . '/../src/opnsense/mvc/app/controllers/OPNsense/StealthTunnels/forms/dialogClient.xml');
 assertTrue($dialogClientXml !== false, 'dialogClient.xml is well-formed XML');
 
 // Regression: overlapping client fallback must not truncate downstream node fallbacks

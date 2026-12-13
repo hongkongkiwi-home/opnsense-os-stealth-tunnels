@@ -18,9 +18,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub const DEFAULT_INVITES_FILE: &str = "/var/db/selfservicevpn_mesh_invites.json";
+pub const DEFAULT_INVITES_FILE: &str = "/var/db/stealthtunnels_mesh_invites.json";
 const MESH_MANAGE_PHP: &str =
-    "/usr/local/opnsense/scripts/OPNsense/SelfServiceVPN/mesh_manage.php";
+    "/usr/local/opnsense/scripts/OPNsense/StealthTunnels/mesh_manage.php";
 const INVITE_TTL_SECS: u64 = 900; // 15 minutes
 const REPLAY_WINDOW_SECS: u64 = 60;
 const MAX_CONCURRENT_CONNS: usize = 32;
@@ -334,14 +334,14 @@ fn validate_mesh_url(url: &str) -> Result<(), String> {
 
 pub fn encode_invite_token(payload: &MeshInvitePayload) -> Result<String, String> {
     let json = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
-    Ok(format!("ssvpn-mesh://{}", B64URL.encode(json)))
+    Ok(format!("stealthtunnels-mesh://{}", B64URL.encode(json)))
 }
 
 pub fn decode_invite_token(token: &str) -> Result<MeshInvitePayload, String> {
     let body = token
         .trim()
-        .strip_prefix("ssvpn-mesh://")
-        .ok_or_else(|| "Invite token must start with ssvpn-mesh://".to_string())?;
+        .strip_prefix("stealthtunnels-mesh://")
+        .ok_or_else(|| "Invite token must start with stealthtunnels-mesh://".to_string())?;
     let raw = B64URL
         .decode(body)
         .map_err(|e| format!("Invalid base64url invite token: {}", e))?;
@@ -350,7 +350,7 @@ pub fn decode_invite_token(token: &str) -> Result<MeshInvitePayload, String> {
 
 fn audit_log(msg: &str) {
     let _ = Command::new("logger")
-        .args(["-t", "selfservicevpn", "-p", "local0.info", msg])
+        .args(["-t", "stealthtunnels", "-p", "local0.info", msg])
         .status();
 }
 

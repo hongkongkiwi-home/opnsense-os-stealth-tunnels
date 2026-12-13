@@ -1,0 +1,87 @@
+<model>
+    <mount>//OPNsense/StealthTunnels/backupservers</mount>
+    <description>Stealth Tunnels Emergency / Backup Cloudflare CDN Servers</description>
+    <version>1.0.0</version>
+    <items>
+        <backupservers>
+            <backupserver type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="TextField">
+                    <Required>Y</Required>
+                    <mask>/^[a-zA-Z0-9._\-\s\(\)]{1,64}$/</mask>
+                </name>
+                <provider_type type="OptionField">
+                    <Default>cloudflare_ws</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <cloudflare_ws>Cloudflare CDN (VLESS + WebSocket + TLS)</cloudflare_ws>
+                        <cloudflare_grpc>Cloudflare CDN (VLESS + gRPC + TLS)</cloudflare_grpc>
+                        <trojan_ws>Cloudflare CDN (Trojan + WebSocket + TLS)</trojan_ws>
+                        <custom_uri>Custom Emergency URI (VLESS / Trojan / Hysteria2)</custom_uri>
+                    </OptionValues>
+                </provider_type>
+                <address type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </address>
+                <port type="PortField">
+                    <Default>443</Default>
+                    <Required>Y</Required>
+                </port>
+                <host type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </host>
+                <path type="TextField">
+                    <Default>/?ed=2048</Default>
+                    <Required>N</Required>
+                </path>
+                <uuid type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </uuid>
+                <tls type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </tls>
+                <fingerprint type="OptionField">
+                    <Default>chrome</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <chrome>chrome</chrome>
+                        <firefox>firefox</firefox>
+                        <safari>safari</safari>
+                        <ios>ios</ios>
+                        <edge>edge</edge>
+                        <randomized>randomized</randomized>
+                    </OptionValues>
+                </fingerprint>
+                <alpn type="TextField">
+                    <Default>h2,http/1.1</Default>
+                    <Required>N</Required>
+                </alpn>
+                <custom_uri type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </custom_uri>
+                <priority type="IntegerField">
+                    <Default>900</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>999</MaximumValue>
+                    <Required>Y</Required>
+                </priority>
+                <allow_self_service type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </allow_self_service>
+                <notes type="TextField">
+                    <Default></Default>
+                    <Required>N</Required>
+                </notes>
+            </backupserver>
+        </backupservers>
+    </items>
+</model>

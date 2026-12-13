@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn parse_xray_file_keeps_primary_port_dedupes_and_skips_mesh() {
-        let path = format!("/tmp/ssvpn_test_xray_{}.json", std::process::id());
+        let path = format!("/tmp/stealthtunnels_test_xray_{}.json", std::process::id());
         let doc = json!({
             "inbounds": [
                 {

@@ -1,0 +1,57 @@
+#!/bin/sh
+# PROVIDE: stealthtunnels
+# REQUIRE: LOGIN NETWORKING configd
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="stealthtunnels"
+rcvar="stealthtunnels_enable"
+load_rc_config "$name"
+
+: ${stealthtunnels_enable:="NO"}
+
+pidfile="/var/run/stealthtunnels-daemon.pid"
+procname="/usr/local/bin/stealthtunnels-daemon"
+command="/usr/sbin/daemon"
+command_args="-f -p ${pidfile} -T ${name} ${procname} serve"
+start_precmd="stealthtunnels_prestart"
+stop_cmd="stealthtunnels_stop"
+status_cmd="stealthtunnels_status"
+
+stealthtunnels_prestart() {
+    if [ ! -x "${procname}" ]; then
+        warn "${procname} not found or not executable"
+        return 1
+    fi
+    if [ "${STEALTHTUNNELS_SKIP_RECONFIGURE:-0}" != "1" ]; then
+        "${procname}" reconfigure >/dev/null 2>&1 || true
+    fi
+}
+
+stealthtunnels_stop() {
+    if [ -f "${pidfile}" ]; then
+        PID=$(cat "${pidfile}" 2>/dev/null || true)
+        if [ -n "${PID}" ] && kill -0 "${PID}" 2>/dev/null; then
+            kill -TERM "${PID}" 2>/dev/null || true
+            wait_for_pids "${PID}" 2>/dev/null || true
+        fi
+        rm -f "${pidfile}"
+    else
+        pkill -TERM -f "${procname} serve" 2>/dev/null || true
+    fi
+}
+
+stealthtunnels_status() {
+    if [ -f "${pidfile}" ]; then
+        PID=$(cat "${pidfile}" 2>/dev/null || true)
+        if [ -n "${PID}" ] && kill -0 "${PID}" 2>/dev/null; then
+            echo "${name} is running as pid ${PID}."
+            return 0
+        fi
+    fi
+    echo "${name} is not running."
+    return 1
+}
+
+run_rc_command "$1"

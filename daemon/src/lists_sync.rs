@@ -88,7 +88,7 @@ fn meta_path(lists_dir: &str) -> PathBuf {
 
 pub fn load_sync_meta(lists_dir: &str) -> BTreeMap<String, SyncMetaEntry> {
     let p = if lists_dir == DEFAULT_LISTS_DIR {
-        PathBuf::from("/var/db/selfservicevpn/lists_meta.json")
+        PathBuf::from("/var/db/stealthtunnels/lists_meta.json")
     } else {
         Path::new(lists_dir).join("lists_meta.json")
     };
@@ -100,7 +100,7 @@ pub fn load_sync_meta(lists_dir: &str) -> BTreeMap<String, SyncMetaEntry> {
 
 pub fn save_sync_meta(lists_dir: &str, meta: &BTreeMap<String, SyncMetaEntry>) -> Result<(), String> {
     let p = if lists_dir == DEFAULT_LISTS_DIR {
-        PathBuf::from("/var/db/selfservicevpn/lists_meta.json")
+        PathBuf::from("/var/db/stealthtunnels/lists_meta.json")
     } else {
         let _ = meta_path(lists_dir);
         Path::new(lists_dir).join("lists_meta.json")
@@ -645,7 +645,7 @@ fn fetch_url_curl(url: &str) -> Result<String, String> {
             "--max-filesize",
             &MAX_FETCH_BYTES.to_string(),
             "-A",
-            "opnsense-os-selfservice-vpn/1.0",
+            "opnsense-os-stealth-tunnels/1.0",
             url.trim(),
         ])
         .output()

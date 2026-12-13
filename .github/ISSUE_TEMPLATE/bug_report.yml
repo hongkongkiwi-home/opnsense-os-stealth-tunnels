@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug, regression, or unexpected behavior in os-selfservicevpn.
+description: Report a bug, regression, or unexpected behavior in os-stealth-tunnels.
 title: "fix: "
 labels: ["bug"]
 body:
@@ -27,7 +27,7 @@ body:
       label: Component
       options:
         - OPNsense Admin UI / MVC
-        - Rust daemon (selfservicevpn-daemon)
+        - Rust daemon (stealthtunnels-daemon)
         - VLESS + Reality (Xray)
         - Hysteria2 / Salamander / mport
         - AmneziaWG / Anti-DPI
@@ -44,7 +44,7 @@ body:
     attributes:
       label: Steps to Reproduce
       placeholder: |
-        1. Go to VPN → Self-Service VPN → ...
+        1. Go to VPN → Stealth Tunnels → ...
         2. Enable ...
         3. Click ...
     validations:

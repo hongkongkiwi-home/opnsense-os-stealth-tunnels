@@ -873,7 +873,7 @@ pub fn build_clash_yaml(
         out.push_str(&p);
         out.push('\n');
     }
-    out.push_str("\nproxy-groups:\n  - name: \"SelfService-VPN\"\n    type: select\n    proxies:\n");
+    out.push_str("\nproxy-groups:\n  - name: \"Stealth-Tunnels\"\n    type: select\n    proxies:\n");
     if !all_names.is_empty() {
         out.push_str("      - \"Auto-Failover\"\n");
     }
@@ -927,14 +927,14 @@ pub fn build_clash_yaml(
         let target = if is_adblock_list_id(id) {
             "REJECT"
         } else {
-            "SelfService-VPN"
+            "Stealth-Tunnels"
         };
         out.push_str(&format!("  - RULE-SET,{},{}\n", id, target));
     }
     if g.sub_routing_profile == "cn_whitelist" {
         out.push_str("  - GEOIP,PRIVATE,DIRECT,no-resolve\n  - GEOSITE,CN,DIRECT\n  - GEOIP,CN,DIRECT,no-resolve\n");
     }
-    out.push_str("  - MATCH,SelfService-VPN\n");
+    out.push_str("  - MATCH,Stealth-Tunnels\n");
     out
 }
 
@@ -1162,7 +1162,7 @@ pub fn build_singbox_subscription(
 
     let mut all_outbounds = vec![json!({
         "type": "selector",
-        "tag": "SelfService-VPN",
+        "tag": "Stealth-Tunnels",
         "outbounds": selector_outbounds
     })];
     if !all_tags.is_empty() {
@@ -1208,7 +1208,7 @@ pub fn build_singbox_subscription(
         if is_adblock_list_id(id) {
             rules.push(json!({ "rule_set": [id], "action": "reject" }));
         } else {
-            rules.push(json!({ "rule_set": [id], "outbound": "SelfService-VPN" }));
+            rules.push(json!({ "rule_set": [id], "outbound": "Stealth-Tunnels" }));
         }
     }
     rules.push(json!({ "ip_is_private": true, "outbound": "direct" }));
@@ -1225,7 +1225,7 @@ pub fn build_singbox_subscription(
                 "type": "remote",
                 "format": "source",
                 "url": url,
-                "download_detour": "SelfService-VPN"
+                "download_detour": "Stealth-Tunnels"
             }));
         }
     }
@@ -1235,14 +1235,14 @@ pub fn build_singbox_subscription(
             "type": "remote",
             "format": "binary",
             "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs",
-            "download_detour": "SelfService-VPN"
+            "download_detour": "Stealth-Tunnels"
         }));
         rule_sets.push(json!({
             "tag": "geoip-cn",
             "type": "remote",
             "format": "binary",
             "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
-            "download_detour": "SelfService-VPN"
+            "download_detour": "Stealth-Tunnels"
         }));
     }
 
@@ -1250,7 +1250,7 @@ pub fn build_singbox_subscription(
         "outbounds": all_outbounds,
         "route": {
             "rules": rules,
-            "final": "SelfService-VPN"
+            "final": "Stealth-Tunnels"
         }
     });
     if !rule_sets.is_empty() {
@@ -1260,7 +1260,7 @@ pub fn build_singbox_subscription(
     if g.sub_routing_profile == "cn_whitelist" {
         doc["dns"] = json!({
             "servers": [
-                { "tag": "dns-remote", "address": "https://cloudflare-dns.com/dns-query", "detour": "SelfService-VPN" },
+                { "tag": "dns-remote", "address": "https://cloudflare-dns.com/dns-query", "detour": "Stealth-Tunnels" },
                 { "tag": "dns-cn", "address": "https://223.5.5.5/dns-query", "detour": "direct" }
             ],
             "rules": [
@@ -1363,7 +1363,7 @@ pub fn build_surge_subscription(
     }
     sel.extend(all_names.clone());
     sel.push("DIRECT".to_string());
-    lines.push(format!("SelfService-VPN = select, {}", sel.join(", ")));
+    lines.push(format!("Stealth-Tunnels = select, {}", sel.join(", ")));
 
     if !all_names.is_empty() {
         lines.push(format!(
@@ -1392,7 +1392,7 @@ pub fn build_surge_subscription(
         lines.push("GEOIP,LAN,DIRECT".to_string());
         lines.push("GEOIP,CN,DIRECT".to_string());
     }
-    lines.push("FINAL,SelfService-VPN".to_string());
+    lines.push("FINAL,Stealth-Tunnels".to_string());
     lines.join("\n") + "\n"
 }
 

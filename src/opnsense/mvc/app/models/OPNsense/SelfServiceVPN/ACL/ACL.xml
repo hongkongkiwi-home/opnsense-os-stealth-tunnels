@@ -1,9 +1,0 @@
-<acl>
-    <page-vpn-selfservicevpn>
-        <name>VPN: Self-Service VPN</name>
-        <patterns>
-            <pattern>ui/selfservicevpn/*</pattern>
-            <pattern>api/selfservicevpn/*</pattern>
-        </patterns>
-    </page-vpn-selfservicevpn>
-</acl>

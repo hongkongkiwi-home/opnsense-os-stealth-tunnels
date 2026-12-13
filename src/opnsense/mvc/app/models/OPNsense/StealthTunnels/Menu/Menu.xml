@@ -1,0 +1,11 @@
+<menu>
+    <VPN>
+        <StealthTunnels VisibleName="Stealth Tunnels" cssClass="fa fa-shield fa-fw">
+            <Overview VisibleName="Overview" url="/ui/stealthtunnels/index" Order="10"/>
+            <Clients VisibleName="Clients &amp; Users" url="/ui/stealthtunnels/index/clients" Order="20"/>
+            <Routing VisibleName="Routing &amp; Exits" url="/ui/stealthtunnels/index/routing" Order="30"/>
+            <Settings VisibleName="Settings" url="/ui/stealthtunnels/index/settings" Order="40"/>
+            <Diagnostics VisibleName="Diagnostics &amp; Logs" url="/ui/stealthtunnels/index/diagnostics" Order="50"/>
+        </StealthTunnels>
+    </VPN>
+</menu>

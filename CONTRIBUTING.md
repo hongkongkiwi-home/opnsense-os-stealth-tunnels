@@ -1,6 +1,6 @@
-# Contributing to OPNsense Self-Service VPN
+# Contributing to OPNsense Stealth Tunnels
 
-Thanks for your interest in improving `os-selfservicevpn`! Every bug report, documentation fix, test case, and pull request helps make this plugin stronger for the OPNsense community.
+Thanks for your interest in improving `os-stealth-tunnels`! Every bug report, documentation fix, test case, and pull request helps make this plugin stronger for the OPNsense community.
 
 ## Ways to Contribute
 
@@ -14,7 +14,7 @@ Thanks for your interest in improving `os-selfservicevpn`! Every bug report, doc
 | Path | Description |
 | --- | --- |
 | `src/` | Thin OPNsense MVC plugin (PHP controllers, XML models/forms/ACLs/menus, Volt UI, `configd` actions). |
-| `daemon/` | Lightweight Rust daemon (`selfservicevpn-daemon`, ~2–4 MB RSS) handling config rendering, exit-node health probes, failover, mesh heartbeats, Self-Service Portal, and `/sub/:token` endpoints. |
+| `daemon/` | Lightweight Rust daemon (`stealthtunnels-daemon`, ~2–4 MB RSS) handling config rendering, exit-node health probes, failover, mesh heartbeats, Self-Service Portal, and `/sub/:token` endpoints. |
 | `scripts/` | Cross-compilation (`build-freebsd.sh`), `.pkg` staging (`build-pkg.sh`), SSH deploy (`deploy.sh`), and installers (`install.sh`, `install-cores.sh`). |
 | `tests/` | PHP unit tests (`php_unit_test.php`). |
 | `.github/` | CI workflow (`release.yml`), issue forms, and PR template. |
@@ -25,7 +25,7 @@ Thanks for your interest in improving `os-selfservicevpn`! Every bug report, doc
 
 - **Rust** (`rustup` stable toolchain) for `daemon/`
 - **PHP 8.x** CLI for syntax checks and unit tests
-- Optional: **FreeBSD 14.4 sysroot** (auto-cached by `./scripts/build-freebsd.sh`) for cross-compiling `selfservicevpn-daemon-freebsd-amd64`
+- Optional: **FreeBSD 14.4 sysroot** (auto-cached by `./scripts/build-freebsd.sh`) for cross-compiling `stealthtunnels-daemon-freebsd-amd64`
 
 ### Run Checks & Tests
 
@@ -46,7 +46,7 @@ No Docker or Zig required on macOS/Linux (uses `rustup`, bundled `rust-lld`, and
 
 ```sh
 ./scripts/build-freebsd.sh
-# Output: dist/selfservicevpn-daemon-freebsd-amd64
+# Output: dist/stealthtunnels-daemon-freebsd-amd64
 ```
 
 ### Build the Native FreeBSD `.pkg`

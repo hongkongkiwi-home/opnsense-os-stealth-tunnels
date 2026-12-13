@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="OPNsense Self-Service VPN" width="100%" />
+<img src="docs/images/banner.png" alt="OPNsense Stealth Tunnels" width="100%" />
 
-# OPNsense Self-Service VPN (`os-selfservicevpn`)
+# OPNsense Stealth Tunnels (`os-stealth-tunnels`)
 
 **Unified OPNsense plugin & lightweight Rust daemon for VLESS+Reality, Hysteria2, AmneziaWG, residential exit-node failover, anti-censorship subscriptions, and self-service client management.**
 
 <p>
-  <a href="https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/actions/workflows/release.yml"><img src="https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/actions/workflows/release.yml/badge.svg" alt="CI Status" /></a>
+  <a href="https://github.com/hongkongkiwi/opnsense-os-stealth-tunnels/actions/workflows/release.yml"><img src="https://github.com/hongkongkiwi/opnsense-os-stealth-tunnels/actions/workflows/release.yml/badge.svg" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--2--Clause-blue.svg" alt="License: BSD-2-Clause" /></a>
   <img src="https://img.shields.io/badge/OPNsense-24%20%2F%2025%20%2F%2026-D94F00.svg" alt="OPNsense 24 / 25 / 26" />
   <img src="https://img.shields.io/badge/FreeBSD-14%20amd64-AB2B28.svg" alt="FreeBSD 14 amd64" />
@@ -30,13 +30,13 @@
 
 ---
 
-## Why `os-selfservicevpn`?
+## Why `os-stealth-tunnels`?
 
 Running modern anti-censorship VPN stacks on OPNsense usually means juggling scattered config files across Xray, Hysteria2, and AmneziaWG, writing brittle failover scripts, and manually exporting client configs.
 
-**`os-selfservicevpn`** unifies everything inside a native OPNsense plugin backed by a compact **Rust daemon (~2–4 MB RSS)**:
+**`os-stealth-tunnels`** unifies everything inside a native OPNsense plugin backed by a compact **Rust daemon (~2–4 MB RSS)**:
 
-- **Native OPNsense citizen**: Lives under **VPN → Self-Service VPN**, persists cleanly in `/conf/config.xml` (automatically included in OPNsense backups), and respects OPNsense RBAC ACLs.
+- **Native OPNsense citizen**: Lives under **VPN → Stealth Tunnels**, persists cleanly in `/conf/config.xml` (automatically included in OPNsense backups), and respects OPNsense RBAC ACLs.
 - **One client, three protocols**: Enable VLESS+Reality, Hysteria2, and AmneziaWG on a single client record with shared quotas, expiry dates, and exit-node routing.
 - **Resilient anti-censorship defaults**: Non-443 Reality fallback (`2053`), Hysteria2 Salamander + UDP port hopping (`mport`), AmneziaWG anti-DPI randomization, residential exit-node failover with 90% spillover, and a 1-click **Censorship Audit**.
 - **Safe by default**: The End-User Self-Service Portal, Residential Router Mesh, IPv6 Dual-Stack, and Emergency Backup Cloudflare servers are all disabled or opt-in until explicitly enabled.
@@ -48,7 +48,7 @@ Running modern anti-censorship VPN stacks on OPNsense usually means juggling sca
 > The showcase visuals below illustrate the control plane, export modal, and self-service portal layout.
 
 ### OPNsense Admin Dashboard
-Native **VPN → Self-Service VPN** control plane with a dedicated **Status** tab (6 service/traffic cards with per-core Start/Restart/Stop controls, First-Run Setup Checklist, inline **Censorship Audit**, and inline **Live Service Logs**), a clean minimal header bar (`Advanced`, `Refresh`, `Apply & Reload Services`), **Advanced** toggle (showing `Backup Servers`, `Preset Rule Lists`, and advanced tuning fields on demand), **Mesh Network** tab gating (visible only when `mesh_enabled` is enabled), protocol badges, traffic quota bars, active residential exit routes with clickable health detail modal, bulk client actions, and instant QR/Reset/Token-Rotate actions. An **OPNsense Dashboard Widget** (`SelfServiceVPN`) is also included.
+Native **VPN → Stealth Tunnels** control plane with a dedicated **Status** tab (6 service/traffic cards with per-core Start/Restart/Stop controls, First-Run Setup Checklist, inline **Censorship Audit**, and inline **Live Service Logs**), a clean minimal header bar (`Advanced`, `Refresh`, `Apply & Reload Services`), **Advanced** toggle (showing `Backup Servers`, `Preset Rule Lists`, and advanced tuning fields on demand), **Mesh Network** tab gating (visible only when `mesh_enabled` is enabled), protocol badges, traffic quota bars, active residential exit routes with clickable health detail modal, bulk client actions, and instant QR/Reset/Token-Rotate actions. An **OPNsense Dashboard Widget** (`StealthTunnels`) is also included.
 
 ![OPNsense Admin Dashboard](docs/images/admin-dashboard.png)
 
@@ -76,10 +76,10 @@ Real-time anti-censorship posture checks alongside upstream residential exit-nod
 - **AmneziaWG (Anti-DPI WireGuard)** — 1-click randomizer for `Jc/Jmin/Jmax/S1/S2/H1`–`H4`, optional **AWG 1.5/2.0 CPS packets (`I1`–`I5`)**, plain WireGuard `.conf` export (`?format=wg`), zero-downtime `awg syncconf`, and optional Xray transparent exit-node bridge.
 - **Preset Rule Lists Attachment** — Inject selected catalog IDs (`sub_preset_lists`, e.g., `openai,netflix,adblock`) into generated Clash `rule-providers` and Sing-Box `route.rule_set` profiles.
 - **Self-Service Portal UX** — Aggregate user quota & per-device TX/RX + `last_seen`, post-creation Edit Device modal, All-Devices token rotation, one-tap app deep-links (`Shadowrocket`, `Clash`, `Sing-Box`, `Hiddify`, `Surge`, `Loon`), and collapsible Quick Setup Guide.
-- **Clean Uninstall** — Run `sh scripts/uninstall.sh` (or `--purge` to remove `/var/db/selfservicevpn_*`).
+- **Clean Uninstall** — Run `sh scripts/uninstall.sh` (or `--purge` to remove `/var/db/stealthtunnels_*`).
 - **Residential / Country Exit Nodes** — SOCKS5/HTTP upstreams with per-client routing, IPv4-only / IPv6-only / Dual-Stack family-aware routing, connection & bandwidth caps with **90% graceful spillover + PF state caps**, hysteresis health checks, automatic failover chains, and strict kill-switch + UDP leak guard (`fallback_then_block` / `fallback_then_direct` / `direct_only`).
 - **IPv4 + IPv6 Dual-Stack** — Safe IPv4-only default when a router lacks IPv6, with a 1-checkbox Dual-Stack upgrade and RFC 3986 IPv6 URI bracketing.
-- **Residential Router Mesh** *(opt-in)* — Off by default; 1-click invite/pair via `ssvpn-mesh://` tokens, HMAC-SHA256 signed heartbeats with anti-replay protection, and strict anti-loop Xray routing so inbound mesh peers always exit via WAN.
+- **Residential Router Mesh** *(opt-in)* — Off by default; 1-click invite/pair via `stealthtunnels-mesh://` tokens, HMAC-SHA256 signed heartbeats with anti-replay protection, and strict anti-loop Xray routing so inbound mesh peers always exit via WAN.
 - **Emergency Backup Cloudflare Servers** *(opt-in)* — Fallback tier across VLESS+WS+TLS, VLESS+gRPC+TLS, Trojan+WS+TLS, or custom URIs, isolated in `Emergency-Backup` so they are never preferred over primary nodes in `Auto-Fastest`.
 - **Anti-Censorship & Smart Subscriptions** — `/sub/<token>` & `/sub?token=<token>` with User-Agent auto-detection, `Auto-Failover` (`fallback`) + `Auto-Fastest` (`url-test`) groups, **CN-Whitelist + split-horizon encrypted DoH**, **direct QUIC (UDP/443) blocking**, `Subscription-Userinfo` headers, and a **1-click Censorship Audit** panel in the **Status** tab.
 - **Quota & Expiry Enforcement + Live Stats** — Per-client traffic accounting across Xray, Hysteria2, and AmneziaWG with online/idle status, progress bars, automatic enforcement, and 1-click counter reset.
@@ -124,7 +124,7 @@ flowchart LR
   subgraph OPNsense["OPNsense Router (FreeBSD 14 amd64)"]
     GUI["OPNsense Admin UI (PHP / Volt / XML)"]
     ConfigXML["/conf/config.xml"]
-    Daemon["selfservicevpn-daemon (Rust, ~2-4 MB RSS)"]
+    Daemon["stealthtunnels-daemon (Rust, ~2-4 MB RSS)"]
     PF["PF Anchor (mport / state caps / leak guard)"]
 
     subgraph Cores["VPN Core Engines"]
@@ -159,13 +159,13 @@ flowchart LR
 | Component | Language | Responsibility |
 | --- | --- | --- |
 | **OPNsense Admin UI & Models** (`src/opnsense/mvc/...`) | PHP / XML / Volt | Native sidebar menu, `/conf/config.xml` persistence (backed up with OPNsense), RBAC ACLs, 7-tab dashboard, preset catalog browser, and 10-format QR export modal |
-| **`selfservicevpn-daemon`** (`daemon/`) | **Rust** (~2–4 MB RSS) | Renders Xray JSON, Hysteria2 YAML, AmneziaWG `.conf`, and PF anchor rules; runs SOCKS5/HTTP health probes & failover; enforces quotas/expiry; serves `/sub/:token`, Mesh API, Preset Lists, and the toggleable Self-Service Portal; scans live configs for 1-click import |
+| **`stealthtunnels-daemon`** (`daemon/`) | **Rust** (~2–4 MB RSS) | Renders Xray JSON, Hysteria2 YAML, AmneziaWG `.conf`, and PF anchor rules; runs SOCKS5/HTTP health probes & failover; enforces quotas/expiry; serves `/sub/:token`, Mesh API, Preset Lists, and the toggleable Self-Service Portal; scans live configs for 1-click import |
 
 ---
 
 ## Supported Protocols & Smart Subscriptions
 
-Point any supported client to `/sub/<token>` or `/sub?token=<token>`, and `selfservicevpn-daemon` automatically detects the client's `User-Agent` — or append an explicit suffix or `?format=` parameter:
+Point any supported client to `/sub/<token>` or `/sub?token=<token>`, and `stealthtunnels-daemon` automatically detects the client's `User-Agent` — or append an explicit suffix or `?format=` parameter:
 
 | Client / Format | Explicit Suffix | Query Param | Notes |
 | --- | --- | --- | --- |
@@ -199,7 +199,7 @@ Download or subscribe to curated GeoIP and split-tunnel rule lists aggregated fr
 | **Cloud & Tech Giants (`cloud-dev`)** | `github`, `google`, `apple`, `microsoft`, `cloudflare` (CIDRs + domains), `aws` |
 
 - **GitHub Raw Mirror** (updated weekly via GitHub Actions on the `lists` branch):
-  `https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/lists/<format>/<category>/<id>.<ext>`
+  `https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists/<format>/<category>/<id>.<ext>`
 - **Self-Service Portal / Daemon API**:
   `GET /api/lists` and `GET /lists/<category>/<id>?format=<fmt>&policy=<POL>&download=1`
 
@@ -213,7 +213,7 @@ Choose the method that matches your workflow:
 
 ### Option A — Deploy from macOS / Linux over SSH *(recommended; zero Rust toolchain needed on router)*
 
-Cross-compiles `selfservicevpn-daemon` for FreeBSD 14 amd64 (using `rustup` + `rust-lld` + a cached minimal FreeBSD sysroot), syncs `src/` to `/usr/local/`, restarts `configd`/`webgui`, and starts the daemon:
+Cross-compiles `stealthtunnels-daemon` for FreeBSD 14 amd64 (using `rustup` + `rust-lld` + a cached minimal FreeBSD sysroot), syncs `src/` to `/usr/local/`, restarts `configd`/`webgui`, and starts the daemon:
 
 ```sh
 ./scripts/deploy.sh root@192.168.30.1
@@ -230,12 +230,12 @@ ssh root@192.168.30.1 'sh -s' < scripts/install-cores.sh
 ### Option B — 1-Line Installer *(run directly on OPNsense as root)*
 
 ```sh
-fetch -o - https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-selfservice-vpn/main/scripts/install.sh | sh
+fetch -o - https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/scripts/install.sh | sh
 ```
 
-> **Note:** `dist/` is gitignored, so GitHub's `main.tar.gz` source archive does not contain a prebuilt binary. If `dist/selfservicevpn-daemon-freebsd-amd64` is absent, `install.sh` falls back to `cargo build --release` on the OPNsense host (requires `pkg install -y rust`), or you can copy the `selfservicevpn-daemon-freebsd-amd64` artifact from [GitHub Actions](https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/actions/workflows/release.yml) into `/usr/local/bin/selfservicevpn-daemon`.
+> **Note:** `dist/` is gitignored, so GitHub's `main.tar.gz` source archive does not contain a prebuilt binary. If `dist/stealthtunnels-daemon-freebsd-amd64` is absent, `install.sh` falls back to `cargo build --release` on the OPNsense host (requires `pkg install -y rust`), or you can copy the `stealthtunnels-daemon-freebsd-amd64` artifact from [GitHub Actions](https://github.com/hongkongkiwi/opnsense-os-stealth-tunnels/actions/workflows/release.yml) into `/usr/local/bin/stealthtunnels-daemon`.
 
-### Option C — Build a Native FreeBSD `.pkg` (`os-selfservicevpn-1.0.0.pkg`)
+### Option C — Build a Native FreeBSD `.pkg` (`os-stealth-tunnels-1.0.0.pkg`)
 
 First build the FreeBSD binary (`./scripts/build-freebsd.sh`), then run `build-pkg.sh`:
 
@@ -244,11 +244,11 @@ First build the FreeBSD binary (`./scripts/build-freebsd.sh`), then run `build-p
 ./scripts/build-pkg.sh
 ```
 
-Running `build-pkg.sh` on FreeBSD emits `dist/os-selfservicevpn-1.0.0.pkg`; running it on macOS/Linux stages the manifest and file tree under `dist/pkg-stage`.
+Running `build-pkg.sh` on FreeBSD emits `dist/os-stealth-tunnels-1.0.0.pkg`; running it on macOS/Linux stages the manifest and file tree under `dist/pkg-stage`.
 
 ### Post-Install Setup
 
-Open **OPNsense GUI → VPN → Self-Service VPN**:
+Open **OPNsense GUI → VPN → Stealth Tunnels**:
 
 1. **Bootstrap or import existing configs:** Under **Server & Portal Settings**, click **Install / Update Core Binaries** if Xray/Hysteria2/AmneziaWG aren't installed yet, or **Import Live Config (`/usr/local/etc`)** to pull existing configs into OPNsense `config.xml`.
 2. **Generate keys & obfuscation:** Use the **Key & Anti-DPI Generators** toolbar (`Reality Keypair + ShortID`, `Salamander Password`, `AWG Server Keypair`, `Randomize AWG Obfuscation`), enter your **Public Host**, and click **Save General Settings & Apply**.
@@ -304,24 +304,24 @@ Run these diagnostics directly on the OPNsense host over SSH:
 
 ```sh
 # Run the full censorship & core binary audit
-selfservicevpn-daemon audit
+stealthtunnels-daemon audit
 
 # Check live daemon stats (running cores, online clients, exit node health)
-selfservicevpn-daemon stats
+stealthtunnels-daemon stats
 
 # Probe all configured upstream exit nodes immediately
-selfservicevpn-daemon healthcheck
+stealthtunnels-daemon healthcheck
 
 # Dry-run config rendering without writing /usr/local/etc files
-selfservicevpn-daemon reconfigure --dry-run
+stealthtunnels-daemon reconfigure --dry-run
 
 # Inspect PF anchor rules (Hysteria2 mport redirects, state caps, leak guards)
-pfctl -a selfservicevpn -sr
-pfctl -a selfservicevpn -sn
+pfctl -a stealthtunnels -sr
+pfctl -a stealthtunnels -sn
 
 # Check daemon process & syslog messages
-pgrep -fl selfservicevpn-daemon
-grep selfservicevpn /var/log/system/latest.log
+pgrep -fl stealthtunnels-daemon
+grep stealthtunnels /var/log/system/latest.log
 ```
 
 ---
@@ -338,7 +338,7 @@ php tests/php_unit_test.php
 
 # Cross-compile stripped FreeBSD amd64 daemon (~930 KB ELF, zero Docker / zero Zig)
 ./scripts/build-freebsd.sh
-# Produces: dist/selfservicevpn-daemon-freebsd-amd64
+# Produces: dist/stealthtunnels-daemon-freebsd-amd64
 ```
 
 ---
@@ -348,11 +348,11 @@ php tests/php_unit_test.php
 Contributions are warmly welcomed! Whether you are fixing a FreeBSD `pf` edge case, adding a new subscription format, improving OPNsense UI polish, or tightening docs:
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, commit conventions, and our PR checklist.
-- Check [open issues](https://github.com/hongkongkiwi/opnsense-os-selfservice-vpn/issues) or open a bug report / feature request.
+- Check [open issues](https://github.com/hongkongkiwi/opnsense-os-stealth-tunnels/issues) or open a bug report / feature request.
 - Review our [Code of Conduct](CODE_OF_CONDUCT.md) and [Changelog](CHANGELOG.md).
 
 <p align="center">
-  If <code>os-selfservicevpn</code> helps your OPNsense setup, consider giving the repository a ⭐ to help others discover it.
+  If <code>os-stealth-tunnels</code> helps your OPNsense setup, consider giving the repository a ⭐ to help others discover it.
 </p>
 
 ---

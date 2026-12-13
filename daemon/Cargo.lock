@@ -91,17 +91,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "selfservicevpn-daemon"
-version = "1.0.1"
-dependencies = [
- "base64",
- "flate2",
- "quick-xml",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -149,6 +138,17 @@ name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+
+[[package]]
+name = "stealthtunnels-daemon"
+version = "1.0.1"
+dependencies = [
+ "base64",
+ "flate2",
+ "quick-xml",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "syn"

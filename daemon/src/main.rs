@@ -38,7 +38,7 @@ use std::thread;
 use std::time::Duration;
 
 const DEFAULT_CONFIG_XML: &str = "/conf/config.xml";
-const DEFAULT_PF_ANCHOR: &str = "/var/etc/selfservicevpn_pf.conf";
+const DEFAULT_PF_ANCHOR: &str = "/var/etc/stealthtunnels_pf.conf";
 const FAIL_THRESHOLD: u32 = 2;
 const PASS_THRESHOLD: u32 = 2;
 
@@ -61,7 +61,7 @@ pub(crate) fn temp_suffix() -> String {
 }
 
 pub(crate) fn private_temp_dir() -> PathBuf {
-    let preferred = Path::new("/var/run/selfservicevpn/tmp");
+    let preferred = Path::new("/var/run/stealthtunnels/tmp");
     let mut ok = false;
     if fs::create_dir_all(preferred).is_ok() {
         #[cfg(unix)]
@@ -84,7 +84,7 @@ pub(crate) fn create_private_temp_file(label: &str, ext: &str, content: &[u8], m
     use std::io::Write;
     let dir = private_temp_dir();
     for _ in 0..8 {
-        let path = dir.join(format!("ssvpn-{}-{}{}", label, temp_suffix(), ext));
+        let path = dir.join(format!("stealthtunnels-{}-{}{}", label, temp_suffix(), ext));
         let mut opts = fs::OpenOptions::new();
         opts.write(true).create_new(true);
         #[cfg(unix)]
@@ -189,8 +189,8 @@ fn sync_or_start_awg(iface: &str, conf_path: &str) {
     reload_service("awg-quick", &["up", conf_path]);
 }
 
-const DEFAULT_HYSTERIA_CERT_SYNC: &str = "/var/db/selfservicevpn_hysteria_cert.pem";
-const DEFAULT_HYSTERIA_KEY_SYNC: &str = "/var/db/selfservicevpn_hysteria_key.pem";
+const DEFAULT_HYSTERIA_CERT_SYNC: &str = "/var/db/stealthtunnels_hysteria_cert.pem";
+const DEFAULT_HYSTERIA_KEY_SYNC: &str = "/var/db/stealthtunnels_hysteria_key.pem";
 
 /// Extract `<cert>` matching `refid` from OPNsense `config.xml` (appending matching `<ca>` cert
 /// to form a fullchain when available) and write PEM cert/key (mode 0600) only when changed.
@@ -565,7 +565,7 @@ fn apply_reconfigure(
         {
             reload_service("awg-quick", &["down", &cfg.general.awg_config_path]);
         }
-        reload_service("pfctl", &["-a", "selfservicevpn", "-F", "all"]);
+        reload_service("pfctl", &["-a", "stealthtunnels", "-F", "all"]);
         return Ok(None);
     }
 
@@ -671,7 +671,7 @@ fn apply_reconfigure(
     }
     write_atomic(DEFAULT_PF_ANCHOR, &pf_anchor, 0o644)?;
     let pf_warning = match Command::new("pfctl")
-        .args(["-a", "selfservicevpn", "-f", DEFAULT_PF_ANCHOR])
+        .args(["-a", "stealthtunnels", "-f", DEFAULT_PF_ANCHOR])
         .output()
     {
         Ok(o) if o.status.success() => None,
@@ -838,7 +838,7 @@ fn cmd_test_notify(config_xml: &str) -> Result<(), String> {
     notify::send_notification(
         &cfg.general,
         "test",
-        "SelfServiceVPN Test Alert",
+        "StealthTunnels Test Alert",
         "Notification delivery is working.",
     )?;
     println!("{}", json!({"status": "ok", "message": "Test notification sent"}));
@@ -877,7 +877,7 @@ fn cmd_send_invite(config_xml: &str, uuid: &str) -> Result<(), String> {
         user.display_name.trim()
     };
     let mut body = format!(
-        "Hello {},\n\nYou have been invited to the Self-Service VPN Portal.\n\nOne-time sign-in link (single-use, expires in {} hours):\n{}/?magic={}\n\nPortal URL:\n{}\n",
+        "Hello {},\n\nYou have been invited to the Stealth Tunnels Portal.\n\nOne-time sign-in link (single-use, expires in {} hours):\n{}/?magic={}\n\nPortal URL:\n{}\n",
         name, ttl_hours, base, rec.token, base
     );
     if !user.subscription_token.trim().is_empty() {
@@ -890,7 +890,7 @@ fn cmd_send_invite(config_xml: &str, uuid: &str) -> Result<(), String> {
     notify::send_smtp_email(
         &cfg.general,
         to_email,
-        "Your Self-Service VPN Portal Invitation",
+        "Your Stealth Tunnels Portal Invitation",
         &body,
     )?;
     println!(
@@ -1183,7 +1183,7 @@ fn main() {
         },
         "serve" => cmd_serve(&config_xml, &health_file, &usage_file),
         _ => {
-            eprintln!("Usage: selfservicevpn-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|mesh-revoke|send-invite|list-presets|sync-lists|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--list REF] [--force] [--dry-run]");
+            eprintln!("Usage: stealthtunnels-daemon <reconfigure|healthcheck|test-exit|reset-usage|stats|import-live|audit|mesh-invite|mesh-pair|mesh-sync|mesh-revoke|send-invite|list-presets|sync-lists|serve> [--config PATH] [--health-file PATH] [--usage-file PATH] [--uuid UUID] [--token TOKEN] [--list REF] [--force] [--dry-run]");
             exit(2);
         }
     };
@@ -1213,7 +1213,7 @@ mod tests {
     const SAMPLE_XML: &str = r#"<?xml version="1.0"?>
 <opnsense>
   <OPNsense>
-    <SelfServiceVPN>
+    <StealthTunnels>
       <general>
         <enabled>1</enabled>
         <public_host>home.starship.nexus</public_host>
@@ -1273,7 +1273,7 @@ mod tests {
           <expiry_date>2030-01-01</expiry_date>
         </client>
       </clients></clients>
-    </SelfServiceVPN>
+    </StealthTunnels>
   </OPNsense>
 </opnsense>"#;
 
@@ -1781,7 +1781,7 @@ mod tests {
         assert!(sb.contains("CF-Backup-1 [Emergency Backup]"));
 
         let surge = crate::exporter::build_surge_subscription(&cfg.general, &[(client, en)], &backups);
-        assert!(surge.contains("SelfService-VPN = select"));
+        assert!(surge.contains("Stealth-Tunnels = select"));
         assert!(surge.contains("Auto-Fastest = url-test"));
         assert!(surge.contains("Emergency-Backup = fallback"));
         assert!(surge.contains("CF-Backup-1 [Emergency Backup] = trojan") || surge.contains("CF-Backup-2 [Emergency Backup] = trojan"));
@@ -1858,7 +1858,7 @@ mod tests {
 
         // Preset lists attached in Clash & Sing-Box
         let clash = crate::exporter::build_clash_yaml(&cfg.general, &[(c, None)], &[]);
-        assert!(clash.contains("rule-providers:") && clash.contains("RULE-SET,openai,SelfService-VPN") && clash.contains("RULE-SET,adblock,REJECT"));
+        assert!(clash.contains("rule-providers:") && clash.contains("RULE-SET,openai,Stealth-Tunnels") && clash.contains("RULE-SET,adblock,REJECT"));
         let sb = build_singbox_subscription(&cfg.general, &[(c, None)], &[]).to_string();
         assert!(sb.contains("ai/openai?format=singbox") && sb.contains("adblock?format=singbox"));
 
@@ -1992,7 +1992,7 @@ mod tests {
     fn test_unlimited_max_clients_parsing() {
         let xml_unlimited = r#"<opnsense>
   <OPNsense>
-    <SelfServiceVPN>
+    <StealthTunnels>
       <general>
         <portal_default_max_clients>0</portal_default_max_clients>
       </general>
@@ -2005,7 +2005,7 @@ mod tests {
           </user>
         </users>
       </users>
-    </SelfServiceVPN>
+    </StealthTunnels>
   </OPNsense>
 </opnsense>"#;
         let cfg = parse_opnsense_xml(xml_unlimited).expect("parse unlimited xml");
@@ -2014,7 +2014,7 @@ mod tests {
 
         let xml_default = r#"<opnsense>
   <OPNsense>
-    <SelfServiceVPN>
+    <StealthTunnels>
       <general></general>
       <users>
         <users>
@@ -2024,7 +2024,7 @@ mod tests {
           </user>
         </users>
       </users>
-    </SelfServiceVPN>
+    </StealthTunnels>
   </OPNsense>
 </opnsense>"#;
         let cfg_def = parse_opnsense_xml(xml_default).expect("parse default xml");

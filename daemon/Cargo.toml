@@ -1,8 +1,8 @@
 [package]
-name = "selfservicevpn-daemon"
+name = "stealthtunnels-daemon"
 version = "1.0.1"
 edition = "2021"
-description = "Lightweight Rust daemon for OPNsense Self-Service VPN (VLESS+Reality, Hysteria2, AmneziaWG, Residential Exit Node failover, and toggleable Self-Service Portal)"
+description = "Lightweight Rust daemon for OPNsense Stealth Tunnels (VLESS+Reality, Hysteria2, AmneziaWG, Residential Exit Node failover, and toggleable Self-Service Portal)"
 license = "BSD-2-Clause"
 
 [dependencies]

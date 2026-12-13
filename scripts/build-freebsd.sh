@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Cross-compile selfservicevpn-daemon (Rust) for FreeBSD amd64 (OPNsense 26.x / FreeBSD 14.x)
+# Cross-compile stealthtunnels-daemon (Rust) for FreeBSD amd64 (OPNsense 26.x / FreeBSD 14.x)
 # Works natively on macOS/Linux using rustup + rust-lld + a tiny cached FreeBSD 14.4 sysroot
 # (no Docker, no GitHub Actions, no zig required), or natively on FreeBSD.
 set -eu
@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TARGET="x86_64-unknown-freebsd"
 OUT_DIR="$REPO_ROOT/dist"
-OUT_BIN="$OUT_DIR/selfservicevpn-daemon-freebsd-amd64"
+OUT_BIN="$OUT_DIR/stealthtunnels-daemon-freebsd-amd64"
 SYSROOT_DIR="${FREEBSD_SYSROOT:-$REPO_ROOT/.freebsd-sysroot}"
 FREEBSD_REL="${FREEBSD_REL:-14.4-RELEASE}"
 BASE_TXZ_URL="https://download.freebsd.org/releases/amd64/${FREEBSD_REL}/base.txz"
@@ -19,7 +19,7 @@ if [ "$(uname -s)" = "FreeBSD" ]; then
   echo "==> Building natively on FreeBSD..."
   cd "$REPO_ROOT/daemon"
   cargo build --release
-  cp "target/release/selfservicevpn-daemon" "$OUT_BIN"
+  cp "target/release/stealthtunnels-daemon" "$OUT_BIN"
   chmod +x "$OUT_BIN"
   ls -lh "$OUT_BIN"
   exit 0
@@ -106,13 +106,13 @@ fi
 EOF
 chmod +x "$LINKER_WRAPPER"
 
-echo "==> Cross-compiling selfservicevpn-daemon for ${TARGET} (FreeBSD ${FREEBSD_REL})..."
+echo "==> Cross-compiling stealthtunnels-daemon for ${TARGET} (FreeBSD ${FREEBSD_REL})..."
 cd "$REPO_ROOT/daemon"
 CARGO_TARGET_X86_64_UNKNOWN_FREEBSD_LINKER="$LINKER_WRAPPER" \
 RUSTFLAGS="-C linker-flavor=ld.lld -C link-arg=--sysroot=${SYSROOT_DIR} -C link-arg=-L${SYSROOT_DIR}/usr/lib -C link-arg=-L${SYSROOT_DIR}/lib -C link-arg=--dynamic-linker=/libexec/ld-elf.so.1" \
   cargo build --release --target "$TARGET"
 
-cp "target/${TARGET}/release/selfservicevpn-daemon" "$OUT_BIN"
+cp "target/${TARGET}/release/stealthtunnels-daemon" "$OUT_BIN"
 chmod +x "$OUT_BIN"
 file "$OUT_BIN"
 ls -lh "$OUT_BIN"

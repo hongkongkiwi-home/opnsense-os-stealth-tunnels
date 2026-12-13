@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 use crate::mesh::{constant_time_eq, sha256};
 
-pub const DEFAULT_AUTH_STORE_FILE: &str = "/var/db/selfservicevpn_auth.json";
+pub const DEFAULT_AUTH_STORE_FILE: &str = "/var/db/stealthtunnels_auth.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AuthStore {
@@ -804,16 +804,16 @@ mod tests {
         assert!(verify_totp(&b32, "28708", 59, 0).is_none());
         assert!(verify_totp(&b32, "abcdef", 59, 0).is_none());
 
-        let uri = totp_uri("Self-Service VPN", "alice@example.com", &b32);
-        assert!(uri.starts_with("otpauth://totp/Self-Service%20VPN:alice%40example.com?secret="));
+        let uri = totp_uri("Stealth Tunnels", "alice@example.com", &b32);
+        assert!(uri.starts_with("otpauth://totp/Stealth%20Tunnels:alice%40example.com?secret="));
     }
 
     #[test]
     fn test_webauthn_ecdsa_p256_roundtrip() {
         let pid = std::process::id();
-        let priv_path = format!("/tmp/ssvpn-wa-test-{}-priv.pem", pid);
-        let pub_path = format!("/tmp/ssvpn-wa-test-{}-pub.pem", pid);
-        let sig_path = format!("/tmp/ssvpn-wa-test-{}-sig.der", pid);
+        let priv_path = format!("/tmp/stealthtunnels-wa-test-{}-priv.pem", pid);
+        let pub_path = format!("/tmp/stealthtunnels-wa-test-{}-pub.pem", pid);
+        let sig_path = format!("/tmp/stealthtunnels-wa-test-{}-sig.der", pid);
 
         let gen = Command::new("openssl")
             .args([
@@ -885,7 +885,7 @@ mod tests {
 
     #[test]
     fn test_auth_store_roundtrip() {
-        let tmp = format!("/tmp/ssvpn-auth-store-test-{}.json", std::process::id());
+        let tmp = format!("/tmp/stealthtunnels-auth-store-test-{}.json", std::process::id());
         let mut store = AuthStore::default();
         store.passkeys.push(PasskeyRecord {
             id: "cred-1".into(),

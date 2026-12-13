@@ -1,0 +1,9 @@
+<acl>
+    <page-vpn-stealthtunnels>
+        <name>VPN: Stealth Tunnels</name>
+        <patterns>
+            <pattern>ui/stealthtunnels/*</pattern>
+            <pattern>api/stealthtunnels/*</pattern>
+        </patterns>
+    </page-vpn-stealthtunnels>
+</acl>

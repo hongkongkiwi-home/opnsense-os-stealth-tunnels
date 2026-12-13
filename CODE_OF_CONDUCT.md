@@ -1,6 +1,6 @@
 # Community Code of Conduct
 
-We want `os-selfservicevpn` to be a welcoming, practical, and respectful open-source project for everyone, regardless of experience level, background, or identity.
+We want `os-stealth-tunnels` to be a welcoming, practical, and respectful open-source project for everyone, regardless of experience level, background, or identity.
 
 ## Expected Behavior
 

@@ -1,0 +1,16 @@
+#!/bin/sh
+# OPNsense boot / restart hook for Stealth Tunnels Rust daemon
+
+if [ ! -x /usr/local/bin/stealthtunnels-daemon ]; then
+    exit 0
+fi
+
+if [ -x /usr/local/sbin/configctl ]; then
+    /usr/local/sbin/configctl template reload OPNsense/StealthTunnels >/dev/null 2>&1 || true
+fi
+
+if [ "${1:-}" = "--no-reconfigure" ]; then
+    STEALTHTUNNELS_SKIP_RECONFIGURE=1 /usr/local/etc/rc.d/stealthtunnels restart
+else
+    /usr/local/etc/rc.d/stealthtunnels restart
+fi

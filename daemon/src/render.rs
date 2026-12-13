@@ -1191,7 +1191,7 @@ pub fn render_hysteria_yaml(
 ) -> String {
     let g = &cfg.general;
     let mut out = String::new();
-    out.push_str("# Managed by OPNsense Self-Service VPN\n");
+    out.push_str("# Managed by OPNsense Stealth Tunnels\n");
     if g.ipv6_enabled {
         out.push_str(&format!("listen: :{}\n\n", g.hysteria_port));
     } else {
@@ -1417,7 +1417,7 @@ pub fn render_awg_conf(
 ) -> String {
     let g = &cfg.general;
     let mut out = String::new();
-    out.push_str("# Managed by OPNsense Self-Service VPN\n");
+    out.push_str("# Managed by OPNsense Stealth Tunnels\n");
     out.push_str("[Interface]\n");
     out.push_str(&format!("PrivateKey = {}\n", g.awg_private_key));
     if g.ipv6_enabled && !g.awg_subnet_v6.is_empty() {
@@ -1696,7 +1696,7 @@ pub fn render_pf_anchor(
         }
     }
 
-    let mut out = String::from("# Managed by OPNsense Self-Service VPN — PF Anchor\n");
+    let mut out = String::from("# Managed by OPNsense Stealth Tunnels — PF Anchor\n");
     if !rdr_rules.is_empty() {
         out.push_str("# Translation rules (must precede filter rules on FreeBSD PF)\n");
         for line in rdr_rules {

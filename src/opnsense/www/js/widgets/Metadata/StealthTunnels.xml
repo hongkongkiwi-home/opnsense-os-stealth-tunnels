@@ -1,0 +1,11 @@
+<metadata>
+    <stealthtunnels>
+        <filename>StealthTunnels.js</filename>
+        <endpoints>
+            <endpoint>/api/stealthtunnels/service/stats</endpoint>
+        </endpoints>
+        <translations>
+            <title>Stealth Tunnels</title>
+        </translations>
+    </stealthtunnels>
+</metadata>

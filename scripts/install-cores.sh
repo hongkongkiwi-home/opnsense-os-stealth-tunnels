@@ -1,5 +1,5 @@
 #!/bin/sh
-# OPNsense-compliant FreeBSD amd64 core installer & updater for Self-Service VPN.
+# OPNsense-compliant FreeBSD amd64 core installer & updater for Stealth Tunnels.
 # Prefers native OPNsense/FreeBSD `pkg` packages (e.g. `xray-core`) so binaries, rc.d scripts,
 # and checksums remain managed by OPNsense Firmware/pkg, falling back to official upstream
 # FreeBSD amd64 release binaries only when a package is not in the configured pkg repository.
@@ -22,7 +22,7 @@ HYSTERIA_BIN="${HYSTERIA_BIN:-/usr/local/bin/hysteria}"
 AWG_GO_BIN="${AWG_GO_BIN:-/usr/local/bin/amneziawg-go}"
 AWG_BIN="${AWG_BIN:-/usr/local/bin/awg}"
 XRAY_DAT_DIR="/usr/local/share/xray"
-TMPDIR="$(mktemp -d /tmp/ssvpn_bootstrap.XXXXXX)"
+TMPDIR="$(mktemp -d /tmp/stealthtunnels_bootstrap.XXXXXX)"
 mkdir -p /usr/local/bin /usr/local/etc/xray /usr/local/etc/hysteria /usr/local/etc/amnezia "$XRAY_DAT_DIR"
 trap 'rm -rf "$TMPDIR"' EXIT
 
