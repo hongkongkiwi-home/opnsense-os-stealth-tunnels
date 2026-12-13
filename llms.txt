@@ -1,0 +1,46 @@
+# OPNsense Stealth Tunnels (`os-stealth-tunnels`)
+
+> Native OPNsense plugin and lightweight Rust daemon (`stealthtunnels-daemon`, ~2–4 MB RSS) for multi-protocol anti-censorship VPN orchestration: VLESS+Reality/XHTTP (Xray-core), Hysteria2 (QUIC + Salamander + PF UDP port hopping), AmneziaWG (anti-DPI WireGuard), residential/WARP exit-node failover, router mesh, smart `/sub/<token>` subscriptions, and an opt-in end-user Self-Service Portal.
+
+## Quick Facts
+- **Repository:** https://github.com/hongkongkiwi/opnsense-os-stealth-tunnels
+- **Package / Plugin:** `os-stealth-tunnels` (`PLUGIN_NAME=stealth-tunnels`)
+- **OPNsense Menu:** `VPN → Stealth Tunnels` (`Overview`, `Clients & Users`, `Routing & Exits`, `Settings`, `Diagnostics & Logs`)
+- **Config XML Root:** `/conf/config.xml` → `<OPNsense><StealthTunnels>`
+- **Daemon Binary:** `/usr/local/bin/stealthtunnels-daemon`
+- **Service / Boot Hook:** `/usr/local/etc/rc.d/stealthtunnels`, `/usr/local/etc/rc.syshook.d/start/90-stealthtunnels`
+- **PF Anchor:** `stealthtunnels` (Hysteria2 UDP `mport` redirects, state caps, kill-switch/leak guards)
+- **Logs:** `/var/log/stealthtunnels/` and `/var/log/system/latest.log`
+- **State Dir:** `/var/db/stealthtunnels*`
+
+## Install & Deploy
+- **1-line installer on OPNsense (as root):**
+  `fetch -o - https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/scripts/install.sh | sh`
+- **Deploy from macOS/Linux over SSH (builds FreeBSD amd64 binary locally):**
+  `./scripts/deploy.sh root@<opnsense-ip>`
+- **Bootstrap core binaries (`xray`, `hysteria`, `amneziawg-go`):**
+  `ssh root@<opnsense-ip> 'sh -s' < scripts/install-cores.sh`
+- **Build native `.pkg`:**
+  `./scripts/build-freebsd.sh && ./scripts/build-pkg.sh`
+- **Uninstall:**
+  `sh scripts/uninstall.sh` (add `--purge` to delete `/var/db/stealthtunnels*`)
+
+## Key Ports & Coexistence
+- **VLESS+Reality:** TCP `443` + non-443 fallback (default `2053`), optional XHTTP.
+- **Hysteria2:** UDP `443` + optional PF UDP port hopping (`mport`). If coexisting with `os-rustdesk-server`, avoid overlapping `21116/udp` (use e.g. `22000-50000`).
+- **AmneziaWG:** UDP `51820` (`awg0` interface).
+- **Xray internal ports:** API `10085`, tproxy `12345` (isolated from `os-proxycheap`'s `10086`/`12346`).
+- **Self-Service Portal (off by default):** binds `127.0.0.1:8444` behind Caddy/HAProxy TLS. Supports OPNsense Local/TOTP, Passkeys (WebAuthn), and SMTP magic-link invites.
+
+## Diagnostics CLI (on OPNsense)
+- `stealthtunnels-daemon audit` — run full anti-censorship & binary audit
+- `stealthtunnels-daemon stats` — live core status, online clients, exit node health
+- `stealthtunnels-daemon healthcheck` — probe all upstream exit nodes now
+- `stealthtunnels-daemon reconfigure --dry-run` — validate rendered Xray/Hysteria2/AWG/PF configs
+- `pfctl -a stealthtunnels -sr && pfctl -a stealthtunnels -sn` — inspect PF anchor rules
+
+## Documentation
+- [README.md](https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/README.md): Full feature overview, architecture, TLS portal setup, and troubleshooting
+- [docs/PRESET_LISTS.md](https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/docs/PRESET_LISTS.md): Preset GeoIP & split-tunnel rule lists across 10 formats
+- [CHANGELOG.md](https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/CHANGELOG.md): Release history
+- [SECURITY.md](https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/SECURITY.md): Security posture and disclosure policy
