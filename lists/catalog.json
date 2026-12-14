@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "github_raw_base": "https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/lists",
+  "github_raw_base": "https://raw.githubusercontent.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/lists",
   "categories": [
     {
       "id": "countries",

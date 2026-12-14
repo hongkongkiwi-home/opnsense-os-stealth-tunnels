@@ -3,7 +3,7 @@
 > Native OPNsense plugin and lightweight Rust daemon (`stealthtunnels-daemon`, ~2–4 MB RSS) for multi-protocol anti-censorship VPN orchestration: VLESS+Reality/XHTTP (Xray-core), Hysteria2 (QUIC + Salamander + PF UDP port hopping), AmneziaWG (anti-DPI WireGuard), residential/WARP exit-node failover, router mesh, smart `/sub/<token>` subscriptions, and an opt-in end-user Self-Service Portal.
 
 ## Quick Facts
-- **Repository:** https://github.com/hongkongkiwi/opnsense-os-stealth-tunnels
+- **Repository:** https://github.com/hongkongkiwi-home/opnsense-os-stealth-tunnels
 - **Package / Plugin:** `os-stealth-tunnels` (`PLUGIN_NAME=stealth-tunnels`)
 - **OPNsense Menu:** `VPN → Stealth Tunnels` (`Overview`, `Clients & Users`, `Routing & Exits`, `Settings`, `Diagnostics & Logs`)
 - **Config XML Root:** `/conf/config.xml` → `<OPNsense><StealthTunnels>`
@@ -15,7 +15,7 @@
 
 ## Install & Deploy
 - **1-line installer on OPNsense (as root):**
-  `fetch -o - https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/scripts/install.sh | sh`
+  `fetch -o - https://raw.githubusercontent.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/main/scripts/install.sh | sh`
 - **Deploy from macOS/Linux over SSH (builds FreeBSD amd64 binary locally):**
   `./scripts/deploy.sh root@<opnsense-ip>`
 - **Bootstrap core binaries (`xray`, `hysteria`, `amneziawg-go`):**
@@ -40,7 +40,7 @@
 - `pfctl -a stealthtunnels -sr && pfctl -a stealthtunnels -sn` — inspect PF anchor rules
 
 ## Documentation
-- [README.md](https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/README.md): Full feature overview, architecture, TLS portal setup, and troubleshooting
-- [docs/PRESET_LISTS.md](https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/docs/PRESET_LISTS.md): Preset GeoIP & split-tunnel rule lists across 10 formats
-- [CHANGELOG.md](https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/CHANGELOG.md): Release history
-- [SECURITY.md](https://raw.githubusercontent.com/hongkongkiwi/opnsense-os-stealth-tunnels/main/SECURITY.md): Security posture and disclosure policy
+- [README.md](https://raw.githubusercontent.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/main/README.md): Full feature overview, architecture, TLS portal setup, and troubleshooting
+- [docs/PRESET_LISTS.md](https://raw.githubusercontent.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/main/docs/PRESET_LISTS.md): Preset GeoIP & split-tunnel rule lists across 10 formats
+- [CHANGELOG.md](https://raw.githubusercontent.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/main/CHANGELOG.md): Release history
+- [SECURITY.md](https://raw.githubusercontent.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/main/SECURITY.md): Security posture and disclosure policy
