@@ -7,8 +7,8 @@
 **Unified OPNsense plugin & lightweight Rust daemon for VLESS+Reality, Hysteria2, AmneziaWG, residential exit-node failover, anti-censorship subscriptions, and self-service client management.**
 
 <p>
-  <a href="https://github.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/actions/workflows/release.yml"><img src="https://github.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/actions/workflows/release.yml/badge.svg" alt="CI Status" /></a>
-  <a href="https://github.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/actions/workflows/update-lists.yml"><img src="https://github.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/actions/workflows/update-lists.yml/badge.svg" alt="Update Preset Lists" /></a>
+  <a href="https://github.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/actions/workflows/release.yml"><img src="https://github.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/actions/workflows/release.yml/badge.svg" alt="CI Status" /></a>
+  <a href="https://github.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/actions/workflows/update-lists.yml"><img src="https://github.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/actions/workflows/update-lists.yml/badge.svg" alt="Update Preset Lists" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--2--Clause-blue.svg" alt="License: BSD-2-Clause" /></a>
   <img src="https://img.shields.io/badge/OPNsense-24%20%2F%2025%20%2F%2026-D94F00.svg" alt="OPNsense 24 / 25 / 26" />
   <img src="https://img.shields.io/badge/FreeBSD-14%20amd64-AB2B28.svg" alt="FreeBSD 14 amd64" />
@@ -203,7 +203,7 @@ Download or subscribe to curated GeoIP and split-tunnel rule lists aggregated fr
 | **Finance, Crypto & Shopping (`finance-shopping`)** | `crypto-exchanges`, `jp-shopping` |
 
 - **GitHub Raw Mirror** (updated weekly via GitHub Actions on the `lists` branch):
-  `https://raw.githubusercontent.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/lists/<format>/<category>/<id>.<ext>`
+  `https://raw.githubusercontent.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/lists/<format>/<category>/<id>.<ext>`
 - **Self-Service Portal / Daemon API**:
   `GET /api/lists` and `GET /lists/<category>/<id>?format=<fmt>&policy=<POL>&download=1`
 
@@ -217,10 +217,10 @@ Choose the method that matches your workflow:
 
 ### Package Repository (`opnsense-packages`) *(upcoming once first `v*` release is tagged)*
 
-`os-stealth-tunnels` is registered in the unified [`hongkongkiwi-home/opnsense-packages`](https://github.com/hongkongkiwi-home/opnsense-packages) signed FreeBSD package repository (`Makefile` version `1.0.1`). No `v*` release tag has been published yet; once the first tagged `.pkg` release is live in the catalog, you will be able to install and update directly via `pkg` on OPNsense:
+`os-stealth-tunnels` is registered in the unified [`hongkongkiwi-opnsense/opnsense-packages`](https://github.com/hongkongkiwi-opnsense/opnsense-packages) signed FreeBSD package repository (`Makefile` version `1.0.1`). No `v*` release tag has been published yet; once the first tagged `.pkg` release is live in the catalog, you will be able to install and update directly via `pkg` on OPNsense:
 
 ```sh
-fetch -o /tmp/bootstrap.sh https://github.com/hongkongkiwi-home/opnsense-packages/releases/latest/download/bootstrap.sh && sh /tmp/bootstrap.sh
+fetch -o /tmp/bootstrap.sh https://github.com/hongkongkiwi-opnsense/opnsense-packages/releases/latest/download/bootstrap.sh && sh /tmp/bootstrap.sh
 pkg install os-stealth-tunnels
 ```
 
@@ -245,10 +245,10 @@ ssh root@192.168.30.1 'sh -s' < scripts/install-cores.sh
 ### Option B — 1-Line Installer *(run directly on OPNsense as root)*
 
 ```sh
-fetch -o - https://raw.githubusercontent.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/main/scripts/install.sh | sh
+fetch -o - https://raw.githubusercontent.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/main/scripts/install.sh | sh
 ```
 
-> **Note:** `dist/` is gitignored, so GitHub's `main.tar.gz` source archive does not contain a prebuilt binary. If `dist/stealthtunnels-daemon-freebsd-amd64` is absent, `install.sh` falls back to `cargo build --release` on the OPNsense host (requires `pkg install -y rust`), or you can copy the `stealthtunnels-daemon-freebsd-amd64` artifact from [GitHub Actions](https://github.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/actions/workflows/release.yml) into `/usr/local/bin/stealthtunnels-daemon`.
+> **Note:** `dist/` is gitignored, so GitHub's `main.tar.gz` source archive does not contain a prebuilt binary. If `dist/stealthtunnels-daemon-freebsd-amd64` is absent, `install.sh` falls back to `cargo build --release` on the OPNsense host (requires `pkg install -y rust`), or you can copy the `stealthtunnels-daemon-freebsd-amd64` artifact from [GitHub Actions](https://github.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/actions/workflows/release.yml) into `/usr/local/bin/stealthtunnels-daemon`.
 
 ### Option C — Build a Native FreeBSD `.pkg` (`os-stealth-tunnels-1.0.1.pkg`)
 
@@ -363,7 +363,7 @@ php tests/php_unit_test.php
 Contributions are warmly welcomed! Whether you are fixing a FreeBSD `pf` edge case, adding a new subscription format, improving OPNsense UI polish, or tightening docs:
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, commit conventions, and our PR checklist.
-- Check [open issues](https://github.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/issues) or open a bug report / feature request.
+- Check [open issues](https://github.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/issues) or open a bug report / feature request.
 - Review our [Code of Conduct](CODE_OF_CONDUCT.md) and [Changelog](CHANGELOG.md).
 
 <p align="center">
@@ -374,11 +374,11 @@ Contributions are warmly welcomed! Whether you are fixing a FreeBSD `pf` edge ca
 
 ## Related OPNsense Plugins
 
-Part of the [`hongkongkiwi-home`](https://github.com/hongkongkiwi-home) OPNsense plugin collection:
+Part of the [`hongkongkiwi-opnsense`](https://github.com/hongkongkiwi-opnsense) OPNsense plugin collection:
 
-- **[`opnsense-packages`](https://github.com/hongkongkiwi-home/opnsense-packages)** — Unified signed FreeBSD `pkg` repository hosting `hongkongkiwi-home` OPNsense plugins with 1-line `bootstrap.sh` setup.
-- **[`os-proxycheap`](https://github.com/hongkongkiwi-home/opnsense-os-proxycheap)** — Native OPNsense plugin & Rust daemon for Proxy-Cheap account sync, WAN IP whitelisting, and FreeBSD PF + Xray-core policy routing.
-- **[`os-rustdesk-server`](https://github.com/hongkongkiwi-home/opnsense-os-rustdesk-server)** — Native OPNsense plugin for managing a self-hosted RustDesk ID/rendezvous (`hbbs`) and relay (`hbbr`) server.
+- **[`opnsense-packages`](https://github.com/hongkongkiwi-opnsense/opnsense-packages)** — Unified signed FreeBSD `pkg` repository hosting `hongkongkiwi-opnsense` OPNsense plugins with 1-line `bootstrap.sh` setup.
+- **[`os-proxycheap`](https://github.com/hongkongkiwi-opnsense/opnsense-os-proxycheap)** — Native OPNsense plugin & Rust daemon for Proxy-Cheap account sync, WAN IP whitelisting, and FreeBSD PF + Xray-core policy routing.
+- **[`os-rustdesk-server`](https://github.com/hongkongkiwi-opnsense/opnsense-os-rustdesk-server)** — Native OPNsense plugin for managing a self-hosted RustDesk ID/rendezvous (`hbbs`) and relay (`hbbr`) server.
 
 ---
 

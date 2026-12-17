@@ -1,10 +1,10 @@
 #!/bin/sh
 # 1-line self-contained installer for OPNsense Stealth Tunnels (run directly on OPNsense as root).
 # Usage:
-#   fetch -o - https://raw.githubusercontent.com/hongkongkiwi-home/opnsense-os-stealth-tunnels/main/scripts/install.sh | sh
+#   fetch -o - https://raw.githubusercontent.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/main/scripts/install.sh | sh
 set -eu
 
-REPO="${STEALTHTUNNELS_REPO:-hongkongkiwi-home/opnsense-os-stealth-tunnels}"
+REPO="${STEALTHTUNNELS_REPO:-hongkongkiwi-opnsense/opnsense-os-stealth-tunnels}"
 BRANCH="${STEALTHTUNNELS_BRANCH:-main}"
 WORKDIR="$(mktemp -d /tmp/stealthtunnels_install.XXXXXX)"
 trap 'rm -rf "$WORKDIR"' EXIT

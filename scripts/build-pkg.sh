@@ -38,7 +38,7 @@ origin: "net/os-stealth-tunnels"
 categories: ["net"]
 licenses: ["BSD2CLAUSE"]
 comment: "Stealth Tunnels plugin for VLESS+Reality, Hysteria2, AmneziaWG with residential Exit Nodes & GFW anti-censorship"
-www: "https://github.com/hongkongkiwi-home/opnsense-os-stealth-tunnels"
+www: "https://github.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels"
 maintainer: "andy@starship.nexus"
 prefix: "/"
 abi: "${ABI}"
