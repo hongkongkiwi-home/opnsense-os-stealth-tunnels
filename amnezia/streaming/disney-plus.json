@@ -1,0 +1,946 @@
+[
+  {
+    "hostname": "112263.com",
+    "ip": ""
+  },
+  {
+    "hostname": "20thcenturystudios.com",
+    "ip": ""
+  },
+  {
+    "hostname": "20thcenturystudios.com.au",
+    "ip": ""
+  },
+  {
+    "hostname": "20thcenturystudios.com.br",
+    "ip": ""
+  },
+  {
+    "hostname": "20thcenturystudios.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "abc-studios.com",
+    "ip": ""
+  },
+  {
+    "hostname": "abc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "abcnews.com",
+    "ip": ""
+  },
+  {
+    "hostname": "abcnews.edgesuite.net",
+    "ip": ""
+  },
+  {
+    "hostname": "adobedtm.com",
+    "ip": ""
+  },
+  {
+    "hostname": "adventuresbydisney.com",
+    "ip": ""
+  },
+  {
+    "hostname": "babble.com",
+    "ip": ""
+  },
+  {
+    "hostname": "babyzone.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bam.nr-data.net",
+    "ip": ""
+  },
+  {
+    "hostname": "bamgrid.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bamtech.net",
+    "ip": ""
+  },
+  {
+    "hostname": "beautyandthebeastmusical.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "braze.com",
+    "ip": ""
+  },
+  {
+    "hostname": "callhulu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn.optimizely.com",
+    "ip": ""
+  },
+  {
+    "hostname": "conviva.com",
+    "ip": ""
+  },
+  {
+    "hostname": "d9.flashtalking.com",
+    "ip": ""
+  },
+  {
+    "hostname": "detpress.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dilcdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disney-asia.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disney-discount.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disney-plus.net",
+    "ip": ""
+  },
+  {
+    "hostname": "disney-portal.my.onetrust.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disney-studio.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disney-studio.net",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.asia",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.be",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.bg",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.ca",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.ch",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.co.il",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.co.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.co.kr",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.co.th",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.co.za",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.com.au",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.com.br",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.com.hk",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.com.tw",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.cz",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.de",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.demdex.net",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.dk",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.es",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.fi",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.fr",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.gr",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.hu",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.id",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.in",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.io",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.it",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.my",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.my.sentry.io",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.nl",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.no",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.ph",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.pl",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.pt",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.ro",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.ru",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.se",
+    "ip": ""
+  },
+  {
+    "hostname": "disney.sg",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyaccount.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyadsales.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyanimation.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyarena.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyaulani.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneybaby.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneycareers.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneychannelonstage.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneychannelroadtrip.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneycruisebrasil.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyenconcert.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyiejobs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyinflight.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyinternational.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyinternationalhd.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyjunior.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyjuniortreataday.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneylandparis.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneylatino.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.co.il",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.co.za",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.de",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.es",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.fr",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.gen.tr",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.gr",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.it",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmoments.pl",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymagicmomentsme.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyme.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymeetingsandevents.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymovieinsiders.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneymusicpromotion.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneynewseries.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneynow.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneypeoplesurveys.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyplus.bn5x.net",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyplus.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyplus.com.ssl.sc.omtrdc.net",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyprivacycenter.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyredirects.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneysrivieraresort.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneystore.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneystreaming.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneysubscription.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneytermsofuse.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneytickets.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyturkiye.com.tr",
+    "ip": ""
+  },
+  {
+    "hostname": "disneytvajobs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "disneyworld-go.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dlp-media.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dmed.technology",
+    "ip": ""
+  },
+  {
+    "hostname": "dssedge.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dssott.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dtci.co",
+    "ip": ""
+  },
+  {
+    "hostname": "dtci.technology",
+    "ip": ""
+  },
+  {
+    "hostname": "edgedatg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "espn.api.edge.bamgrid.com",
+    "ip": ""
+  },
+  {
+    "hostname": "espn.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "espn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "espn.hb.omtrdc.net",
+    "ip": ""
+  },
+  {
+    "hostname": "espn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "espncdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "espndotcom.tt.omtrdc.net",
+    "ip": ""
+  },
+  {
+    "hostname": "espnqa.com",
+    "ip": ""
+  },
+  {
+    "hostname": "execute-api.us-east-1.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "findyourlimits.com",
+    "ip": ""
+  },
+  {
+    "hostname": "freeform.com",
+    "ip": ""
+  },
+  {
+    "hostname": "freehulu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "fxnetwork.com",
+    "ip": ""
+  },
+  {
+    "hostname": "fxnetworks.com",
+    "ip": ""
+  },
+  {
+    "hostname": "go-disneyworldgo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "go.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hongkongdisneyland.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hooloo.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "hoolu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hoolu.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "hotstar-cdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hotstar-labs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hotstar.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hotstarext.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hsprepack.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hu1u.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huloo.cc",
+    "ip": ""
+  },
+  {
+    "hostname": "huloo.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "hulu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulu.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "hulu.playback.edge.bamgrid.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulu.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "hulu.us",
+    "ip": ""
+  },
+  {
+    "hostname": "huluaction.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluad.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluapp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluasks.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulucall.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulufree.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulugans.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulugermany.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulugo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluim.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluinstantmessenger.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluitaly.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulunet.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulunetwork.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluplus.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulupremium.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulupurchase.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluqa.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulurussia.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluspain.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulusports.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulustream.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluteam.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hulutv.com",
+    "ip": ""
+  },
+  {
+    "hostname": "huluusa.com",
+    "ip": ""
+  },
+  {
+    "hostname": "joinmaidez.com",
+    "ip": ""
+  },
+  {
+    "hostname": "js-agent.newrelic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "lucasfilm.com",
+    "ip": ""
+  },
+  {
+    "hostname": "marvel.com",
+    "ip": ""
+  },
+  {
+    "hostname": "marvel10thanniversary.com",
+    "ip": ""
+  },
+  {
+    "hostname": "marveldimensionofheroes.com",
+    "ip": ""
+  },
+  {
+    "hostname": "marvelparty.net",
+    "ip": ""
+  },
+  {
+    "hostname": "marvelpinball.com",
+    "ip": ""
+  },
+  {
+    "hostname": "marvelsdoubleagent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "marvelspotlightplays.com",
+    "ip": ""
+  },
+  {
+    "hostname": "marvelsuperheroseptember.com",
+    "ip": ""
+  },
+  {
+    "hostname": "marvelsuperwar.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mickey.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "moviesanywhere.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mushymush.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "myhulu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "natgeomaps.com",
+    "ip": ""
+  },
+  {
+    "hostname": "nationalgeographic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "nationalgeographicpartners.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ngeo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "nomadlandmovie.ch",
+    "ip": ""
+  },
+  {
+    "hostname": "originalhulu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "payhulu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "pixar.com",
+    "ip": ""
+  },
+  {
+    "hostname": "playmation.com",
+    "ip": ""
+  },
+  {
+    "hostname": "registerhulu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "searchlightpictures.com",
+    "ip": ""
+  },
+  {
+    "hostname": "shanghaidisneyresort.com",
+    "ip": ""
+  },
+  {
+    "hostname": "shopdisney.com",
+    "ip": ""
+  },
+  {
+    "hostname": "shops-disney.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sorcerersarena.com",
+    "ip": ""
+  },
+  {
+    "hostname": "spaindisney.com",
+    "ip": ""
+  },
+  {
+    "hostname": "star-brasil.com",
+    "ip": ""
+  },
+  {
+    "hostname": "star-latam.com",
+    "ip": ""
+  },
+  {
+    "hostname": "starott.com",
+    "ip": ""
+  },
+  {
+    "hostname": "starplus.com",
+    "ip": ""
+  },
+  {
+    "hostname": "starwars.com",
+    "ip": ""
+  },
+  {
+    "hostname": "starwarsgalacticstarcruiser.com",
+    "ip": ""
+  },
+  {
+    "hostname": "starwarskids.com",
+    "ip": ""
+  },
+  {
+    "hostname": "streamingdisney.net",
+    "ip": ""
+  },
+  {
+    "hostname": "thehulubraintrust.com",
+    "ip": ""
+  },
+  {
+    "hostname": "themarvelexperiencetour.com",
+    "ip": ""
+  },
+  {
+    "hostname": "thestationbymaker.com",
+    "ip": ""
+  },
+  {
+    "hostname": "thewaltdisneycompany.com",
+    "ip": ""
+  },
+  {
+    "hostname": "thisispolaris.com",
+    "ip": ""
+  },
+  {
+    "hostname": "tokyodisneyresort.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "waltdisneystudios.com",
+    "ip": ""
+  },
+  {
+    "hostname": "watchdisneyfe.com",
+    "ip": ""
+  },
+  {
+    "hostname": "watchespn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "wwwhuluplus.com",
+    "ip": ""
+  }
+]

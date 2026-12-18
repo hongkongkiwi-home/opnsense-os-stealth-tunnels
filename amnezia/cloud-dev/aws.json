@@ -1,0 +1,918 @@
+[
+  {
+    "hostname": "a2z.com",
+    "ip": ""
+  },
+  {
+    "hostname": "a2z.org.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.com.au",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.de",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.es",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.fr",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.in",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.it",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "aboutamazon.pl",
+    "ip": ""
+  },
+  {
+    "hostname": "acmvalidations.com",
+    "ip": ""
+  },
+  {
+    "hostname": "acmvalidationsaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aesworkshops.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aiv-cdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "aiv-delivery.net",
+    "ip": ""
+  },
+  {
+    "hostname": "alexa.com",
+    "ip": ""
+  },
+  {
+    "hostname": "alexafund.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "alexafund.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amaaozn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon-adsystem.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon-fashions.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon-jp-recruiting.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon-lantern.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon-launchpad.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.ae",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.ca",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.co.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.com.au",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.com.br",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.com.mx",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.com.tr",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.de",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.es",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.fr",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.in",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.it",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.jobs",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.nl",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.red",
+    "ip": ""
+  },
+  {
+    "hostname": "amazon.sg",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonalexavoxcon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonauthorinsights.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws-china.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws.biz",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws.info",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws.net",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws.org",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonaws.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonbusiness.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonbusiness.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonbusiness.org",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonbusinessblog.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonchoice.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonchoice.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonchoices.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonchoices.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazoncognito.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazondevicesupport.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonfctours.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonianblog.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonimages.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazoninspire.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazoninspire.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonlaunchpad.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonlaunchpad.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonlaunchpad.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonlending.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonliterarypartnership.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonlumberyard.wang",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonnow.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonnow.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonpay.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonpay.in",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonprimevideo.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonprimevideo.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonprimevideos.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonsdi.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonses.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonstudiosguilds.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazontools.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazontours.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazontrust.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonuniversity.jobs",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonvideo.cc",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonvideo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonvideodirect.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonwebservices.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonwebservices.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonwebservices.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonworkdocs.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonworkdocs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amazonworkdocs.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amplifyapp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amplifyframework.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amzn.asia",
+    "ip": ""
+  },
+  {
+    "hostname": "amzn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amzn.to",
+    "ip": ""
+  },
+  {
+    "hostname": "amzndns-cn.biz",
+    "ip": ""
+  },
+  {
+    "hostname": "amzndns-cn.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "amzndns-cn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amzndns-cn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "amzndns.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "amzndns.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amzndns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "amzndns.org",
+    "ip": ""
+  },
+  {
+    "hostname": "amznl.com",
+    "ip": ""
+  },
+  {
+    "hostname": "asfiovnxocqpcry.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "assoc-amazon.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "associates-amazon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "audible.com",
+    "ip": ""
+  },
+  {
+    "hostname": "avodmp4s3ww-a.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "aws",
+    "ip": ""
+  },
+  {
+    "hostname": "aws-border.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "aws-icp-domain-manager.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "aws-iot-hackathon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aws.a2z.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aws.amazon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aws.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "awsapprunner.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awsapps.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "awsapps.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awsapps.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "awsautopilot.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awsautoscaling.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awsbraket.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awscloud.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awscommandlineinterface.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awsedstart.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awseducate.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awseducate.net",
+    "ip": ""
+  },
+  {
+    "hostname": "awseducate.org",
+    "ip": ""
+  },
+  {
+    "hostname": "awsglobalaccelerator.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awsloft-johannesburg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awsloft-stockholm.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awssecworkshops.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awsstatic.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "awsstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awsthinkbox.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awstrack.me",
+    "ip": ""
+  },
+  {
+    "hostname": "awstrust.com",
+    "ip": ""
+  },
+  {
+    "hostname": "awswaf.com",
+    "ip": ""
+  },
+  {
+    "hostname": "boxofficemojo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdkworkshop.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudfront-cn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudfront-test.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudfront.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudfront.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudfront.net",
+    "ip": ""
+  },
+  {
+    "hostname": "containersonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "createspace.com",
+    "ip": ""
+  },
+  {
+    "hostname": "elasticbeanstalk.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gameon-masters.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gdansk-amazon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "images-amazon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "imdb",
+    "ip": ""
+  },
+  {
+    "hostname": "imdb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "imdb.to",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.co.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.com",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.de",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.es",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.fr",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.in",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.it",
+    "ip": ""
+  },
+  {
+    "hostname": "kindle.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "kindleoasis.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "kindleoasis.com",
+    "ip": ""
+  },
+  {
+    "hostname": "kindleoasis.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "kindleoasis.info",
+    "ip": ""
+  },
+  {
+    "hostname": "kindleoasis.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "kindleoasis.org",
+    "ip": ""
+  },
+  {
+    "hostname": "kindleoasis.us",
+    "ip": ""
+  },
+  {
+    "hostname": "kindleoasisnews.com",
+    "ip": ""
+  },
+  {
+    "hostname": "kindleproject.com",
+    "ip": ""
+  },
+  {
+    "hostname": "llnwd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "media-amazon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "media-imdb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "nwcdcloud.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "nwcdcloud.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "nwcddns.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "nwcdinfosec.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "prime-video.com",
+    "ip": ""
+  },
+  {
+    "hostname": "primeday.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "primeday.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "primeday.info",
+    "ip": ""
+  },
+  {
+    "hostname": "primevideo.cc",
+    "ip": ""
+  },
+  {
+    "hostname": "primevideo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "primevideo.info",
+    "ip": ""
+  },
+  {
+    "hostname": "primevideo.org",
+    "ip": ""
+  },
+  {
+    "hostname": "primevideo.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "pv-cdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "route53.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "sagemaker.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "seattlespheres.com",
+    "ip": ""
+  },
+  {
+    "hostname": "siege-amazon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ssl-images-amazon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "thinkboxsoftware.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ueberamazon.de",
+    "ip": ""
+  },
+  {
+    "hostname": "wfm.com",
+    "ip": ""
+  },
+  {
+    "hostname": "wholecitiesfoundation.org",
+    "ip": ""
+  },
+  {
+    "hostname": "wholefoods.com",
+    "ip": ""
+  },
+  {
+    "hostname": "wholefoodsmarket.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "wholefoodsmarket.com",
+    "ip": ""
+  },
+  {
+    "hostname": "wholekidsfoundation.org",
+    "ip": ""
+  },
+  {
+    "hostname": "wholeplanetfoundation.org",
+    "ip": ""
+  },
+  {
+    "hostname": "xn--cckwcxetd",
+    "ip": ""
+  },
+  {
+    "hostname": "xn--jlq480n2rg",
+    "ip": ""
+  },
+  {
+    "hostname": "yamaxun",
+    "ip": ""
+  },
+  {
+    "hostname": "yamaxun.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "yamaxun.com",
+    "ip": ""
+  },
+  {
+    "hostname": "z.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "zappos",
+    "ip": ""
+  }
+]

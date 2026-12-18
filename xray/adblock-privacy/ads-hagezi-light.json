@@ -1,0 +1,19 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:2mdn.net",
+    "domain:adnxs.com",
+    "domain:adservice.google.com",
+    "domain:advertising.com",
+    "domain:criteo.com",
+    "domain:doubleclick.net",
+    "domain:googleadservices.com",
+    "domain:googlesyndication.com",
+    "domain:moatads.com",
+    "domain:outbrain.com",
+    "domain:pubmatic.com",
+    "domain:rubiconproject.com",
+    "domain:taboola.com"
+  ],
+  "outboundTag": "block"
+}

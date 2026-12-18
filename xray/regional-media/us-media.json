@@ -1,0 +1,14 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:crunchyroll.com",
+    "domain:espn.com",
+    "domain:hulu.com",
+    "domain:huluim.com",
+    "domain:paramountplus.com",
+    "domain:peacocktv.com",
+    "domain:sling.com",
+    "domain:vrv.co"
+  ],
+  "outboundTag": "proxy"
+}

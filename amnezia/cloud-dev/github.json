@@ -1,0 +1,282 @@
+[
+  {
+    "hostname": "atom.io",
+    "ip": ""
+  },
+  {
+    "hostname": "cafe.github.com",
+    "ip": ""
+  },
+  {
+    "hostname": "collector.github.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-proxy.githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-telemetry-service.githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-telemetry.githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-workspace.githubnext.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilotprodattachments.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "dependabot.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gh.io",
+    "ip": ""
+  },
+  {
+    "hostname": "ghcr.io",
+    "ip": ""
+  },
+  {
+    "hostname": "ghe.com",
+    "ip": ""
+  },
+  {
+    "hostname": "git.io",
+    "ip": ""
+  },
+  {
+    "hostname": "github-api.arkoselabs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-atom-io-herokuapp-com.freetls.fastly.net",
+    "ip": ""
+  },
+  {
+    "hostname": "github-avatars.oss-cn-hongkong.aliyuncs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-cloud.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-release-asset-2e65be.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-repository-file-5c1aeb.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-repository-image-32fea6.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-upload-manifest-file-7fdce7.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-user-asset-6210df.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github.ai",
+    "ip": ""
+  },
+  {
+    "hostname": "github.blog",
+    "ip": ""
+  },
+  {
+    "hostname": "github.career",
+    "ip": ""
+  },
+  {
+    "hostname": "github.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github.community",
+    "ip": ""
+  },
+  {
+    "hostname": "github.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "github.io",
+    "ip": ""
+  },
+  {
+    "hostname": "githubapp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubassets.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubcopilot.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubhackathon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubnext.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubpreview.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "githubstatus.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubsupport.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubuniverse.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "myoctocat.com",
+    "ip": ""
+  },
+  {
+    "hostname": "npm.community",
+    "ip": ""
+  },
+  {
+    "hostname": "npmjs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "npmjs.org",
+    "ip": ""
+  },
+  {
+    "hostname": "octocaptcha.com",
+    "ip": ""
+  },
+  {
+    "hostname": "opensource.guide",
+    "ip": ""
+  },
+  {
+    "hostname": "production-copilot-host-westus.webpubsub.azure.com",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa0.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa1.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa10.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa11.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa12.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa13.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa14.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa15.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa16.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa17.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa18.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa19.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa2.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa3.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa4.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa5.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa6.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa7.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa8.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa9.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "rawgit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "rawgithub.com",
+    "ip": ""
+  },
+  {
+    "hostname": "repo.new",
+    "ip": ""
+  },
+  {
+    "hostname": "thegithubshop.com",
+    "ip": ""
+  }
+]

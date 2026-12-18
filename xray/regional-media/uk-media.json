@@ -1,0 +1,14 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:bbc.co.uk",
+    "domain:bbc.com",
+    "domain:bbci.co.uk",
+    "domain:channel4.com",
+    "domain:itv.com",
+    "domain:itvstatic.com",
+    "domain:nowtv.com",
+    "domain:sky.com"
+  ],
+  "outboundTag": "proxy"
+}

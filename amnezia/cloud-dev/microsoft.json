@@ -1,0 +1,3546 @@
+[
+  {
+    "hostname": "1drv.com",
+    "ip": ""
+  },
+  {
+    "hostname": "1drv.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "21vbc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "21vbluecloud.com",
+    "ip": ""
+  },
+  {
+    "hostname": "21vbluecloud.net",
+    "ip": ""
+  },
+  {
+    "hostname": "a-msedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "a1158.g.akamai.net",
+    "ip": ""
+  },
+  {
+    "hostname": "a122.dscg3.akamai.net",
+    "ip": ""
+  },
+  {
+    "hostname": "a767.dscg3.akamai.net",
+    "ip": ""
+  },
+  {
+    "hostname": "aadrm.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "aadrm.com",
+    "ip": ""
+  },
+  {
+    "hostname": "acompli.com",
+    "ip": ""
+  },
+  {
+    "hostname": "acompli.net",
+    "ip": ""
+  },
+  {
+    "hostname": "adaptivecards.io",
+    "ip": ""
+  },
+  {
+    "hostname": "aggresmart.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aicscience.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aka.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "ankarazirvesi2018.com",
+    "ip": ""
+  },
+  {
+    "hostname": "api-extractor.com",
+    "ip": ""
+  },
+  {
+    "hostname": "apihub-internal.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "apisof.net",
+    "ip": ""
+  },
+  {
+    "hostname": "appcenter.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "applicationinsights.io",
+    "ip": ""
+  },
+  {
+    "hostname": "applicationinsights.net",
+    "ip": ""
+  },
+  {
+    "hostname": "appserviceenvironment.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "aria.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "asp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "aspnetcdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "assets-yammer.com",
+    "ip": ""
+  },
+  {
+    "hostname": "atom.io",
+    "ip": ""
+  },
+  {
+    "hostname": "aurora-customization-usw2.lithium.com",
+    "ip": ""
+  },
+  {
+    "hostname": "az764295.vo.msecnd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdna.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnd.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdne.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnf.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdng.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnh.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdni.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnj.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnk.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnl.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnm.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdno.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnq.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdnr.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azchcdns.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azcrmc-test.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azcrmc.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azk8s.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "aznbcontent.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "aztask.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-api.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-api.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-apihub.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-apim.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-automation.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-connectedvehicles-stage.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-connectedvehicles.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-devices-int.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-devices-provisioning.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-devices.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-devices.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-1.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-10.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-2.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-3.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-4.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-5.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-6.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-7.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-8.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns-9.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns.info",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-dns.org",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-mobile.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-mobile.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-sphere.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azure-test.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azure.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azure.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azure.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azure.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azurecomcdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azurecomm.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azurecontainer.io",
+    "ip": ""
+  },
+  {
+    "hostname": "azurecosmos.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azurecosmosdb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azurecosmosdb.info",
+    "ip": ""
+  },
+  {
+    "hostname": "azurecosmosdb.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azurecr-test.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azurecr.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azuredatabricks.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azuredevopslaunch.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azuredigitaltwin.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azuredigitaltwins.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azuredigitaltwins.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azuredns-prd.info",
+    "ip": ""
+  },
+  {
+    "hostname": "azuredns-prd.org",
+    "ip": ""
+  },
+  {
+    "hostname": "azureedge-test.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azureedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azureedge.us",
+    "ip": ""
+  },
+  {
+    "hostname": "azurefd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azurefd.us",
+    "ip": ""
+  },
+  {
+    "hostname": "azurehdinsight.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azureiotcentral.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azureiotsolutions.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azureiotsuite.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azureiotsuite.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azuremarketplace.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azuremigrate.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azuremigratetest.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azuremresolver.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azureplanetscale.info",
+    "ip": ""
+  },
+  {
+    "hostname": "azureplanetscale.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azureprivatedns.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azurerms.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azurerms.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azuresandbox.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "azureserviceprofiler.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azuresmartspaces.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azurestackhub.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azurestackhubuat.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azurestackvalidation.com",
+    "ip": ""
+  },
+  {
+    "hostname": "azurestaticapps.net",
+    "ip": ""
+  },
+  {
+    "hostname": "azurewebsites.net",
+    "ip": ""
+  },
+  {
+    "hostname": "b.akamaiedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "b.c2r.ts.cdn.office.net",
+    "ip": ""
+  },
+  {
+    "hostname": "b2clogin.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "b3itech.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "bbing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "beth.games",
+    "ip": ""
+  },
+  {
+    "hostname": "bethesda.net",
+    "ip": ""
+  },
+  {
+    "hostname": "bethesdagamestudios.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bethsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bibg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "biing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "binads.com",
+    "ip": ""
+  },
+  {
+    "hostname": "binb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "binf.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bing",
+    "ip": ""
+  },
+  {
+    "hostname": "bing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bing.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "bing.net",
+    "ip": ""
+  },
+  {
+    "hostname": "bing123.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bing135.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bing4.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingads.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingagencyawards.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingapis.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingapistatistics.com",
+    "ip": ""
+  },
+  {
+    "hostname": "binginternal.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingit.net",
+    "ip": ""
+  },
+  {
+    "hostname": "bingiton.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingj.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingparachute.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingpix.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingpk.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bings.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingsandbox.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingsettingssearch.trafficmanager.net",
+    "ip": ""
+  },
+  {
+    "hostname": "bingstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingtoolbar.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingtranslator.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingvisualsearch.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bingworld.com",
+    "ip": ""
+  },
+  {
+    "hostname": "biying.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "biying.com",
+    "ip": ""
+  },
+  {
+    "hostname": "biying.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "bj1.api.bing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "blazor.net",
+    "ip": ""
+  },
+  {
+    "hostname": "blueaggrestore.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bluecloudprod.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bluehatil.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bluehatnights.com",
+    "ip": ""
+  },
+  {
+    "hostname": "boswp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "botframework.com",
+    "ip": ""
+  },
+  {
+    "hostname": "brazilpartneruniversity.com",
+    "ip": ""
+  },
+  {
+    "hostname": "breakdown.me",
+    "ip": ""
+  },
+  {
+    "hostname": "browser.events.data.msn.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "browser.events.data.msn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "builds.dotnet.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "c-msedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cafe.github.com",
+    "ip": ""
+  },
+  {
+    "hostname": "callersbane.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cbdstest.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cegid-cloud.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "centralvalidation.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ch9.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "charticulator.com",
+    "ip": ""
+  },
+  {
+    "hostname": "chinacloud-mobile.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "chinacloudapi.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "chinacloudapp.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "chinacloudsites.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "clarity.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudappsecurity.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cn.bing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cn.bing.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cn.mm.bing.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cn.windowssearch.com",
+    "ip": ""
+  },
+  {
+    "hostname": "codethemicrobit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "collaborate.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "collaborateppe.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "collector.github.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-proxy.githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-stg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-telemetry-service.githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-telemetry.githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-workspace.githubnext.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilotprodattachments.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cortana.ai",
+    "ip": ""
+  },
+  {
+    "hostname": "cortanaanalytics.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cortanaskills.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cosmosdb.info",
+    "ip": ""
+  },
+  {
+    "hostname": "cosmosdb.net",
+    "ip": ""
+  },
+  {
+    "hostname": "crl.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "crmdynint-gcc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "crmdynint.com",
+    "ip": ""
+  },
+  {
+    "hostname": "crossborderexpansion.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cs11.wpc.v0cdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cs9.wac.phicdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "ctldl.windowsupdate.com",
+    "ip": ""
+  },
+  {
+    "hostname": "data.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dc.applicationinsights.azure.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dc.services.visualstudio.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dcg.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "default.exp-tas.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dependabot.com",
+    "ip": ""
+  },
+  {
+    "hostname": "developer.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "devopsassessment.net",
+    "ip": ""
+  },
+  {
+    "hostname": "devopsms.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dictate.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "discoverbing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ditu.live.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dl.delivery.mp.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "docs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "doom.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dot.net",
+    "ip": ""
+  },
+  {
+    "hostname": "dotnetcli.trafficmanager.net",
+    "ip": ""
+  },
+  {
+    "hostname": "download.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "download.visualstudio.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "download.windowsupdate.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dreamspark.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dreamsparkuat.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dtlgalleryint.cloudapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "dwh5.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dynamics.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "dynamics.com",
+    "ip": ""
+  },
+  {
+    "hostname": "e-msedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "edgesuite.net",
+    "ip": ""
+  },
+  {
+    "hostname": "efproject.net",
+    "ip": ""
+  },
+  {
+    "hostname": "elderscrolls.com",
+    "ip": ""
+  },
+  {
+    "hostname": "engkoo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "evoke-windowsservices-tas.msedge",
+    "ip": ""
+  },
+  {
+    "hostname": "exp-tas.com",
+    "ip": ""
+  },
+  {
+    "hostname": "explorebing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "f.c2r.ts.cdn.office.net",
+    "ip": ""
+  },
+  {
+    "hostname": "fabric.io",
+    "ip": ""
+  },
+  {
+    "hostname": "fasttrackreadysupport.com",
+    "ip": ""
+  },
+  {
+    "hostname": "femalefounderscomp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "flipwithsurface.com",
+    "ip": ""
+  },
+  {
+    "hostname": "fluidpreview.com",
+    "ip": ""
+  },
+  {
+    "hostname": "footprintdns.com",
+    "ip": ""
+  },
+  {
+    "hostname": "forza.net",
+    "ip": ""
+  },
+  {
+    "hostname": "forzamotorsport.net",
+    "ip": ""
+  },
+  {
+    "hostname": "forzaracingchampionship.com",
+    "ip": ""
+  },
+  {
+    "hostname": "forzarc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "g.akamaiedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "gamepass.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gamesstack.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gameuxmasterguide.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gears5.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gearspop.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gearstactics.com",
+    "ip": ""
+  },
+  {
+    "hostname": "getmicrosoftkey.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gfx.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "gh.io",
+    "ip": ""
+  },
+  {
+    "hostname": "ghcr.io",
+    "ip": ""
+  },
+  {
+    "hostname": "ghe.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gigjam.com",
+    "ip": ""
+  },
+  {
+    "hostname": "git.io",
+    "ip": ""
+  },
+  {
+    "hostname": "github-api.arkoselabs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-cloud.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-release-asset-2e65be.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-repository-file-5c1aeb.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-repository-image-32fea6.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-upload-manifest-file-7fdce7.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github-production-user-asset-6210df.s3.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github.ai",
+    "ip": ""
+  },
+  {
+    "hostname": "github.blog",
+    "ip": ""
+  },
+  {
+    "hostname": "github.career",
+    "ip": ""
+  },
+  {
+    "hostname": "github.com",
+    "ip": ""
+  },
+  {
+    "hostname": "github.community",
+    "ip": ""
+  },
+  {
+    "hostname": "github.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "github.io",
+    "ip": ""
+  },
+  {
+    "hostname": "githubapp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubassets.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubcopilot.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubhackathon.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubnext.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubpreview.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "githubstatus.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubsupport.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubuniverse.com",
+    "ip": ""
+  },
+  {
+    "hostname": "githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gotcosmos.com",
+    "ip": ""
+  },
+  {
+    "hostname": "graphengine.io",
+    "ip": ""
+  },
+  {
+    "hostname": "groupme.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hdinsightservices.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "helpshift.com",
+    "ip": ""
+  },
+  {
+    "hostname": "here.com",
+    "ip": ""
+  },
+  {
+    "hostname": "here.net",
+    "ip": ""
+  },
+  {
+    "hostname": "heremaps.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "hockeyapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hololens.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hotmail",
+    "ip": ""
+  },
+  {
+    "hostname": "hotmail.co",
+    "ip": ""
+  },
+  {
+    "hostname": "hotmail.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hotmail.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "hotmail.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hotmail.org",
+    "ip": ""
+  },
+  {
+    "hostname": "hummingbird.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "ie10.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ie11.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ie8.co",
+    "ip": ""
+  },
+  {
+    "hostname": "ie9.com",
+    "ip": ""
+  },
+  {
+    "hostname": "imaginecup.pl",
+    "ip": ""
+  },
+  {
+    "hostname": "img-prod-cms-rt-microsoft-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "img-s-msn-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "in.applicationinsights.azure.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ingads.com",
+    "ip": ""
+  },
+  {
+    "hostname": "insiderdevtour.com",
+    "ip": ""
+  },
+  {
+    "hostname": "internetexplorer.co",
+    "ip": ""
+  },
+  {
+    "hostname": "internetexplorer.com",
+    "ip": ""
+  },
+  {
+    "hostname": "intunewiki.com",
+    "ip": ""
+  },
+  {
+    "hostname": "iotinactionevents.com",
+    "ip": ""
+  },
+  {
+    "hostname": "itacademy.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "itacademyuat.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "joinms.com",
+    "ip": ""
+  },
+  {
+    "hostname": "joinms.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "joinmva.com",
+    "ip": ""
+  },
+  {
+    "hostname": "jwt.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "kidgrid.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "kumo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "l-msedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "latampartneruniversity.com",
+    "ip": ""
+  },
+  {
+    "hostname": "lex.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "lexuat.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "live.applicationinsights.azure.com",
+    "ip": ""
+  },
+  {
+    "hostname": "live.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "live.com",
+    "ip": ""
+  },
+  {
+    "hostname": "live.com.au",
+    "ip": ""
+  },
+  {
+    "hostname": "live.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "live.net",
+    "ip": ""
+  },
+  {
+    "hostname": "livefilestore.com",
+    "ip": ""
+  },
+  {
+    "hostname": "livetileedge.dsx.mp.microsoft.com.edgekey.net",
+    "ip": ""
+  },
+  {
+    "hostname": "livingyourambition.com",
+    "ip": ""
+  },
+  {
+    "hostname": "localytics.com",
+    "ip": ""
+  },
+  {
+    "hostname": "location.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "lync.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "lync.com",
+    "ip": ""
+  },
+  {
+    "hostname": "m12.vc",
+    "ip": ""
+  },
+  {
+    "hostname": "makecode.org",
+    "ip": ""
+  },
+  {
+    "hostname": "managedmeetingrooms.com",
+    "ip": ""
+  },
+  {
+    "hostname": "management-azure-devices-int.net",
+    "ip": ""
+  },
+  {
+    "hostname": "management-azure-devices-provisioning.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "management-azure-devices.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "management-azure-devices.net",
+    "ip": ""
+  },
+  {
+    "hostname": "mapblast.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mappoint.com",
+    "ip": ""
+  },
+  {
+    "hostname": "masalladeloslimites.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mbs.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mcchcdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "meetfasttrack.com",
+    "ip": ""
+  },
+  {
+    "hostname": "meetyourdevices.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mepn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mesh.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mgmt-azure-api.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microbit.org",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-falcon.io",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-give.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-int.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-online.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-online.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-ppe.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-sap-events.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-sbs-domains.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-smb.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft-tst.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.az",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.be",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.by",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.ca",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.cat",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.ch",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.cl",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.com.nsatc.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.cz",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.de",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.dk",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.ee",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.es",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.fi",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.ge",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.hu",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.io",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.is",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.it",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.lt",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.lu",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.lv",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.md",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.pl",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.pt",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.red",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.ro",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.rs",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.ru",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.se",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.si",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.ua",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.uz",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft.vn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoft365.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftaccountguard.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftadc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftads.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftadvertising.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftadvertisingregionalawards.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftaffiliates.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftazuread-sso.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftazuresponsorships.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftazurestatus.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftcloud.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftcloudsummit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftcloudworkshop.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftcommunitytraining.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftdiplomados.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsofteca.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftedge.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftedgeinsider.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftemail.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftestore.com.hk",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftgamestack.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsofthouse.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsofthouse.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftinternetsafety.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftiotcentral.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftiotinsiderlabs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftlatamaitour.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftlatamholiday.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftlinc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftmetrics.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftmxfilantropia.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnews.cc",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnews.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnews.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnews.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnews.org",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnewsforkids.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnewsforkids.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnewsforkids.org",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnewskids.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnewskids.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftnewskids.org",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftol.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftol.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline-i.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline-m-i.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline-m.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline-p-i.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline-p-i.net.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline-p.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline-p.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline-p.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline-p.net.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftonline.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftpartnercommunity.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftpartnersolutions.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftpersonalcontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftreactor.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftreactor.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftreactor.info",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftreactor.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftreactor.org",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftready.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftsilverlight.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftsilverlight.net",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftsilverlight.org",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftsiteselection.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftsqlserver.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftstart.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftstore.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftstore.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftstore.com.hk",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftstream.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftteams.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsofttradein.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsofttranslator-int.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "microsofttranslator.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "microsoftuwp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "minecraft-services.net",
+    "ip": ""
+  },
+  {
+    "hostname": "minecraft.net",
+    "ip": ""
+  },
+  {
+    "hostname": "minecraftservices.com",
+    "ip": ""
+  },
+  {
+    "hostname": "minecraftshop.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mmais.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "mmdnn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mncmsidlab1.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "mojang.com",
+    "ip": ""
+  },
+  {
+    "hostname": "momentumms.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mono-project.com",
+    "ip": ""
+  },
+  {
+    "hostname": "morphcharts.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mpnbenefits.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mpnbenefitsrtl.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mpnbenefitsrtluat.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mpnevolution.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ms-studiosmedia.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ms365surfaceoffer.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msa.akadns6.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msads.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msappproxy.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msappproxy.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msauth.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msauth.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msauthimages.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msauthimages.net",
+    "ip": ""
+  },
+  {
+    "hostname": "mschallenge2018.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mschcdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mscrl.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msdn.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msdprod-ad.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msecnd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msft.info",
+    "ip": ""
+  },
+  {
+    "hostname": "msft.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msftauth.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msftauth.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msftauthimages.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msftauthimages.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msftcenterone.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msftcloudes.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msftconnecttest.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msfteducation.ca",
+    "ip": ""
+  },
+  {
+    "hostname": "msftidentity.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msftncsi.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msftnet.org",
+    "ip": ""
+  },
+  {
+    "hostname": "msftstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msgamesresearch.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msgamestudios.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mshome.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msidentity.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msidentity.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msidlabpbmc.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msignitechina.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msinnovationchallenge.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msminico.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msminico.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msn.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msn.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msn.com.nsatc.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msn.com.tw",
+    "ip": ""
+  },
+  {
+    "hostname": "msn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msnewskids.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msnewskids.net",
+    "ip": ""
+  },
+  {
+    "hostname": "msnewskids.org",
+    "ip": ""
+  },
+  {
+    "hostname": "msnkids.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msnmaps.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msocdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msocsp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msopentech.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "mspairlift.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mspil.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msproduct.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msra.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "msropendata.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mstea.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "msturing.org",
+    "ip": ""
+  },
+  {
+    "hostname": "msudalosti.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msunlimitedcloudsummit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msvevent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msxiaobing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msxiaoice.com",
+    "ip": ""
+  },
+  {
+    "hostname": "msxiaona.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "mwf-service.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "myhomemsn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mymicrosoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "myoctocat.com",
+    "ip": ""
+  },
+  {
+    "hostname": "myvs.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "nelreports.net",
+    "ip": ""
+  },
+  {
+    "hostname": "nextechafrica.net",
+    "ip": ""
+  },
+  {
+    "hostname": "npm.community",
+    "ip": ""
+  },
+  {
+    "hostname": "npmjs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "npmjs.org",
+    "ip": ""
+  },
+  {
+    "hostname": "nuget.org",
+    "ip": ""
+  },
+  {
+    "hostname": "nugettest.org",
+    "ip": ""
+  },
+  {
+    "hostname": "nxta.org",
+    "ip": ""
+  },
+  {
+    "hostname": "o365cn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "o365files.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "o365weve-dev.com",
+    "ip": ""
+  },
+  {
+    "hostname": "o365weve-ppe.com",
+    "ip": ""
+  },
+  {
+    "hostname": "o365weve.com",
+    "ip": ""
+  },
+  {
+    "hostname": "oaspapps.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ocsp.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "octocaptcha.com",
+    "ip": ""
+  },
+  {
+    "hostname": "oemsoc.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "oemsocuat.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "office",
+    "ip": ""
+  },
+  {
+    "hostname": "office.com",
+    "ip": ""
+  },
+  {
+    "hostname": "office.net",
+    "ip": ""
+  },
+  {
+    "hostname": "office365-net.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "office365.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "office365.com",
+    "ip": ""
+  },
+  {
+    "hostname": "office365love.com",
+    "ip": ""
+  },
+  {
+    "hostname": "office365tw.com",
+    "ip": ""
+  },
+  {
+    "hostname": "officecdn-microsoft-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "officecdn.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "officedev.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "officemkt.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "officemktuat.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "officeplus.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "officeppe.net",
+    "ip": ""
+  },
+  {
+    "hostname": "officewebapps.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "omniroot.com",
+    "ip": ""
+  },
+  {
+    "hostname": "onecollector.cloudapp.aria",
+    "ip": ""
+  },
+  {
+    "hostname": "onedrive",
+    "ip": ""
+  },
+  {
+    "hostname": "onedrive.co",
+    "ip": ""
+  },
+  {
+    "hostname": "onedrive.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "onedrive.com",
+    "ip": ""
+  },
+  {
+    "hostname": "onedrive.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "onedrive.net",
+    "ip": ""
+  },
+  {
+    "hostname": "onedrive.org",
+    "ip": ""
+  },
+  {
+    "hostname": "onedriveupdater",
+    "ip": ""
+  },
+  {
+    "hostname": "onenote.com",
+    "ip": ""
+  },
+  {
+    "hostname": "onenote.net",
+    "ip": ""
+  },
+  {
+    "hostname": "oneocsp.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "onestore.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "onmicrosoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "onmschina.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "opensource.guide",
+    "ip": ""
+  },
+  {
+    "hostname": "opentranslatorstothings.org",
+    "ip": ""
+  },
+  {
+    "hostname": "opticsforthecloud.net",
+    "ip": ""
+  },
+  {
+    "hostname": "optimizely.com",
+    "ip": ""
+  },
+  {
+    "hostname": "orithegame.com",
+    "ip": ""
+  },
+  {
+    "hostname": "osdinfra.net",
+    "ip": ""
+  },
+  {
+    "hostname": "osrelease.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "outingsapp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "outlook.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "outlook.com",
+    "ip": ""
+  },
+  {
+    "hostname": "outlookgroups.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "outlookmobile.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ovi.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "packages.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "passport.net",
+    "ip": ""
+  },
+  {
+    "hostname": "pbiwebcontent.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "phonefactor.net",
+    "ip": ""
+  },
+  {
+    "hostname": "pixapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "playfab.com",
+    "ip": ""
+  },
+  {
+    "hostname": "playfabapi.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "playfabapi.com",
+    "ip": ""
+  },
+  {
+    "hostname": "playfabcn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "poshtestgallery.cloudapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "poshtestgallery.com",
+    "ip": ""
+  },
+  {
+    "hostname": "powerapps.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "powerappscdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "powerappsportals.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "powerautomate.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "powerautomate.com",
+    "ip": ""
+  },
+  {
+    "hostname": "powerbi.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "powerbi.com",
+    "ip": ""
+  },
+  {
+    "hostname": "powershellgallery.com",
+    "ip": ""
+  },
+  {
+    "hostname": "prod-video-cms-rt-microsoft-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "prodforza.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "production-copilot-host-westus.webpubsub.azure.com",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa0.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa1.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa10.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa11.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa12.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa13.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa14.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa15.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa16.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa17.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa18.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa19.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa2.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa3.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa4.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa5.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa6.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa7.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa8.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "productionresultssa9.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "projectmurphy.net",
+    "ip": ""
+  },
+  {
+    "hostname": "projectsangam.com",
+    "ip": ""
+  },
+  {
+    "hostname": "psg-int-centralus.cloudapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "psg-int-eastus.cloudapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "public-trust.com",
+    "ip": ""
+  },
+  {
+    "hostname": "pwabuilder.com",
+    "ip": ""
+  },
+  {
+    "hostname": "pxt.io",
+    "ip": ""
+  },
+  {
+    "hostname": "r.bing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "reactorms.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "renlifang.com",
+    "ip": ""
+  },
+  {
+    "hostname": "renovacionoffice.com",
+    "ip": ""
+  },
+  {
+    "hostname": "renovacionxboxlive.com",
+    "ip": ""
+  },
+  {
+    "hostname": "repo.new",
+    "ip": ""
+  },
+  {
+    "hostname": "rink.hockeyapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "rsm.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "rt.services.visualstudio.com",
+    "ip": ""
+  },
+  {
+    "hostname": "s-dc-msedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "s-microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "s-msedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "s-msft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "s-msn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sankie.net",
+    "ip": ""
+  },
+  {
+    "hostname": "sclive.net",
+    "ip": ""
+  },
+  {
+    "hostname": "sdx.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "serverlesslibrary.net",
+    "ip": ""
+  },
+  {
+    "hostname": "sfbassets.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sfbassets.net",
+    "ip": ""
+  },
+  {
+    "hostname": "sfx.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "sharepoint.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "sharepoint.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sharepointonline.com",
+    "ip": ""
+  },
+  {
+    "hostname": "shell.cdn.office.net",
+    "ip": ""
+  },
+  {
+    "hostname": "signalr.net",
+    "ip": ""
+  },
+  {
+    "hostname": "skype",
+    "ip": ""
+  },
+  {
+    "hostname": "skype-edf.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "skype.com",
+    "ip": ""
+  },
+  {
+    "hostname": "skype.net",
+    "ip": ""
+  },
+  {
+    "hostname": "skypeassets.com",
+    "ip": ""
+  },
+  {
+    "hostname": "skypeassets.net",
+    "ip": ""
+  },
+  {
+    "hostname": "skypedata.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "skypeforbusiness.com",
+    "ip": ""
+  },
+  {
+    "hostname": "software.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sovcloud-mx.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "sovcloud-static.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "sovcloud-usercontent.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "sovcloud.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "spo-msedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "spoprod-a.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "sprinklesapp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sqlserveronlinux.com",
+    "ip": ""
+  },
+  {
+    "hostname": "staffhub.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "start.com",
+    "ip": ""
+  },
+  {
+    "hostname": "statics-marketingsites-eas-ms-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "statics-marketingsites-eus-ms-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "statics-marketingsites-neu-ms-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "statics-marketingsites-wcus-ms-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "statics.teams.cdn.office.net",
+    "ip": ""
+  },
+  {
+    "hostname": "storecorefulfillment.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "storeedge.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "storeedgefd.dsx.mp.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "successwithteams.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sundry-star-net-geo.trafficmanager.net",
+    "ip": ""
+  },
+  {
+    "hostname": "surface.com",
+    "ip": ""
+  },
+  {
+    "hostname": "surface.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "surface.downloads.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "svc.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "sway-cdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sway-extensions.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sway.com",
+    "ip": ""
+  },
+  {
+    "hostname": "syncshop.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "sysinternals.com",
+    "ip": ""
+  },
+  {
+    "hostname": "t-msedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "tailwindtraders.com",
+    "ip": ""
+  },
+  {
+    "hostname": "techhub.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "telemetry.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "tellmewhygame.com",
+    "ip": ""
+  },
+  {
+    "hostname": "tenor.com",
+    "ip": ""
+  },
+  {
+    "hostname": "tfsallin.net",
+    "ip": ""
+  },
+  {
+    "hostname": "th.bing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "thegithubshop.com",
+    "ip": ""
+  },
+  {
+    "hostname": "timelinestoryteller.com",
+    "ip": ""
+  },
+  {
+    "hostname": "trafficmanager.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "trafficmanager.net",
+    "ip": ""
+  },
+  {
+    "hostname": "translatetheweb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "trustcenter.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "tryfunctions.com",
+    "ip": ""
+  },
+  {
+    "hostname": "unity3dcloud.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "unlocklimitlesslearning.com",
+    "ip": ""
+  },
+  {
+    "hostname": "userpxt.io",
+    "ip": ""
+  },
+  {
+    "hostname": "uservoice.com",
+    "ip": ""
+  },
+  {
+    "hostname": "uwpcommunitytoolkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "vfsforgit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "vfsforgit.org",
+    "ip": ""
+  },
+  {
+    "hostname": "videobreakdown.com",
+    "ip": ""
+  },
+  {
+    "hostname": "videoindexer.ai",
+    "ip": ""
+  },
+  {
+    "hostname": "vip5.afdorigin-prod-am02.afdogw.com",
+    "ip": ""
+  },
+  {
+    "hostname": "virtualearth.net",
+    "ip": ""
+  },
+  {
+    "hostname": "visualstudio-staging.com",
+    "ip": ""
+  },
+  {
+    "hostname": "visualstudio.co",
+    "ip": ""
+  },
+  {
+    "hostname": "visualstudio.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "visualstudio.com",
+    "ip": ""
+  },
+  {
+    "hostname": "visualstudio.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "visualstudio.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vlportal.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "volic.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "vsallin.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vsassets.io",
+    "ip": ""
+  },
+  {
+    "hostname": "vscode-cdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vscode-sync-insiders.trafficmanager.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vscode-sync.trafficmanager.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vscode-unpkg.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vscode-webview.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vscode.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vscode.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "vscode.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "vscode.search.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vscodeedu.app",
+    "ip": ""
+  },
+  {
+    "hostname": "vscodeedu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "vsmarketplacebadge.apphb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "vz.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "wbd.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "what-fan.net",
+    "ip": ""
+  },
+  {
+    "hostname": "windbg.download.prss.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "windows",
+    "ip": ""
+  },
+  {
+    "hostname": "windows-int.net",
+    "ip": ""
+  },
+  {
+    "hostname": "windows-ppe.net",
+    "ip": ""
+  },
+  {
+    "hostname": "windows.com",
+    "ip": ""
+  },
+  {
+    "hostname": "windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "windows.nl",
+    "ip": ""
+  },
+  {
+    "hostname": "windows8.hk",
+    "ip": ""
+  },
+  {
+    "hostname": "windowsazure.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "windowsazure.com",
+    "ip": ""
+  },
+  {
+    "hostname": "windowsazurestatus.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "windowscommunity.net",
+    "ip": ""
+  },
+  {
+    "hostname": "windowslive.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "windowsmarketplace.com",
+    "ip": ""
+  },
+  {
+    "hostname": "windowsphone-int.com",
+    "ip": ""
+  },
+  {
+    "hostname": "windowsphone.com",
+    "ip": ""
+  },
+  {
+    "hostname": "windowssearch.com",
+    "ip": ""
+  },
+  {
+    "hostname": "windowsupdate.com",
+    "ip": ""
+  },
+  {
+    "hostname": "winhec.com",
+    "ip": ""
+  },
+  {
+    "hostname": "winhec.net",
+    "ip": ""
+  },
+  {
+    "hostname": "winmp.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "wlxrs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "working-bing-int.com",
+    "ip": ""
+  },
+  {
+    "hostname": "wunderlist.com",
+    "ip": ""
+  },
+  {
+    "hostname": "www.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xamarin.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xbox",
+    "ip": ""
+  },
+  {
+    "hostname": "xbox.co",
+    "ip": ""
+  },
+  {
+    "hostname": "xbox.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xbox.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "xbox.org",
+    "ip": ""
+  },
+  {
+    "hostname": "xbox360.co",
+    "ip": ""
+  },
+  {
+    "hostname": "xbox360.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xbox360.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "xbox360.org",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxab.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxgamepass.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxgamestudios.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxlive.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxlive.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxone.co",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxone.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxone.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxplayanywhere.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxservices.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xboxstudios.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xbx.lv",
+    "ip": ""
+  },
+  {
+    "hostname": "yammer.com",
+    "ip": ""
+  },
+  {
+    "hostname": "yammerusercontent.com",
+    "ip": ""
+  }
+]

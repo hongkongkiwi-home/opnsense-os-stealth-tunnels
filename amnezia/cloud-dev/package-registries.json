@@ -1,0 +1,54 @@
+[
+  {
+    "hostname": "crates.io",
+    "ip": ""
+  },
+  {
+    "hostname": "docker.com",
+    "ip": ""
+  },
+  {
+    "hostname": "docker.io",
+    "ip": ""
+  },
+  {
+    "hostname": "ghcr.io",
+    "ip": ""
+  },
+  {
+    "hostname": "npmjs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "npmjs.org",
+    "ip": ""
+  },
+  {
+    "hostname": "proxy.golang.org",
+    "ip": ""
+  },
+  {
+    "hostname": "pypi.org",
+    "ip": ""
+  },
+  {
+    "hostname": "pythonhosted.org",
+    "ip": ""
+  },
+  {
+    "hostname": "quay.io",
+    "ip": ""
+  },
+  {
+    "hostname": "repo.maven.apache.org",
+    "ip": ""
+  },
+  {
+    "hostname": "rubygems.org",
+    "ip": ""
+  },
+  {
+    "hostname": "static.crates.io",
+    "ip": ""
+  }
+]

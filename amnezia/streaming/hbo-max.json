@@ -1,0 +1,362 @@
+[
+  {
+    "hostname": "bcbolthboa-a.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "beforeigners.com",
+    "ip": ""
+  },
+  {
+    "hostname": "brightline.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "cf-images.ap-southeast-1.prod.boltdns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cinemax.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dai3fd1oh325y.cloudfront.net",
+    "ip": ""
+  },
+  {
+    "hostname": "discomax.com",
+    "ip": ""
+  },
+  {
+    "hostname": "elpionero.es",
+    "ip": ""
+  },
+  {
+    "hostname": "execute-api.ap-southeast-1.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "execute-api.us-east-1.amazonaws.com",
+    "ip": ""
+  },
+  {
+    "hostname": "forthethrone.com",
+    "ip": ""
+  },
+  {
+    "hostname": "h264.io",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo-europe.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.ba",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.bg",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.com.c.footprint.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.com.edgesuite.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.cz",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.hr",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.hu",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.map.fastly.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.me",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.mk",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.pl",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.ro",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.rs",
+    "ip": ""
+  },
+  {
+    "hostname": "hbo.sk",
+    "ip": ""
+  },
+  {
+    "hostname": "hboaccess.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hboarchives.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hboasia.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hboasia1-i.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hboasia2-i.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hboasia3-i.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hboasia4-i.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hboasia5-i.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hboasialive.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hboenterprises.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hboespana.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogeo.cust.footprint.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogo.co.th",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogo.cz",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogo.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogo.hu",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogo.sk",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogoasia.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogoasia.hk",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogoasia.id",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogoasia.my",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogoasia.ph",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogoasia.sg",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogoasia.tw",
+    "ip": ""
+  },
+  {
+    "hostname": "hbogoprod-vod.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hboinflight.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbolacontent.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hbolaunchpad.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbolb.onwardsmg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbomailman.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbomax-images.warnermediacdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbomax.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbomax.eu",
+    "ip": ""
+  },
+  {
+    "hostname": "hbomaxcdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbomaxdash.s.llnwi.net",
+    "ip": ""
+  },
+  {
+    "hostname": "hbomediarelations.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbonordic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbonordic.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "hbonow.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hboportugal.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hboprod.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbospain.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbotvsales.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hbounify-prod.evergent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "homebox.com",
+    "ip": ""
+  },
+  {
+    "hostname": "homeboxoffice.com",
+    "ip": ""
+  },
+  {
+    "hostname": "manifest.prod.boltdns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "max.com",
+    "ip": ""
+  },
+  {
+    "hostname": "maxgo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "now-ashare.com",
+    "ip": ""
+  },
+  {
+    "hostname": "now-tv.com",
+    "ip": ""
+  },
+  {
+    "hostname": "now.com",
+    "ip": ""
+  },
+  {
+    "hostname": "now.com.hk",
+    "ip": ""
+  },
+  {
+    "hostname": "nowe.com",
+    "ip": ""
+  },
+  {
+    "hostname": "nowe.hk",
+    "ip": ""
+  },
+  {
+    "hostname": "players.brightcove.net",
+    "ip": ""
+  },
+  {
+    "hostname": "redbyhbo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "warnermediacdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youboranqs01.com",
+    "ip": ""
+  }
+]

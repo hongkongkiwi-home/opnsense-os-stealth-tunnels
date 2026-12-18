@@ -1,0 +1,98 @@
+[
+  {
+    "hostname": "160.79.104.0/21",
+    "ip": "160.79.104.0/21"
+  },
+  {
+    "hostname": "2607:6bc0::/48",
+    "ip": "2607:6bc0::/48"
+  },
+  {
+    "hostname": "ant.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "anthropic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "anthropic.team",
+    "ip": ""
+  },
+  {
+    "hostname": "antspace.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn.usefathom.com",
+    "ip": ""
+  },
+  {
+    "hostname": "chatbotclaude.com",
+    "ip": ""
+  },
+  {
+    "hostname": "clau.de",
+    "ip": ""
+  },
+  {
+    "hostname": "claude.ai",
+    "ip": ""
+  },
+  {
+    "hostname": "claude.app",
+    "ip": ""
+  },
+  {
+    "hostname": "claude.com",
+    "ip": ""
+  },
+  {
+    "hostname": "claude.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "claude.new",
+    "ip": ""
+  },
+  {
+    "hostname": "claude.site",
+    "ip": ""
+  },
+  {
+    "hostname": "claudeacademy.com",
+    "ip": ""
+  },
+  {
+    "hostname": "claudemcpclient.com",
+    "ip": ""
+  },
+  {
+    "hostname": "claudemcpcontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "claudepages.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "claudestudio.com",
+    "ip": ""
+  },
+  {
+    "hostname": "claudeusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "http-intake.logs.us5.datadoghq.com",
+    "ip": ""
+  },
+  {
+    "hostname": "o1158394.ingest.us.sentry.io",
+    "ip": ""
+  },
+  {
+    "hostname": "servd-anthropic-website.b-cdn.net",
+    "ip": ""
+  }
+]

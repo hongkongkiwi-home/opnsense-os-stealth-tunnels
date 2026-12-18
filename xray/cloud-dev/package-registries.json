@@ -1,0 +1,19 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:crates.io",
+    "domain:docker.com",
+    "domain:docker.io",
+    "domain:ghcr.io",
+    "domain:npmjs.com",
+    "domain:npmjs.org",
+    "domain:proxy.golang.org",
+    "domain:pypi.org",
+    "domain:pythonhosted.org",
+    "domain:quay.io",
+    "domain:repo.maven.apache.org",
+    "domain:rubygems.org",
+    "domain:static.crates.io"
+  ],
+  "outboundTag": "proxy"
+}

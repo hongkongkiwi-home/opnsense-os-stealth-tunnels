@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "rules": [
+    {
+      "domain_suffix": [
+        "bahamut.com.tw",
+        "gamer.com.tw",
+        "kktv.me",
+        "mytvsuper.com",
+        "viu.com",
+        "viu.tv"
+      ]
+    }
+  ]
+}

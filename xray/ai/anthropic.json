@@ -1,0 +1,38 @@
+[
+  {
+    "type": "field",
+    "domain": [
+      "domain:ant.dev",
+      "domain:anthropic.com",
+      "domain:anthropic.team",
+      "domain:antspace.dev",
+      "domain:cdn.usefathom.com",
+      "domain:chatbotclaude.com",
+      "domain:clau.de",
+      "domain:claude.ai",
+      "domain:claude.app",
+      "domain:claude.com",
+      "domain:claude.dev",
+      "domain:claude.new",
+      "domain:claude.site",
+      "domain:claudeacademy.com",
+      "domain:claudemcpclient.com",
+      "domain:claudemcpcontent.com",
+      "domain:claudepages.dev",
+      "domain:claudestudio.com",
+      "domain:claudeusercontent.com",
+      "domain:http-intake.logs.us5.datadoghq.com",
+      "domain:o1158394.ingest.us.sentry.io",
+      "domain:servd-anthropic-website.b-cdn.net"
+    ],
+    "outboundTag": "proxy"
+  },
+  {
+    "type": "field",
+    "ip": [
+      "160.79.104.0/21",
+      "2607:6bc0::/48"
+    ],
+    "outboundTag": "proxy"
+  }
+]

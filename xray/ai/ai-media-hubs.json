@@ -1,0 +1,25 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:civitai.com",
+    "domain:elevenlabs.io",
+    "domain:fal.ai",
+    "domain:fireworks.ai",
+    "domain:groq.com",
+    "domain:hf.co",
+    "domain:hf.space",
+    "domain:huggingface.co",
+    "domain:klingai.com",
+    "domain:luma.ai",
+    "domain:midjourney.com",
+    "domain:openrouter.ai",
+    "domain:replicate.com",
+    "domain:runwayml.com",
+    "domain:stability.ai",
+    "domain:suno.ai",
+    "domain:suno.com",
+    "domain:together.ai",
+    "domain:together.xyz"
+  ],
+  "outboundTag": "proxy"
+}

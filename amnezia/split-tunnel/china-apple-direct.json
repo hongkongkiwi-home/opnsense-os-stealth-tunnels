@@ -1,0 +1,682 @@
+[
+  {
+    "hostname": "a1.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "a2.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "a3.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "a4.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "a5.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "aaplimg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "adcdownload.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "adcdownload.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "amp-api-updates.apps.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "amp-api.media.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "app-site-association.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "appldnld.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "appldnld.g.aaplimg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "apple.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "appleid.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "apps.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "apps.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bag-cdn.itunes-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn-cn1.apple-mapkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn-cn2.apple-mapkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn-cn3.apple-mapkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn-cn4.apple-mapkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn.apple-mapkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn1.apple-mapkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn2.apple-mapkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn3.apple-mapkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn4.apple-mapkit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cds-cdn.v.aaplimg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cds.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cds.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cdsassets.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "certs.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cl1-cdn.origin-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cl1.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cl2-cn.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cl2.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cl2.apple.com.edgekey.net.globalredir.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cl3-cdn.origin-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cl3.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cl4-cdn.origin-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cl4-cn.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cl4.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cl5-cdn.origin-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cl5.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "clientflow.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "clientflow.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cn-smp-paymentservices.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "configuration.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "configuration.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "crl.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cstat.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cstat.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dd-cdn.origin-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "dejavu.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "devimages-cdn.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "devstreaming-cdn.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "download.developer.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "experiments.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gs-loc-cn.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gs-loc.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gsp10-ssl-cn.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gsp11-cn.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gsp12-cn.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gsp13-cn.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gsp4-cn.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gsp4-cn.ls.apple.com.edgekey.net.globalredir.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "gsp5-cn.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gsp85-cn-ssl.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gspe11-2-cn-ssl.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gspe19-2-cn-ssl.ls-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "gspe19-2-cn-ssl.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gspe19-cn-ssl.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gspe19-cn.ls-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "gspe19-cn.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gspe21-ssl.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gspe35-ssl.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gspe79-cn-ssl.ls.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "guzzoni-apple-com.v.aaplimg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "guzzoni.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "guzzoni.smoot.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "iadsdk.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "icloud.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "images.apple.com.edgekey.net.globalredir.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "init-kt.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "init-p01md-lb.push-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "init-p01md.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "init-p01st-lb.push-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "init-p01st.push.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "init-s01st-lb.push-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "init-s01st.push.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "init.ess.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "iosapps.itunes.g.aaplimg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ipcdn.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "iphone-ld.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "iphone-ld.origin-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "is-ssl.mzstatic.com-cn-lb.itunes-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "is1-ssl.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "is1.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "is2-ssl.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "is2.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "is3-ssl.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "is3.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "is4-ssl.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "is4.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "is5-ssl.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "is5.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "itunes-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "itunes.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "itunesconnect.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mensura.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mesu-cdn.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "mesu-china.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "mesu.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ml.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "music.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ocsp.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ocsp2.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "oscdn.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "oscdn.origin-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "osxapps.itunes.g.aaplimg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "pancake.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "pba0.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "probe.siri.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "prod-support.apple-support.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "publicassets.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "s.mzstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "seed-sequoia.siri.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "seed-swallow.siri.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "seed.siri.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sequoia.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sh-pod2-smp-device.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "shazam-insights.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "smp-device-content.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "static.gc.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "stocks-sparkline-lb.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "stocks-sparkline.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "store.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "store.apple.com.edgekey.net",
+    "ip": ""
+  },
+  {
+    "hostname": "store.apple.com.edgekey.net.globalredir.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "store.storeimages.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "store.storeimages.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "support-china.apple-support.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "support.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "swallow-apple-com.v.aaplimg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "swallow.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "swcatalog-cdn.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "swcatalog.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "swcdn.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "swcdn.g.aaplimg.com",
+    "ip": ""
+  },
+  {
+    "hostname": "swdist.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "swdist.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "swscan-cdn.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "swscan.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sylvan.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "tj-pod1-smp-device.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "updates-http.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "updates-http.cdn-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "updates.cdn-apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "valid.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "valid.origin-apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "weather-data.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "weather-data.apple.com.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "weather-map.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "weather-map2.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "weatherkit.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "www.apple.com",
+    "ip": ""
+  },
+  {
+    "hostname": "www.apple.com.edgekey.net.globalredir.akadns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "xp.apple.com",
+    "ip": ""
+  }
+]

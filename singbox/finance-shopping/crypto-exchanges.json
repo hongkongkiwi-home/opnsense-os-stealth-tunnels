@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "rules": [
+    {
+      "domain_suffix": [
+        "binance.com",
+        "bitget.com",
+        "bybit.com",
+        "coinbase.com",
+        "crypto.com",
+        "gate.io",
+        "kraken.com",
+        "kucoin.com",
+        "okx.com"
+      ]
+    }
+  ]
+}

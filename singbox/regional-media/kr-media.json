@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "rules": [
+    {
+      "domain_suffix": [
+        "afreecatv.com",
+        "coupangplay.com",
+        "sooplive.co.kr",
+        "tving.com",
+        "watcha.com",
+        "wavve.com"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+crates.io
+docker.com
+docker.io
+ghcr.io
+npmjs.com
+npmjs.org
+proxy.golang.org
+pypi.org
+pythonhosted.org
+quay.io
+repo.maven.apache.org
+rubygems.org
+static.crates.io

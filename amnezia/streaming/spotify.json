@@ -1,0 +1,130 @@
+[
+  {
+    "hostname": "adeventtracker.spotify.com",
+    "ip": ""
+  },
+  {
+    "hostname": "adstudio-assets.scdn.co",
+    "ip": ""
+  },
+  {
+    "hostname": "audio-ak-spotify-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "audio4-ak-spotify-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "bloodhound.spotify.com",
+    "ip": ""
+  },
+  {
+    "hostname": "byspotify.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn-spotify-experiments.conductrics.com",
+    "ip": ""
+  },
+  {
+    "hostname": "heads-ak-spotify-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "heads4-ak-spotify-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "lifeatspotify.com",
+    "ip": ""
+  },
+  {
+    "hostname": "pscdn.co",
+    "ip": ""
+  },
+  {
+    "hostname": "scdn.co",
+    "ip": ""
+  },
+  {
+    "hostname": "spoti.fi",
+    "ip": ""
+  },
+  {
+    "hostname": "spotify-com.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "spotify-everywhere.com",
+    "ip": ""
+  },
+  {
+    "hostname": "spotify.app.link",
+    "ip": ""
+  },
+  {
+    "hostname": "spotify.com",
+    "ip": ""
+  },
+  {
+    "hostname": "spotify.com.edgesuite.net",
+    "ip": ""
+  },
+  {
+    "hostname": "spotify.design",
+    "ip": ""
+  },
+  {
+    "hostname": "spotify.link",
+    "ip": ""
+  },
+  {
+    "hostname": "spotify.map.fastly.net",
+    "ip": ""
+  },
+  {
+    "hostname": "spotify.map.fastlylb.net",
+    "ip": ""
+  },
+  {
+    "hostname": "spotifycdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "spotifycdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "spotifycharts.com",
+    "ip": ""
+  },
+  {
+    "hostname": "spotifycodes.com",
+    "ip": ""
+  },
+  {
+    "hostname": "spotifyforbrands.com",
+    "ip": ""
+  },
+  {
+    "hostname": "spotifyforvendors.com",
+    "ip": ""
+  },
+  {
+    "hostname": "spotifyjobs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "spotifynewsroom.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "spotilocal.com",
+    "ip": ""
+  },
+  {
+    "hostname": "tospotify.com",
+    "ip": ""
+  }
+]

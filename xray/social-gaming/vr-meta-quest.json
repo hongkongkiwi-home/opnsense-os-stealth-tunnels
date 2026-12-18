@@ -1,0 +1,10 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:meta.com",
+    "domain:oculus.com",
+    "domain:oculuscdn.com",
+    "domain:oculusrift.com"
+  ],
+  "outboundTag": "proxy"
+}

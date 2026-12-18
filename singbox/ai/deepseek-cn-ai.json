@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "rules": [
+    {
+      "domain_suffix": [
+        "bigmodel.cn",
+        "chatglm.cn",
+        "dashscope.aliyuncs.com",
+        "deepseek.com",
+        "doubao.com",
+        "kimi.ai",
+        "moonshot.cn",
+        "qianwen.com",
+        "qwen.ai",
+        "siliconflow.cn",
+        "yiyan.baidu.com",
+        "zhipuai.cn"
+      ]
+    }
+  ]
+}

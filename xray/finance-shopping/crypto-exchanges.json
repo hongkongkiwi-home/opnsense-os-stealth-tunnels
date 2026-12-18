@@ -1,0 +1,15 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:binance.com",
+    "domain:bitget.com",
+    "domain:bybit.com",
+    "domain:coinbase.com",
+    "domain:crypto.com",
+    "domain:gate.io",
+    "domain:kraken.com",
+    "domain:kucoin.com",
+    "domain:okx.com"
+  ],
+  "outboundTag": "proxy"
+}

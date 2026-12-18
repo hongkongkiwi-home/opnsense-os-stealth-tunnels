@@ -1,0 +1,9 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:signal.art",
+    "domain:signal.org",
+    "domain:whispersystems.org"
+  ],
+  "outboundTag": "proxy"
+}

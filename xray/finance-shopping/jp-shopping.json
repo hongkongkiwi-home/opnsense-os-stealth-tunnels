@@ -1,0 +1,13 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:amazon.co.jp",
+    "domain:mercari.com",
+    "domain:mercari.jp",
+    "domain:paypay.ne.jp",
+    "domain:rakuten.co.jp",
+    "domain:yahoo.co.jp",
+    "domain:yimg.jp"
+  ],
+  "outboundTag": "proxy"
+}

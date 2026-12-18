@@ -1,0 +1,12 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:afreecatv.com",
+    "domain:coupangplay.com",
+    "domain:sooplive.co.kr",
+    "domain:tving.com",
+    "domain:watcha.com",
+    "domain:wavve.com"
+  ],
+  "outboundTag": "proxy"
+}

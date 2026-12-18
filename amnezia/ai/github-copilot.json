@@ -1,0 +1,210 @@
+[
+  {
+    "hostname": "algolia.net",
+    "ip": ""
+  },
+  {
+    "hostname": "api.githubcopilot.com",
+    "ip": ""
+  },
+  {
+    "hostname": "api.microsoftapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "api.msn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "api.statsig.com",
+    "ip": ""
+  },
+  {
+    "hostname": "assets.msn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "auth0.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bing-shopping.microsoft-falcon.io",
+    "ip": ""
+  },
+  {
+    "hostname": "browser-intake-datadoghq.com",
+    "ip": ""
+  },
+  {
+    "hostname": "challenges.cloudflare.com",
+    "ip": ""
+  },
+  {
+    "hostname": "chat.openai.com.cdn.cloudflare.net",
+    "ip": ""
+  },
+  {
+    "hostname": "chatgpt.com",
+    "ip": ""
+  },
+  {
+    "hostname": "chatgpt.livekit.cloud",
+    "ip": ""
+  },
+  {
+    "hostname": "client-api.arkoselabs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-proxy.githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot-telemetry.githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot.github.com",
+    "ip": ""
+  },
+  {
+    "hostname": "copilot.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "edgeservices.bing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "events.statsigapi.net",
+    "ip": ""
+  },
+  {
+    "hostname": "featuregates.org",
+    "ip": ""
+  },
+  {
+    "hostname": "gateway.bingviz.microsoft.net",
+    "ip": ""
+  },
+  {
+    "hostname": "gateway.bingviz.microsoftapp.net",
+    "ip": ""
+  },
+  {
+    "hostname": "githubcopilot.com",
+    "ip": ""
+  },
+  {
+    "hostname": "host.livekit.cloud",
+    "ip": ""
+  },
+  {
+    "hostname": "identrust.com",
+    "ip": ""
+  },
+  {
+    "hostname": "in.appcenter.ms",
+    "ip": ""
+  },
+  {
+    "hostname": "intercom.io",
+    "ip": ""
+  },
+  {
+    "hostname": "intercomcdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "launchdarkly.com",
+    "ip": ""
+  },
+  {
+    "hostname": "location.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "oaistatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "oaiusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "observeit.net",
+    "ip": ""
+  },
+  {
+    "hostname": "odc.officeapps.live.com",
+    "ip": ""
+  },
+  {
+    "hostname": "openai-api.arkoselabs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "openai.com",
+    "ip": ""
+  },
+  {
+    "hostname": "openaiapi-site.azureedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "openaicom.imgix.net",
+    "ip": ""
+  },
+  {
+    "hostname": "openaicomproductionae4b.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "origin-tracker.githubusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "production-openaicom-storage.azureedge.net",
+    "ip": ""
+  },
+  {
+    "hostname": "r.bing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "segment.io",
+    "ip": ""
+  },
+  {
+    "hostname": "self.events.data.microsoft.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sentry.io",
+    "ip": ""
+  },
+  {
+    "hostname": "services.bingapis.com",
+    "ip": ""
+  },
+  {
+    "hostname": "static.cloudflareinsights.com",
+    "ip": ""
+  },
+  {
+    "hostname": "stripe.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sydney.bing.com",
+    "ip": ""
+  },
+  {
+    "hostname": "turn.livekit.cloud",
+    "ip": ""
+  },
+  {
+    "hostname": "www.bing.com",
+    "ip": ""
+  }
+]

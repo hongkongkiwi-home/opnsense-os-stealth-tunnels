@@ -1,0 +1,4 @@
+meta.com
+oculus.com
+oculuscdn.com
+oculusrift.com

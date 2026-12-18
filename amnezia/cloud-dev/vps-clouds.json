@@ -1,0 +1,26 @@
+[
+  {
+    "hostname": "digitalocean.com",
+    "ip": ""
+  },
+  {
+    "hostname": "hetzner.cloud",
+    "ip": ""
+  },
+  {
+    "hostname": "hetzner.com",
+    "ip": ""
+  },
+  {
+    "hostname": "linode.com",
+    "ip": ""
+  },
+  {
+    "hostname": "oraclecloud.com",
+    "ip": ""
+  },
+  {
+    "hostname": "vultr.com",
+    "ip": ""
+  }
+]

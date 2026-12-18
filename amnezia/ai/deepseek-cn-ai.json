@@ -1,0 +1,50 @@
+[
+  {
+    "hostname": "bigmodel.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "chatglm.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "dashscope.aliyuncs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "deepseek.com",
+    "ip": ""
+  },
+  {
+    "hostname": "doubao.com",
+    "ip": ""
+  },
+  {
+    "hostname": "kimi.ai",
+    "ip": ""
+  },
+  {
+    "hostname": "moonshot.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "qianwen.com",
+    "ip": ""
+  },
+  {
+    "hostname": "qwen.ai",
+    "ip": ""
+  },
+  {
+    "hostname": "siliconflow.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "yiyan.baidu.com",
+    "ip": ""
+  },
+  {
+    "hostname": "zhipuai.cn",
+    "ip": ""
+  }
+]

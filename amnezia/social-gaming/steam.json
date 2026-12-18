@@ -1,0 +1,282 @@
+[
+  {
+    "hostname": "a4e8s8k3.map2.ssl.hwcdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "alibaba.cdn.steampipe.steamcontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn-ali.content.steamchina.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn-qc.content.steamchina.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cdn-ws.content.steamchina.com",
+    "ip": ""
+  },
+  {
+    "hostname": "client-update.queniuqe.com",
+    "ip": ""
+  },
+  {
+    "hostname": "csgo.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "csgo.wmsj.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "dl.steam.clngaa.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dl.steam.ksyna.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dota2.com",
+    "ip": ""
+  },
+  {
+    "hostname": "dota2.com.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "dota2.wmsj.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "edge.steam-dns.top.comcast.net",
+    "ip": ""
+  },
+  {
+    "hostname": "f3b7q2p3.ssl.hwcdn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "fanatical.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gstore.val.manlaxy.com",
+    "ip": ""
+  },
+  {
+    "hostname": "humblebundle.com",
+    "ip": ""
+  },
+  {
+    "hostname": "lv.queniujq.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "playartifact.com",
+    "ip": ""
+  },
+  {
+    "hostname": "s.team",
+    "ip": ""
+  },
+  {
+    "hostname": "st.dl.bscstorage.net",
+    "ip": ""
+  },
+  {
+    "hostname": "st.dl.eccdnx.com",
+    "ip": ""
+  },
+  {
+    "hostname": "st.dl.pinyuncloud.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steam-api.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steam-chat.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steam.apac.qtlglb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steam.cdn.on.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steam.cdn.orcon.net.nz",
+    "ip": ""
+  },
+  {
+    "hostname": "steam.cdn.slingshot.co.nz",
+    "ip": ""
+  },
+  {
+    "hostname": "steam.cdn.webra.ru",
+    "ip": ""
+  },
+  {
+    "hostname": "steam.eca.qtlglb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steam.naeu.qtlglb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steam.ru.qtlglb.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steam.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "steambroadcast.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamcdn-a.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamchina.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamcloudsweden.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamcommunity-a.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamcommunity-a.akamaihd.net.edgesuite.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamcommunity.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamconnecttest.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamcontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamcontent.tnkjmec.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamdeck.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamgames.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steammobile.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamos.cloud",
+    "ip": ""
+  },
+  {
+    "hostname": "steampipe-kr.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steampipe-partner.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steampipe.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steampowered.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steampowered.com.8686c.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamserver.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamstat.us",
+    "ip": ""
+  },
+  {
+    "hostname": "steamstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamstatic.com.8686c.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamstore-a.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamugcquincy.blob.core.windows.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamunlocked.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamusercontent-a.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "steamuserimages-a.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "steamvideo-a.akamaihd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "underlords.com",
+    "ip": ""
+  },
+  {
+    "hostname": "valve.net",
+    "ip": ""
+  },
+  {
+    "hostname": "valvesoftware.com",
+    "ip": ""
+  },
+  {
+    "hostname": "wmsjsteam.com",
+    "ip": ""
+  },
+  {
+    "hostname": "xz.pphimalayanrt.com",
+    "ip": ""
+  }
+]

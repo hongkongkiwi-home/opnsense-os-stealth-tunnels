@@ -1,0 +1,62 @@
+[
+  {
+    "hostname": "redd.it",
+    "ip": ""
+  },
+  {
+    "hostname": "reddit.app.link",
+    "ip": ""
+  },
+  {
+    "hostname": "reddit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "reddit.map.fastly.net",
+    "ip": ""
+  },
+  {
+    "hostname": "redditblog.com",
+    "ip": ""
+  },
+  {
+    "hostname": "reddithelp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "redditinc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "redditmail.com",
+    "ip": ""
+  },
+  {
+    "hostname": "redditmedia.com",
+    "ip": ""
+  },
+  {
+    "hostname": "redditspace.com",
+    "ip": ""
+  },
+  {
+    "hostname": "redditstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "redditstatus.com",
+    "ip": ""
+  },
+  {
+    "hostname": "reddituploads.com",
+    "ip": ""
+  },
+  {
+    "hostname": "reddituploads.com.cdn-cf.behance.net",
+    "ip": ""
+  },
+  {
+    "hostname": "reddituploads.com.cdn-cf.dropbox.com",
+    "ip": ""
+  }
+]

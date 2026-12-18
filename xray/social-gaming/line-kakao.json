@@ -1,0 +1,29 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:gcld-line.com",
+    "domain:kakao.com",
+    "domain:kakaocdn.net",
+    "domain:lin.ee",
+    "domain:line-apps-beta.com",
+    "domain:line-apps-rc.com",
+    "domain:line-apps.com",
+    "domain:line-beta.me",
+    "domain:line-cdn.net",
+    "domain:line-scdn.net",
+    "domain:line.biz",
+    "domain:line.me",
+    "domain:line.naver.jp",
+    "domain:linecorp.com",
+    "domain:linefriends.com",
+    "domain:linefriends.com.tw",
+    "domain:linegame.jp",
+    "domain:linemobile.com",
+    "domain:linemyshop.com",
+    "domain:lineshoppingseller.com",
+    "domain:linetv.tw",
+    "domain:naver.jp",
+    "domain:nhncorp.jp"
+  ],
+  "outboundTag": "proxy"
+}

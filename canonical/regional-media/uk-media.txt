@@ -1,0 +1,8 @@
+bbc.co.uk
+bbc.com
+bbci.co.uk
+channel4.com
+itv.com
+itvstatic.com
+nowtv.com
+sky.com

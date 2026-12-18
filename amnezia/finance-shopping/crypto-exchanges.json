@@ -1,0 +1,38 @@
+[
+  {
+    "hostname": "binance.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bitget.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bybit.com",
+    "ip": ""
+  },
+  {
+    "hostname": "coinbase.com",
+    "ip": ""
+  },
+  {
+    "hostname": "crypto.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gate.io",
+    "ip": ""
+  },
+  {
+    "hostname": "kraken.com",
+    "ip": ""
+  },
+  {
+    "hostname": "kucoin.com",
+    "ip": ""
+  },
+  {
+    "hostname": "okx.com",
+    "ip": ""
+  }
+]

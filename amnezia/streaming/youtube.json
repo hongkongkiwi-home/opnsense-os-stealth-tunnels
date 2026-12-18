@@ -1,0 +1,730 @@
+[
+  {
+    "hostname": "ads.youtube.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ggpht.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "ggpht.com",
+    "ip": ""
+  },
+  {
+    "hostname": "googlevideo.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gvt1.com",
+    "ip": ""
+  },
+  {
+    "hostname": "gvt2.com",
+    "ip": ""
+  },
+  {
+    "hostname": "video.google.com",
+    "ip": ""
+  },
+  {
+    "hostname": "wide-youtube.l.google.com",
+    "ip": ""
+  },
+  {
+    "hostname": "withyoutube.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtu.be",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube-3rd-party.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube-nocookie.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube-ui.l.google.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ae",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.al",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.am",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.at",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.az",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ba",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.be",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.bg",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.bh",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.bo",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.by",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ca",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.cat",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ch",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.cl",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.ae",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.at",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.cr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.hu",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.id",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.il",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.in",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.ke",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.kr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.ma",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.nz",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.th",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.tz",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.ug",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.ve",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.za",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.co.zw",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ar",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.au",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.az",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.bd",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.bh",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.bo",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.br",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.by",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.co",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.do",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ec",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ee",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.eg",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.es",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.gh",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.gr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.gt",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.hk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.hn",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.hr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.jm",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.jo",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.kw",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.lb",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.lv",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ly",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.mk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.mt",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.mx",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.my",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ng",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ni",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.om",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.pa",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.pe",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ph",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.pk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.pt",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.py",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.qa",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ro",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.sa",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.sg",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.sv",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.tn",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.tr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.tw",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ua",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.uy",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.com.ve",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.cr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.cz",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.de",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.dk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ee",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.es",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.fi",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.fr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ge",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.googleapis.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.gr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.gt",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.hk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.hr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.hu",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ie",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.in",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.iq",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.is",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.it",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.jo",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.jp",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.kr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.kz",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.la",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.lk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.lt",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.lu",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.lv",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ly",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ma",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.md",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.me",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.mk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.mn",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.mx",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.my",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ng",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ni",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.nl",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.no",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.pa",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.pe",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ph",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.pk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.pl",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.pr",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.pt",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.qa",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ro",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.rs",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ru",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.sa",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.se",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.sg",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.si",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.sk",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.sn",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.soy",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.sv",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.tn",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ua",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.ug",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.uy",
+    "ip": ""
+  },
+  {
+    "hostname": "youtube.vn",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubeeducation.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubeembeddedplayer.googleapis.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubefanfest.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubegaming.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubego.co.id",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubego.co.in",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubego.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubego.com.br",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubego.id",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubego.in",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubei.googleapis.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubekids.com",
+    "ip": ""
+  },
+  {
+    "hostname": "youtubemobilesupport.com",
+    "ip": ""
+  },
+  {
+    "hostname": "yt.be",
+    "ip": ""
+  },
+  {
+    "hostname": "yt3.googleusercontent.com",
+    "ip": ""
+  },
+  {
+    "hostname": "ytimg.com",
+    "ip": ""
+  }
+]

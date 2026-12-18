@@ -1,0 +1,17 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:anysphere.co",
+    "domain:augmentcode.com",
+    "domain:codeium.com",
+    "domain:cognition.ai",
+    "domain:cursor-cdn.com",
+    "domain:cursor.com",
+    "domain:cursor.sh",
+    "domain:cursorapi.com",
+    "domain:devin.ai",
+    "domain:tabnine.com",
+    "domain:windsurf.com"
+  ],
+  "outboundTag": "proxy"
+}

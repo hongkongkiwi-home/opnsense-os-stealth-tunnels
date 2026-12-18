@@ -1,0 +1,18 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:bigmodel.cn",
+    "domain:chatglm.cn",
+    "domain:dashscope.aliyuncs.com",
+    "domain:deepseek.com",
+    "domain:doubao.com",
+    "domain:kimi.ai",
+    "domain:moonshot.cn",
+    "domain:qianwen.com",
+    "domain:qwen.ai",
+    "domain:siliconflow.cn",
+    "domain:yiyan.baidu.com",
+    "domain:zhipuai.cn"
+  ],
+  "outboundTag": "direct"
+}

@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "rules": [
+    {
+      "domain_suffix": [
+        "meta.com",
+        "oculus.com",
+        "oculuscdn.com",
+        "oculusrift.com"
+      ]
+    }
+  ]
+}

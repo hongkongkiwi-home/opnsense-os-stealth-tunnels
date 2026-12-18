@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "rules": [
+    {
+      "domain_suffix": [
+        "2mdn.net",
+        "adnxs.com",
+        "adservice.google.com",
+        "advertising.com",
+        "criteo.com",
+        "doubleclick.net",
+        "googleadservices.com",
+        "googlesyndication.com",
+        "moatads.com",
+        "outbrain.com",
+        "pubmatic.com",
+        "rubiconproject.com",
+        "taboola.com"
+      ]
+    }
+  ]
+}

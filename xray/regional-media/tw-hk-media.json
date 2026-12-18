@@ -1,0 +1,12 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:bahamut.com.tw",
+    "domain:gamer.com.tw",
+    "domain:kktv.me",
+    "domain:mytvsuper.com",
+    "domain:viu.com",
+    "domain:viu.tv"
+  ],
+  "outboundTag": "proxy"
+}

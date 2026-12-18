@@ -1,0 +1,12 @@
+{
+  "type": "field",
+  "domain": [
+    "domain:digitalocean.com",
+    "domain:hetzner.cloud",
+    "domain:hetzner.com",
+    "domain:linode.com",
+    "domain:oraclecloud.com",
+    "domain:vultr.com"
+  ],
+  "outboundTag": "proxy"
+}

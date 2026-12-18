@@ -1,0 +1,146 @@
+[
+  {
+    "hostname": "aod-dash-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "aod-hls-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "aod-pod-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "as-dash-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "as-hls-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "bbc",
+    "ip": ""
+  },
+  {
+    "hostname": "bbc-reporting-api.app",
+    "ip": ""
+  },
+  {
+    "hostname": "bbc.co",
+    "ip": ""
+  },
+  {
+    "hostname": "bbc.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "bbc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bbc.in",
+    "ip": ""
+  },
+  {
+    "hostname": "bbc.mp-pxcdn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bbc.net.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "bbcchinese.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bbcfmt.hs.llnwd.net",
+    "ip": ""
+  },
+  {
+    "hostname": "bbcfmt.s.llnwi.net",
+    "ip": ""
+  },
+  {
+    "hostname": "bbci.co",
+    "ip": ""
+  },
+  {
+    "hostname": "bbci.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "bbcmedia.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "bbcpersian.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bbctvapps.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "bbcverticals.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bidi.net.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "iplayer.bbc.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "ve-dash-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "ve-uhd-push-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vod-dash-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vod-dash-ww-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vod-hls-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vod-sub-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vod-thumb-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vod-thumb-ww-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vs-cmaf-push-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vs-cmaf-pushb-ww-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vs-hls-push-uk-live.akamaized.net",
+    "ip": ""
+  },
+  {
+    "hostname": "vs-hls-pushb-uk-live.akamaized.net",
+    "ip": ""
+  }
+]

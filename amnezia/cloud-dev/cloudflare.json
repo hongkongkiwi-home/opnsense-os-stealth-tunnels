@@ -1,0 +1,402 @@
+[
+  {
+    "hostname": "1.0.0.1/32",
+    "ip": "1.0.0.1/32"
+  },
+  {
+    "hostname": "1.1.1.1/32",
+    "ip": "1.1.1.1/32"
+  },
+  {
+    "hostname": "103.21.244.0/22",
+    "ip": "103.21.244.0/22"
+  },
+  {
+    "hostname": "103.22.200.0/22",
+    "ip": "103.22.200.0/22"
+  },
+  {
+    "hostname": "103.31.4.0/22",
+    "ip": "103.31.4.0/22"
+  },
+  {
+    "hostname": "104.16.0.0/13",
+    "ip": "104.16.0.0/13"
+  },
+  {
+    "hostname": "104.24.0.0/14",
+    "ip": "104.24.0.0/14"
+  },
+  {
+    "hostname": "108.162.192.0/18",
+    "ip": "108.162.192.0/18"
+  },
+  {
+    "hostname": "131.0.72.0/22",
+    "ip": "131.0.72.0/22"
+  },
+  {
+    "hostname": "141.101.64.0/18",
+    "ip": "141.101.64.0/18"
+  },
+  {
+    "hostname": "162.158.0.0/15",
+    "ip": "162.158.0.0/15"
+  },
+  {
+    "hostname": "172.64.0.0/13",
+    "ip": "172.64.0.0/13"
+  },
+  {
+    "hostname": "173.245.48.0/20",
+    "ip": "173.245.48.0/20"
+  },
+  {
+    "hostname": "188.114.96.0/20",
+    "ip": "188.114.96.0/20"
+  },
+  {
+    "hostname": "190.93.240.0/20",
+    "ip": "190.93.240.0/20"
+  },
+  {
+    "hostname": "197.234.240.0/22",
+    "ip": "197.234.240.0/22"
+  },
+  {
+    "hostname": "198.41.128.0/17",
+    "ip": "198.41.128.0/17"
+  },
+  {
+    "hostname": "2400:cb00::/32",
+    "ip": "2400:cb00::/32"
+  },
+  {
+    "hostname": "2405:8100::/32",
+    "ip": "2405:8100::/32"
+  },
+  {
+    "hostname": "2405:b500::/32",
+    "ip": "2405:b500::/32"
+  },
+  {
+    "hostname": "2606:4700::/32",
+    "ip": "2606:4700::/32"
+  },
+  {
+    "hostname": "2803:f800::/32",
+    "ip": "2803:f800::/32"
+  },
+  {
+    "hostname": "2a06:98c0::/29",
+    "ip": "2a06:98c0::/29"
+  },
+  {
+    "hostname": "2c0f:f248::/32",
+    "ip": "2c0f:f248::/32"
+  },
+  {
+    "hostname": "argotunnel.com",
+    "ip": ""
+  },
+  {
+    "hostname": "browser.run",
+    "ip": ""
+  },
+  {
+    "hostname": "cf-china.info",
+    "ip": ""
+  },
+  {
+    "hostname": "cf-ipfs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cf-ns.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cf-ns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cf-ns.site",
+    "ip": ""
+  },
+  {
+    "hostname": "cf-ns.tech",
+    "ip": ""
+  },
+  {
+    "hostname": "cfargotunnel.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cfdata.org",
+    "ip": ""
+  },
+  {
+    "hostname": "cfl.re",
+    "ip": ""
+  },
+  {
+    "hostname": "cftest5.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "cftest6.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "cftest7.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cftest8.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare-cn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare-dns.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare-ech.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare-esni.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare-gateway.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare-ipfs.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare-quic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare-terms-of-service-abuse.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare.app",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare.pay",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflare.tv",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareaccess.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareanycast.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareapps.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarebolt.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarebrowser.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarechallenge.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarechina.cn",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareclient.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarecn.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarecp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareglobal.net",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareinsights-cn.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareinsights.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareok.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarepartners.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareperf.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareportal.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarepreview.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareprod.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareregistrar.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareresearch.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareresolve.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflaressl.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarestaging.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarestatus.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarestorage.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarestoragegw.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarestream.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflaresupport.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflaretest.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflarewarp.com",
+    "ip": ""
+  },
+  {
+    "hostname": "cloudflareworkers.com",
+    "ip": ""
+  },
+  {
+    "hostname": "encryptedsni.com",
+    "ip": ""
+  },
+  {
+    "hostname": "every1dns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "foundationdns.com",
+    "ip": ""
+  },
+  {
+    "hostname": "foundationdns.net",
+    "ip": ""
+  },
+  {
+    "hostname": "foundationdns.org",
+    "ip": ""
+  },
+  {
+    "hostname": "imagedelivery.net",
+    "ip": ""
+  },
+  {
+    "hostname": "isbgpsafeyet.com",
+    "ip": ""
+  },
+  {
+    "hostname": "one.one.one",
+    "ip": ""
+  },
+  {
+    "hostname": "pacloudflare.com",
+    "ip": ""
+  },
+  {
+    "hostname": "pages.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "r2.dev",
+    "ip": ""
+  },
+  {
+    "hostname": "trycloudflare.com",
+    "ip": ""
+  },
+  {
+    "hostname": "videodelivery.net",
+    "ip": ""
+  },
+  {
+    "hostname": "warp.plus",
+    "ip": ""
+  },
+  {
+    "hostname": "workers.dev",
+    "ip": ""
+  }
+]

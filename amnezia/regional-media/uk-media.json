@@ -1,0 +1,34 @@
+[
+  {
+    "hostname": "bbc.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "bbc.com",
+    "ip": ""
+  },
+  {
+    "hostname": "bbci.co.uk",
+    "ip": ""
+  },
+  {
+    "hostname": "channel4.com",
+    "ip": ""
+  },
+  {
+    "hostname": "itv.com",
+    "ip": ""
+  },
+  {
+    "hostname": "itvstatic.com",
+    "ip": ""
+  },
+  {
+    "hostname": "nowtv.com",
+    "ip": ""
+  },
+  {
+    "hostname": "sky.com",
+    "ip": ""
+  }
+]
