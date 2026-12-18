@@ -1906,7 +1906,7 @@ $(document).ready(function () {
         const q = ($('#admin-list-q').val() || '').trim().toLowerCase();
         const fmt = $('#admin-list-fmt').val() || 'plain';
         const fmtMeta = (ADMIN_LISTS.formats || []).find(function (f) { return f.id === fmt; }) || { ext: 'txt' };
-        const base = (ADMIN_LISTS.github_raw_base || 'https://raw.githubusercontent.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/lists').replace(/\/$/, '');
+        const base = (ADMIN_LISTS.github_raw_base || 'https://raw.githubusercontent.com/hongkongkiwi-selfhosted/opnsense-os-stealth-tunnels/lists').replace(/\/$/, '');
         const items = (ADMIN_LISTS.lists || []).filter(function (it) {
             if (cat && it.category !== cat) return false;
             if (q && !(it.id + ' ' + it.name + ' ' + it.description + ' ' + it.category).toLowerCase().includes(q)) return false;

@@ -5,7 +5,7 @@ use std::path::Path;
 
 pub const DEFAULT_LISTS_DIR: &str = "/var/db/stealthtunnels/lists";
 pub const GITHUB_LISTS_RAW_BASE: &str =
-    "https://raw.githubusercontent.com/hongkongkiwi-opnsense/opnsense-os-stealth-tunnels/lists";
+    "https://raw.githubusercontent.com/hongkongkiwi-selfhosted/opnsense-os-stealth-tunnels/lists";
 
 #[derive(Clone, Copy, Debug)]
 pub struct CategoryMeta {
